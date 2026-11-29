@@ -9776,6 +9776,23 @@ if (process.argv.includes('--update-treasury-cache')) {
     latestTreasuryStatus = { ...initialTreasuryCache };
   }
   loadInitialExtractionReports();
+  try {
+    const cachePath = getTelemetryCachePath();
+    if (!existsSync(cachePath)) {
+      const snap = getDepthTelemetrySnapshot();
+      const seedCache = {
+        timestamp: snap.updatedAt || new Date().toISOString(),
+        depth_updated_at: snap.updatedAt || new Date().toISOString(),
+        source: snap.source || 'verified_baseline',
+        depth_records: Array.isArray(snap.depth_records) ? snap.depth_records : [],
+        stochastic_streams: snap.stochastic_streams && typeof snap.stochastic_streams === 'object' ? snap.stochastic_streams : {},
+      };
+      writeFileSync(cachePath, JSON.stringify(seedCache, null, 2) + '\n', 'utf8');
+      console.log(`Initialized ${path.basename(cachePath)} with ${seedCache.depth_records.length} grounded depth records.`);
+    }
+  } catch (err) {
+    console.warn(`Could not initialize telemetry_cache.json on startup: ${err.message}`);
+  }
   server.listen(PORT, HOST, () => {
     console.log(`KUVHURA Observatory running on http://${HOST}:${PORT}`);
     setTimeout(() => {
