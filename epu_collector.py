@@ -1,0 +1,290 @@
+"""Accumulate a documented, incomplete RSS article sample on persistent storage."""
+
+import hashlib
+import json
+import logging
+import os
+import re
+import sqlite3
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import urllib.robotparser
+import xml.etree.ElementTree as ET
+from contextlib import closing
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from html.parser import HTMLParser
+
+from epu_telemetry import ALIASES, SOURCES, compute_sample_series, is_epu_article
+from kuvhura_social_telemetry_pipeline import parse_feed
+
+
+USER_AGENT = "ZimObservatoryResearchBot/1.0"
+METHODOLOGY = "bbd_zw_v3_seven_outlet_rss"
+FEEDS = {
+    "The Herald": ("https://www.herald.co.zw/feed/", "https://www.herald.co.zw/category/business/feed/"),
+    "The Chronicle": ("https://www.chronicle.co.zw/feed/", "https://www.chronicle.co.zw/category/business/feed/"),
+    "NewsDay": ("https://www.newsday.co.zw/feed/",),
+    "Daily News": ("https://dailynews.co.zw/feed/",),
+    "Business Weekly": ("https://www.businessweekly.co.zw/feed/",),
+    "The Financial Gazette": ("https://fingaz.co.zw/feed/",),
+    "Zimbabwe Independent": ("https://theindependent.co.zw/feed/",),
+}
+HOSTS = {
+    "The Herald": "herald.co.zw",
+    "The Chronicle": "chronicle.co.zw",
+    "NewsDay": "newsday.co.zw",
+    "Daily News": "dailynews.co.zw",
+    "Business Weekly": "businessweekly.co.zw",
+    "The Financial Gazette": "fingaz.co.zw",
+    "Zimbabwe Independent": "theindependent.co.zw",
+}
+FALLBACK_FEEDS = {
+    source: "https://news.google.com/rss/search?" + urllib.parse.urlencode({
+        "q": "site:" + host, "hl": "en-ZW", "gl": "ZW", "ceid": "ZW:en"
+    })
+    for source, host in HOSTS.items()
+}
+
+
+def archive_path():
+    directory = os.environ.get("EPU_ARCHIVE_DIR", "").strip()
+    if not directory:
+        raise RuntimeError("EPU_ARCHIVE_DIR is not configured.")
+    if not os.path.isdir(directory):
+        raise RuntimeError("The configured EPU archive directory is not available.")
+    return os.path.join(directory, "epu_articles.sqlite3")
+
+
+def connect_archive():
+    connection = sqlite3.connect(archive_path(), timeout=30)
+    connection.execute("""CREATE TABLE IF NOT EXISTS articles (
+        id TEXT PRIMARY KEY, source TEXT NOT NULL, period TEXT NOT NULL,
+        title TEXT NOT NULL, url TEXT NOT NULL, text TEXT NOT NULL,
+        text_kind TEXT NOT NULL, is_epu INTEGER NOT NULL, captured_at TEXT NOT NULL
+    )""")
+    connection.execute("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    return connection
+
+
+def _read_url(url, limit=2_000_000):
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=15) as response:
+        content = response.read(limit + 1)
+        if len(content) > limit:
+            raise ValueError("Response exceeds the size limit")
+        return content
+
+
+def _parse_outlet_feed(content):
+    root = ET.fromstring(content)
+    if root.tag.rsplit("}", 1)[-1].lower() not in ("rss", "feed", "rdf"):
+        raise ValueError("Response is not an RSS or Atom feed")
+    return parse_feed(content)
+
+
+class _Paragraphs(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.depth = 0
+        self.ignored = 0
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "nav", "header", "footer", "aside"):
+            self.ignored += 1
+        if tag == "p":
+            self.depth += 1
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "nav", "header", "footer", "aside") and self.ignored:
+            self.ignored -= 1
+        if tag == "p" and self.depth:
+            self.depth -= 1
+
+    def handle_data(self, data):
+        if self.depth and not self.ignored:
+            self.parts.append(data)
+
+
+class _RestrictedRedirect(urllib.request.HTTPRedirectHandler):
+    def __init__(self, host):
+        self.host = host
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _is_outlet_url(newurl, self.host):
+            raise urllib.error.HTTPError(newurl, code, "Redirect outside authorized outlet", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _is_outlet_url(url, host):
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        return (parsed.scheme == "https" and parsed.hostname in (host, "www." + host)
+                and not parsed.username and not parsed.password and parsed.port in (None, 443))
+    except ValueError:
+        return False
+
+
+def fetch_authorized_body(source, url, authorized_hosts):
+    """Fetch only explicitly authorized outlet URLs permitted by robots.txt."""
+    host = HOSTS[source]
+    if host not in authorized_hosts or not _is_outlet_url(url, host):
+        return None
+    parsed = urllib.parse.urlsplit(url)
+    opener = urllib.request.build_opener(_RestrictedRedirect(host))
+    robots_url = f"https://{parsed.hostname}/robots.txt"
+    try:
+        request = urllib.request.Request(robots_url, headers={"User-Agent": USER_AGENT})
+        with opener.open(request, timeout=15) as response:
+            robots = response.read(500_001)
+        if len(robots) > 500_000:
+            raise ValueError("robots.txt exceeds the size limit")
+        rules = urllib.robotparser.RobotFileParser()
+        rules.parse(robots.decode("utf-8", errors="replace").splitlines())
+        if not rules.can_fetch(USER_AGENT, url):
+            logging.info("EPU full text excluded by robots.txt: %s", source)
+            return None
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with opener.open(request, timeout=15) as response:
+            content = response.read(2_000_001)
+        if len(content) > 2_000_000:
+            raise ValueError("Article exceeds the size limit")
+        parser = _Paragraphs()
+        parser.feed(content.decode("utf-8", errors="replace"))
+        body = re.sub(r"\s+", " ", " ".join(parser.parts)).strip()
+        return body or None
+    except (OSError, ValueError, UnicodeError) as error:
+        logging.warning("EPU full text unavailable for %s: %s", source, error)
+        return None
+
+
+def collect_once():
+    authorized = {value.strip().lower() for value in os.environ.get(
+        "EPU_FULL_TEXT_AUTHORIZED_HOSTS", "").split(",") if value.strip()}
+    unknown = authorized - set(HOSTS.values())
+    if unknown:
+        raise ValueError("EPU_FULL_TEXT_AUTHORIZED_HOSTS contains an unsupported host.")
+    now = datetime.now(timezone.utc).isoformat()
+    statuses = {}
+    with closing(connect_archive()) as db, db:
+        for source, urls in FEEDS.items():
+            successes = 0
+            added = 0
+            usable_items = 0
+            for url in (*urls, FALLBACK_FEEDS[source]):
+                if url == FALLBACK_FEEDS[source] and usable_items:
+                    continue
+                try:
+                    entries = _parse_outlet_feed(_read_url(url))
+                except (OSError, ValueError, ET.ParseError) as error:
+                    logging.warning("EPU RSS feed unavailable for %s: %s", source, error)
+                    continue
+                successes += 1
+                for entry in entries:
+                    if url == FALLBACK_FEEDS[source] and ALIASES.get(
+                            str(entry.get("source") or "").strip().lower()) != source:
+                        continue
+                    text = entry.get("text", "").strip()
+                    link = entry.get("link", "").strip()
+                    published = entry.get("published", "")
+                    if not text or not link or not published:
+                        continue
+                    try:
+                        date = parsedate_to_datetime(published)
+                    except (TypeError, ValueError, OverflowError):
+                        try:
+                            date = datetime.fromisoformat(published.replace("Z", "+00:00"))
+                        except ValueError:
+                            continue
+                    if date is None:
+                        continue
+                    title = entry.get("title", "").strip()
+                    if not title:
+                        continue
+                    usable_items += 1
+                    identity = f"{source}|{date.strftime('%Y-%m-%d')}|{title.strip().lower()}"
+                    article_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+                    if db.execute("SELECT 1 FROM articles WHERE id = ?", (article_id,)).fetchone():
+                        continue
+                    body = fetch_authorized_body(source, link, authorized)
+                    if HOSTS[source] in authorized:
+                        time.sleep(1)
+                    if body:
+                        text = title + ". " + body
+                    db.execute(
+                        "INSERT INTO articles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (article_id, source, date.strftime("%Y-%m"), title, link, text,
+                         "full" if body else "rss", int(is_epu_article(text)), now),
+                    )
+                    added += 1
+            statuses[source] = {
+                "available": successes > 0, "feeds_ok": successes,
+                "usable_items": usable_items, "articles_added": added,
+            }
+        db.execute("INSERT OR REPLACE INTO metadata VALUES ('last_collection', ?)",
+                   (json.dumps({"updated_at": now, "sources": statuses}),))
+    return statuses
+
+
+def load_archive():
+    with closing(connect_archive()) as db:
+        grouped = db.execute(
+            "SELECT period, source, SUM(is_epu), COUNT(*), MAX(captured_at) "
+            "FROM articles GROUP BY period, source ORDER BY period"
+        ).fetchall()
+        state = db.execute("SELECT value FROM metadata WHERE key='last_collection'").fetchone()
+        sheet = db.execute("SELECT value FROM metadata WHERE key='sheet_sync'").fetchone()
+    rows = {}
+    updated = {}
+    for period, source, count, total, captured_at in grouped:
+        if source not in SOURCES:
+            raise ValueError("Archive contains an unrecognized outlet.")
+        row = rows.setdefault(period, [period] + [0] * (2 * len(SOURCES)))
+        index = 1 + SOURCES.index(source) * 2
+        row[index:index + 2] = [count, total]
+        updated[period] = max(updated.get(period, ""), captured_at)
+    series = compute_sample_series(list(rows.values()))
+    for item in series:
+        item["updated_at"] = updated[item["period"]]
+    return {
+        "type": "epu_rss_sample", "available": bool(series), "methodology_version": METHODOLOGY,
+        "sources": list(SOURCES), "series": series,
+        "updated_at": max(updated.values(), default=None),
+        "collection": json.loads(state[0]) if state else None,
+        "sheet_sync": json.loads(sheet[0]) if sheet else {"status": "not_attempted"},
+        "notice": "Accumulated RSS sample, not a complete archive or official EPU index.",
+    }, list(rows.values())
+
+
+def sync_sheet(rows):
+    url = os.environ.get("GOOGLE_SHEETS_WEB_APP_URL", "").strip()
+    token = os.environ.get("GOOGLE_SHEETS_WEB_APP_TOKEN", "").strip()
+    if not url or not token:
+        raise RuntimeError("The EPU Sheets URL or token is not configured.")
+    request = urllib.request.Request(
+        url, data=json.dumps({"token": token, "type": "epu_archive_v3", "rows": rows}).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": USER_AGENT},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    if not isinstance(result, dict) or result.get("status") != "success" or result.get("epuRowsWritten") != len(rows):
+        raise RuntimeError("The Sheets bridge did not confirm the EPU archive update.")
+
+
+def collect_and_sync():
+    statuses = collect_once()
+    _, rows = load_archive()
+    now = datetime.now(timezone.utc).isoformat()
+    try:
+        sync_sheet(rows)
+        sheet_status = {"status": "ok", "updated_at": now}
+    except (OSError, ValueError, RuntimeError) as error:
+        logging.warning("EPU sample collected but Sheets sync failed: %s", error)
+        sheet_status = {"status": "error", "updated_at": now}
+    with closing(connect_archive()) as db, db:
+        db.execute("INSERT OR REPLACE INTO metadata VALUES ('sheet_sync', ?)", (json.dumps(sheet_status),))
+    return statuses

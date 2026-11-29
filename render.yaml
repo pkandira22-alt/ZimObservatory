@@ -27,7 +27,7 @@ services:
   - type: web
     name: zimobservatory-forecast
     runtime: python
-    plan: free
+    plan: starter
     buildCommand: pip install -r requirements.txt
     startCommand: python stream_server.py
     healthCheckPath: /health
@@ -38,3 +38,11 @@ services:
         sync: false
       - key: GOOGLE_SHEETS_WEB_APP_URL
         sync: false
+      - key: GOOGLE_SHEETS_WEB_APP_TOKEN
+        sync: false
+      - key: EPU_ARCHIVE_DIR
+        value: /var/data
+    disk:
+      name: epu-archive
+      mountPath: /var/data
+      sizeGB: 1

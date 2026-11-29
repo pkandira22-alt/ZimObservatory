@@ -1,22 +1,35 @@
-"""Experimental EPU-style metrics for the filtered Google News RSS sample."""
+"""Experimental EPU-style metrics for an incomplete outlet RSS sample."""
 
 import math
 import re
 import statistics
-from collections import defaultdict
-from datetime import datetime
-from email.utils import parsedate_to_datetime
 
-
-METHODOLOGY_VERSION = "bbd_zw_v1_rss_sample"
-SOURCES = ("The Herald", "NewsDay", "Business Weekly")
+SOURCES = (
+    "The Herald", "The Chronicle", "NewsDay", "Daily News",
+    "Business Weekly", "The Financial Gazette", "Zimbabwe Independent",
+)
 ALIASES = {
     "herald": "The Herald",
     "the herald": "The Herald",
     "herald.co.zw": "The Herald",
+    "the chronicle": "The Chronicle",
+    "chronicle": "The Chronicle",
+    "chronicle.co.zw": "The Chronicle",
     "newsday": "NewsDay",
     "news day": "NewsDay",
+    "newsday.co.zw": "NewsDay",
+    "daily news": "Daily News",
+    "dailynews": "Daily News",
+    "dailynews.co.zw": "Daily News",
     "business weekly": "Business Weekly",
+    "businessweekly.co.zw": "Business Weekly",
+    "the financial gazette": "The Financial Gazette",
+    "financial gazette": "The Financial Gazette",
+    "fingaz": "The Financial Gazette",
+    "fingaz.co.zw": "The Financial Gazette",
+    "zimbabwe independent": "Zimbabwe Independent",
+    "the zimbabwe independent": "Zimbabwe Independent",
+    "theindependent.co.zw": "Zimbabwe Independent",
 }
 
 ECONOMY = re.compile(
@@ -39,38 +52,11 @@ def is_epu_article(text):
                 and POLICY.search(text) and UNCERTAINTY.search(text))
 
 
-def sample_count_rows(entries):
-    """Return monthly counts from dated, canonical-source RSS entries only."""
-    counts = defaultdict(lambda: {source: [0, 0] for source in SOURCES})
-    for entry in entries:
-        source = ALIASES.get(str(entry.get("source") or "").strip().lower())
-        text = entry.get("text")
-        date = entry.get("published")
-        if not source or not isinstance(text, str) or not text.strip() or not date:
-            continue
-        try:
-            published = parsedate_to_datetime(date)
-        except (TypeError, ValueError, OverflowError):
-            try:
-                published = datetime.fromisoformat(date.replace("Z", "+00:00"))
-            except (TypeError, ValueError):
-                continue
-        if published is None:
-            continue
-        count = counts[published.strftime("%Y-%m")][source]
-        count[0] += int(is_epu_article(text))
-        count[1] += 1
-    return [
-        [month] + [count for source in SOURCES for count in counts[month][source]]
-        for month in sorted(counts)
-    ]
-
-
 def compute_sample_series(rows):
     """Calibrate available per-outlet proportions across recorded sample months."""
     parsed = {}
     for row in rows:
-        if not isinstance(row, list) or len(row) != 7:
+        if not isinstance(row, list) or len(row) != 1 + 2 * len(SOURCES):
             raise ValueError("Invalid EPU sample row")
         month = row[0]
         if not isinstance(month, str) or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
@@ -78,7 +64,7 @@ def compute_sample_series(rows):
         if month in parsed:
             raise ValueError("Duplicate EPU sample month")
         values = []
-        for i in range(1, 7, 2):
+        for i in range(1, len(row), 2):
             epu, total = row[i:i + 2]
             if (isinstance(epu, bool) or isinstance(total, bool)
                     or not isinstance(epu, int) or not isinstance(total, int)

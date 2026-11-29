@@ -73,3 +73,42 @@ test('EPU sample rejects bad data and refuses to replace formulas', () => {
   assert.throws(() => context.upsertEpuSamples([['2026-11', 0, 2, 0, 0, 0, 0]]), /contains formulas/);
   assert.equal(sample.rows[1][1], 1);
 });
+
+test('archive sync writes only to the new sample tab, leaving social and official data alone', () => {
+  const { context, sheets, makeSheet } = makeBridge();
+  const official = makeSheet('Zimbabwe EPU Index');
+  const social = makeSheet('SocialTelemetry');
+  official.rows[0] = ['official'];
+  social.rows[0] = ['social'];
+  const result = JSON.parse(context.doPost({postData: {contents: JSON.stringify({
+    token: 'secret', type: 'epu_archive', rows: [['2026-11', 1, 2, 0, 0, 0, 0]],
+  })}}).text);
+  assert.equal(result.epuRowsWritten, 1);
+  assert.equal(sheets.get('EPU Accumulated Sample').rows[1][8], 'bbd_zw_v2_accumulated_rss');
+  assert.deepEqual(official.rows[0], ['official']);
+  assert.deepEqual(social.rows[0], ['social']);
+});
+
+test('seven-outlet archive uses its own tab and preserves older sheets', () => {
+  const { context, sheets, makeSheet } = makeBridge();
+  const old = makeSheet('EPU Accumulated Sample');
+  old.rows[0] = ['old data'];
+  const social = makeSheet('SocialTelemetry');
+  social.rows[0] = ['social'];
+  const rows = [['2026-11', 1, 2, 0, 0, 2, 3, 0, 0, 0, 1, 1, 1, 0, 2]];
+  const result = JSON.parse(context.doPost({postData: {contents: JSON.stringify({
+    token: 'secret', type: 'epu_archive_v3', rows,
+  })}}).text);
+  assert.equal(result.status, 'success');
+  assert.equal(result.epuRowsWritten, 1);
+  const sample = sheets.get('EPU Seven-Outlet Sample');
+  assert.equal(sample.rows[0][13], 'Zimbabwe Independent EPU');
+  assert.equal(sample.rows[1][16], 'bbd_zw_v3_seven_outlet_rss');
+  assert.deepEqual(sample.rows[1].slice(0, 15), rows[0]);
+  assert.deepEqual(old.rows[0], ['old data']);
+  assert.deepEqual(social.rows[0], ['social']);
+  const invalid = JSON.parse(context.doPost({postData: {contents: JSON.stringify({
+    token: 'secret', type: 'epu_archive_v3', rows: [['2026-11', 1, 2, 0, 0, 0, 0]],
+  })}}).text);
+  assert.equal(invalid.status, 'error');
+});

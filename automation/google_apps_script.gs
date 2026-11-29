@@ -19,15 +19,24 @@ var EPU_SAMPLE_HEADERS = [
   "Total (N_2)", "EPU (C_3)", "Total (N_3)", "Sample Updated At",
   "Methodology Version"
 ];
+var EPU_SEVEN_HEADERS = [
+  "Period (Month)", "The Herald EPU", "The Herald Total",
+  "The Chronicle EPU", "The Chronicle Total", "NewsDay EPU", "NewsDay Total",
+  "Daily News EPU", "Daily News Total", "Business Weekly EPU", "Business Weekly Total",
+  "The Financial Gazette EPU", "The Financial Gazette Total",
+  "Zimbabwe Independent EPU", "Zimbabwe Independent Total", "Sample Updated At",
+  "Methodology Version"
+];
 
-function validateEpuRows(rows) {
+function validateEpuRows(rows, outletCount) {
+  outletCount = outletCount || 3;
   var seen = {};
   return Array.isArray(rows) && rows.every(function(row) {
-    if (!Array.isArray(row) || row.length !== 7 ||
+    if (!Array.isArray(row) || row.length !== 1 + 2 * outletCount ||
         typeof row[0] !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(row[0]) ||
         seen[row[0]]) return false;
     seen[row[0]] = true;
-    for (var i = 1; i < 7; i += 2) {
+    for (var i = 1; i < row.length; i += 2) {
       if (!Number.isInteger(row[i]) || !Number.isInteger(row[i + 1]) ||
           row[i] < 0 || row[i + 1] < row[i]) return false;
     }
@@ -35,16 +44,19 @@ function validateEpuRows(rows) {
   });
 }
 
-function upsertEpuSamples(rows) {
+function upsertEpuSamples(rows, sheetName, methodology, headers) {
   var spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = spreadsheet.getSheetByName(EPU_SAMPLE_SHEET);
+  sheetName = sheetName || EPU_SAMPLE_SHEET;
+  methodology = methodology || "bbd_zw_v1_rss_sample";
+  headers = headers || EPU_SAMPLE_HEADERS;
+  var sheet = spreadsheet.getSheetByName(sheetName);
   if (!sheet) {
-    sheet = spreadsheet.insertSheet(EPU_SAMPLE_SHEET);
-    sheet.getRange(1, 1, 1, EPU_SAMPLE_HEADERS.length).setValues([EPU_SAMPLE_HEADERS]);
+    sheet = spreadsheet.insertSheet(sheetName);
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
   }
-  var headers = sheet.getRange(1, 1, 1, EPU_SAMPLE_HEADERS.length).getValues()[0];
-  if (headers.some(function(value, i) { return value !== EPU_SAMPLE_HEADERS[i]; })) {
-    throw new Error("EPU RSS Sample headers do not match the expected layout");
+  var currentHeaders = sheet.getRange(1, 1, 1, headers.length).getValues()[0];
+  if (currentHeaders.some(function(value, i) { return value !== headers[i]; })) {
+    throw new Error(sheetName + " headers do not match the expected layout");
   }
   var existing = sheet.getLastRow() > 1
     ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues()
@@ -57,11 +69,11 @@ function upsertEpuSamples(rows) {
   var nextRow = sheet.getLastRow() + 1;
   var writes = rows.map(function(row) {
     var rowNumber = positions[row[0]] || nextRow++;
-    var range = sheet.getRange(rowNumber, 1, 1, EPU_SAMPLE_HEADERS.length);
+    var range = sheet.getRange(rowNumber, 1, 1, headers.length);
     if (range.getFormulas()[0].some(function(formula) { return formula; })) {
       throw new Error("EPU sample row contains formulas: " + row[0]);
     }
-    return {range: range, values: row.concat([new Date().toISOString(), "bbd_zw_v1_rss_sample"])};
+    return {range: range, values: row.concat([new Date().toISOString(), methodology])};
   });
   writes.forEach(function(write) {
     write.range.offset(0, 0, 1, 1).setNumberFormat("@");
@@ -84,6 +96,28 @@ function doPost(e) {
 
   if (data.token !== expectedToken) {
     return jsonResponse({status: "error", message: "Unauthorized"});
+  }
+  if (data.type === "epu_archive" || data.type === "epu_archive_v3") {
+    var sevenOutlets = data.type === "epu_archive_v3";
+    if (!validateEpuRows(data.rows, sevenOutlets ? 7 : 3)) {
+      return jsonResponse({status: "error", message: "Invalid EPU archive rows"});
+    }
+    var archiveLock = LockService.getScriptLock();
+    if (!archiveLock.tryLock(10000)) {
+      return jsonResponse({status: "error", message: "Another sync is in progress"});
+    }
+    try {
+      if (data.rows.length) {
+        if (sevenOutlets) {
+          upsertEpuSamples(data.rows, "EPU Seven-Outlet Sample", "bbd_zw_v3_seven_outlet_rss", EPU_SEVEN_HEADERS);
+        } else {
+          upsertEpuSamples(data.rows, "EPU Accumulated Sample", "bbd_zw_v2_accumulated_rss");
+        }
+      }
+      return jsonResponse({status: "success", epuRowsWritten: data.rows.length});
+    } finally {
+      archiveLock.releaseLock();
+    }
   }
   if (!Array.isArray(data.rows) || data.rows.some(function(row) {
     return !Array.isArray(row) || row.length !== 5;
