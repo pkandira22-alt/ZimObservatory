@@ -9175,7 +9175,13 @@ app.get('/api/ai/hypothesis-tests', (_req, res) => {
 
 async function getAuditableCopilotContext() {
   const selectedTests = arguments.length > 0 ? arguments[0] : null;
-  const cache = JSON.parse(await readFile(getTelemetryCachePath(), 'utf8'));
+  let cache;
+  try {
+    cache = JSON.parse(await readFile(getTelemetryCachePath(), 'utf8'));
+  } catch (error) {
+    console.warn(`[AI] Telemetry cache unavailable; using empty evidence context: ${error.message}`);
+    cache = {};
+  }
   if (!cache || typeof cache !== 'object' || Array.isArray(cache)
       || (cache.depth_records != null && !Array.isArray(cache.depth_records))
       || (cache.stochastic_streams != null && (typeof cache.stochastic_streams !== 'object' || Array.isArray(cache.stochastic_streams)))) {

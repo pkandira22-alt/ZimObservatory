@@ -333,6 +333,28 @@ test('X feed refreshes via live public index before stale cache when X API v2 re
   );
 });
 
+test('AI copilot uses an empty evidence context when telemetry_cache.json is absent', async () => {
+  const source = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  const code = extract(
+    source,
+    'async function getAuditableCopilotContext()',
+    '\napp.post(\'/api/ai/query\''
+  );
+  const context = {
+    normalizeSelectedHypothesisTests: () => null,
+    formatHypothesisCatalogPrompt: () => 'No hypothesis tests available',
+    getTelemetryCachePath: () => '/nonexistent-render-dir/telemetry_cache.json',
+    readFile: async () => { throw new Error('ENOENT'); },
+    JSON,
+    console: { warn() {} },
+  };
+  const buildContext = runInNewContext(`${code}; getAuditableCopilotContext`, context);
+  const prompt = await buildContext();
+  assert.ok(prompt.includes('Grounded telemetry cache'));
+  assert.ok(prompt.includes('"depth_records":[]'));
+  assert.ok(prompt.includes('"stochastic_streams":{}'));
+});
+
 test('ZIMSTAT spatial telemetry falls back to verified baseline when telemetry_cache.json is absent', () => {
   const source = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
   const code = extract(
