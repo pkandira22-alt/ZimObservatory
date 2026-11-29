@@ -12,6 +12,8 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
+from epu_telemetry import sample_count_rows
+
 
 USER_AGENT = "KUVHURA-Observatory/1.0"
 FEED_TIMEOUT_SECONDS = 20
@@ -194,8 +196,11 @@ def fetch_feed(query):
         return parse_feed(response.read())
 
 
-def publish(rows, web_app_url, token):
-    payload = json.dumps({"token": token, "rows": rows}).encode("utf-8")
+def publish(rows, web_app_url, token, epu_rows=None):
+    payload_data = {"token": token, "rows": rows}
+    if epu_rows is not None:
+        payload_data["epuRows"] = epu_rows
+    payload = json.dumps(payload_data).encode("utf-8")
     request = urllib.request.Request(
         web_app_url,
         data=payload,
@@ -210,6 +215,8 @@ def publish(rows, web_app_url, token):
         result = json.loads(response.read().decode("utf-8"))
     if result.get("status") != "success":
         raise RuntimeError(result.get("message", "Apps Script rejected the telemetry update"))
+    if epu_rows is not None and result.get("epuRowsWritten") != len(epu_rows):
+        raise RuntimeError("Apps Script did not confirm the EPU sample update; deploy the updated bridge")
 
 
 def main():
@@ -239,7 +246,14 @@ def main():
     if not rows:
         raise RuntimeError("RSS searches returned no articles matching the telemetry topics")
 
-    publish(rows, web_app_url, token)
+    epu_rows = sample_count_rows(list(entries_by_link.values()))
+    if successful_feeds != len(RSS_SEARCHES):
+        print("Warning: incomplete RSS fetch; EPU sample sheet was not updated", file=sys.stderr)
+        epu_rows = None
+    elif not epu_rows:
+        print("Warning: no dated articles from tracked outlets; EPU sample sheet was not updated", file=sys.stderr)
+        epu_rows = None
+    publish(rows, web_app_url, token, epu_rows=epu_rows)
     print(f"Published {len(rows)} topic rows from {len(entries_by_link)} unique articles")
 
 

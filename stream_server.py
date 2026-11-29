@@ -155,6 +155,7 @@ except ImportError:
     BeautifulSoup = None
 from prescriptive_orientation import evaluate_orientation, evaluate_state_classification
 from server import fetch_social_hashtag_trends
+from epu_telemetry import METHODOLOGY_VERSION, SOURCES, compute_sample_series
 try:
     from forecasting_model import build_forecast_report
 except Exception:
@@ -2645,6 +2646,62 @@ async def dual_engine_timeline(_request):
     )
 
 
+def load_epu_sample():
+    url = (os.environ.get("GOOGLE_SHEETS_WEB_APP_URL") or "").strip()
+    if not url:
+        raise RuntimeError("GOOGLE_SHEETS_WEB_APP_URL is not configured on the forecast service.")
+    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        data = json.loads(response.read().decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Invalid Sheets bridge response.")
+    sample = data.get("epuSample")
+    if not isinstance(sample, dict) or not isinstance(sample.get("rows"), list):
+        raise ValueError("The Sheets bridge does not expose EPU RSS samples; deploy the updated Apps Script.")
+    expected = [
+        "Period (Month)", "EPU (C_1)", "Total (N_1)", "EPU (C_2)",
+        "Total (N_2)", "EPU (C_3)", "Total (N_3)", "Sample Updated At",
+        "Methodology Version",
+    ]
+    rows = sample["rows"]
+    if sample.get("headers") != expected and (rows or sample.get("headers")):
+        raise ValueError("The EPU RSS Sample sheet headers do not match the expected layout.")
+    if any(not isinstance(row, list) or len(row) != 9 or row[8] != METHODOLOGY_VERSION for row in rows):
+        raise ValueError("Invalid EPU RSS sample metadata.")
+    series = compute_sample_series([row[:7] for row in rows])
+    updated_by_month = {row[0]: row[7] for row in rows}
+    for item in series:
+        item["updated_at"] = updated_by_month[item["period"]]
+    return {
+        "type": "epu_rss_sample",
+        "available": bool(series),
+        "methodology_version": METHODOLOGY_VERSION,
+        "sources": list(SOURCES),
+        "updated_at": max((row[7] for row in rows if isinstance(row[7], str)), default=None),
+        "series": series,
+        "notice": (
+            "Filtered Google News RSS titles and snippets are an incomplete, rolling sample, "
+            "not a complete article archive or the official Zimbabwe EPU index. Monthly counts "
+            "are latest snapshots, not cumulative totals. Calibration uses available sample months."
+        ),
+    }
+
+
+async def epu_sample_endpoint(_request):
+    headers = {"Access-Control-Allow-Origin": "*"}
+    try:
+        result = await asyncio.to_thread(load_epu_sample)
+    except RuntimeError as error:
+        return web.json_response({"available": False, "error": str(error)}, status=503, headers=headers)
+    except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
+        logging.warning("Could not load EPU RSS sample: %s", error)
+        return web.json_response(
+            {"available": False, "error": "Could not load EPU RSS sample from the Sheets bridge."},
+            status=502, headers=headers,
+        )
+    return web.json_response(result, headers=headers)
+
+
 async def forecast_report_endpoint(_request):
     global LATEST_FORECAST_REPORT, LATEST_FORECAST_TS
     now = time.time()
@@ -2828,6 +2885,7 @@ def create_app():
     app = web.Application()
     app.router.add_get("/api/timeline", dual_engine_timeline)
     app.router.add_get("/api/forecast", forecast_report_endpoint)
+    app.router.add_get("/api/epu-sample", epu_sample_endpoint)
     app.router.add_get("/api/extraction-reports/stream", extraction_reports_stream)
     app.router.add_route("*", "/", live_endpoint)
     app.router.add_route("*", "/health", health)

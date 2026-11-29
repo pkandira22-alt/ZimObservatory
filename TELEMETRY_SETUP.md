@@ -94,7 +94,21 @@ On Render, add these as environment variables to the `zimobservatory-backend` se
 
 Instagram/Facebook and Threads graph access is permission-scoped; TikTok research APIs are restricted; and WhatsApp has no public hashtag search endpoint. They are not included without a suitable authorized data provider. Counts across sources are sample counts, not comparable audience reach, validated sentiment, or population-wide opinion. Public API delays, quotas and outages can reduce coverage.
 
-`GOOGLE_SHEETS_WEB_APP_URL` and `GOOGLE_SHEETS_WEB_APP_TOKEN` are used by the separate GitHub Actions news-to-Sheets publisher, not by the live social tracker.
+The GitHub Actions news-to-Sheets publisher uses `GOOGLE_SHEETS_WEB_APP_URL` and `GOOGLE_SHEETS_WEB_APP_TOKEN`. The forecast service also uses the URL to read EPU samples; it does not need the token.
+
+### EPU-style RSS sample
+
+The news sync also counts articles from The Herald, NewsDay and Business Weekly whose titles and snippets contain at least one term from each of the economy, policy and uncertainty groups in [`epu_telemetry.py`](./epu_telemetry.py). Only dated, recognized outlets are counted; duplicate links are counted once. These Google News searches are filtered, limited and rolling: the counts are **not** complete monthly publication totals, and this is not the official Zimbabwe EPU index. Missing outlets are recorded as zero sampled articles, not zero published articles.
+
+The bridge upserts each observed month into a separate **EPU RSS Sample** tab. Its A–G columns contain month (`YYYY-MM`) and the three pairs of EPU/total counts; H–I contain the update timestamp and methodology version. Each update replaces that month's *latest sample*, so counts can fall as articles leave the feed. A month absent from a later sample is not deleted. The existing **Zimbabwe EPU Index** tab and its formulas are never touched. If any RSS search fails, the EPU sample is not updated, although the existing social telemetry sync may still proceed.
+
+To enable this feature:
+
+1. Update and redeploy the Apps Script bridge as described above. The publisher checks that the new bridge confirms EPU writes.
+2. Set `GOOGLE_SHEETS_WEB_APP_URL` on the **zimobservatory-forecast** Render service to the same web app URL used by the GitHub Actions `PRIVILEGE` secret, then restart or redeploy the service. The forecast service only reads the bridge and does not need the write token.
+3. Run **KUVHURA Live Social Telemetry Sync** in GitHub Actions. Its first successful sample creates the separate tab. The forecast service exposes `GET /api/epu-sample`; the dashboard shows the latest 12 monthly snapshots and each snapshot's update time.
+
+The API computes an experimental BBD-style index over all available sample months: each outlet's EPU fraction is divided by its sample standard deviation, available standardized fractions are averaged, and the result is normalized to a sample-period mean of 100. Missing outlet-months are excluded, not treated as zero fractions. An outlet needs at least two observed months with nonzero variation; otherwise it is excluded. Without a usable calibration, the index is unavailable. The 3-month mean requires three consecutive available index values. Both values can change when later snapshots or months change and should not be treated as calibrated historical measurements.
 
 ### Configure the AI copilot
 
