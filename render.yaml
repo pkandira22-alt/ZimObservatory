@@ -14,6 +14,12 @@ services:
         value: https://pkandira22-alt.github.io
       - key: TIMELINE_STORAGE_DIR
         value: /var/data
+      - key: EPU_ARCHIVE_DIR
+        value: /var/data
+      - key: GOOGLE_SHEETS_WEB_APP_URL
+        sync: false
+      - key: GOOGLE_SHEETS_WEB_APP_TOKEN
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: YOUTUBE_API_KEY
@@ -27,7 +33,7 @@ services:
   - type: web
     name: zimobservatory-forecast
     runtime: python
-    plan: starter
+    plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: python stream_server.py
     healthCheckPath: /health
@@ -36,13 +42,5 @@ services:
         value: 3.12.7
       - key: YOUTUBE_API_KEY
         sync: false
-      - key: GOOGLE_SHEETS_WEB_APP_URL
-        sync: false
-      - key: GOOGLE_SHEETS_WEB_APP_TOKEN
-        sync: false
-      - key: EPU_ARCHIVE_DIR
-        value: /var/data
-    disk:
-      name: epu-archive
-      mountPath: /var/data
-      sizeGB: 1
+      - key: EPU_SAMPLE_URL
+        value: https://zimobservatory-backend.onrender.com/api/epu-sample

@@ -1,6 +1,8 @@
 import json
 import asyncio
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
@@ -117,9 +119,39 @@ class EpuSampleTests(unittest.TestCase):
                 self.assertEqual(collector.load_archive()[1], [])
 
     def test_missing_archive_configuration_is_explicit(self):
-        with patch.dict(os.environ, {"EPU_ARCHIVE_DIR": ""}):
+        with patch.dict(os.environ, {"EPU_ARCHIVE_DIR": "", "EPU_SAMPLE_URL": ""}):
             with self.assertRaisesRegex(RuntimeError, "not configured"):
                 stream_server.load_epu_sample()
+
+    def test_forecast_reads_remote_backend_when_no_local_archive(self):
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b'{"type":"epu_rss_sample","series":[]}'
+        with patch.dict(os.environ, {"EPU_ARCHIVE_DIR": "", "EPU_SAMPLE_URL": "https://example.test/api/epu-sample"}):
+            with patch.object(stream_server.urllib.request, "urlopen", return_value=response):
+                self.assertEqual(stream_server.load_epu_sample()["series"], [])
+                response.__enter__.return_value.read.return_value = b'{"series":[]}'
+                with self.assertRaisesRegex(ValueError, "Invalid EPU sample"):
+                    stream_server.load_epu_sample()
+
+    def test_forecast_prefers_explicit_local_archive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"EPU_ARCHIVE_DIR": directory, "EPU_SAMPLE_URL": "https://example.test/api/epu-sample"}):
+                with patch.object(stream_server.urllib.request, "urlopen") as fetch:
+                    sample = stream_server.load_epu_sample()
+                fetch.assert_not_called()
+                self.assertFalse(sample["available"])
+
+    def test_collector_read_command_uses_configured_archive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = {**os.environ, "EPU_ARCHIVE_DIR": directory}
+            result = subprocess.run(
+                [sys.executable, collector.__file__, "read"],
+                env=env, capture_output=True, text=True, check=True,
+            )
+            sample = json.loads(result.stdout)
+            self.assertEqual(sample["type"], "epu_rss_sample")
+            self.assertFalse(sample["available"])
+            self.assertTrue(os.path.isfile(os.path.join(directory, "epu_articles.sqlite3")))
 
     def test_full_text_is_never_fetched_without_authorization_or_against_robots(self):
         url = "https://www.herald.co.zw/example"

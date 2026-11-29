@@ -27,6 +27,7 @@ import ExcelJS from 'exceljs';
 import 'dotenv/config';
 import { requireAuth } from './src/middleware/auth.ts';
 import { formatFeedTelemetry, filterExcludedFeeds } from './src/lib/feed-telemetry.js';
+import { createEpuService } from './src/lib/epu-service.js';
 import {
   HYPOTHESIS_TEST_CATALOG,
   normalizeSelectedHypothesisTests,
@@ -40,6 +41,22 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+const epuArchiveDir = (process.env.EPU_ARCHIVE_DIR || '').trim();
+const epuService = epuArchiveDir
+  ? createEpuService({ directory: epuArchiveDir, scriptPath: path.join(__dirname, 'epu_collector.py') })
+  : null;
+app.get('/api/epu-sample', async (_req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  if (!epuService) {
+    return res.status(503).json({ available: false, error: 'EPU_ARCHIVE_DIR is not configured.' });
+  }
+  try {
+    return res.json(await epuService.read());
+  } catch (error) {
+    console.error(`Could not load EPU archive: ${error.message}`);
+    return res.status(503).json({ available: false, error: 'Could not load the EPU archive.' });
+  }
+});
 function parseCliFlag(flagName) {
   const idx = process.argv.indexOf(flagName);
   if (idx !== -1 && idx + 1 < process.argv.length) {
@@ -9795,6 +9812,7 @@ if (process.argv.includes('--update-treasury-cache')) {
   }
   server.listen(PORT, HOST, () => {
     console.log(`KUVHURA Observatory running on http://${HOST}:${PORT}`);
+    if (epuService) epuService.start();
     setTimeout(() => {
       refreshDualEngineTimelineData({ allowPersistence: true }).catch(err => {
         console.warn(`Initial timeline warmup warning: ${err.message}`);

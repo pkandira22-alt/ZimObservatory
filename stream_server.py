@@ -2648,6 +2648,18 @@ async def dual_engine_timeline(_request):
 
 
 def load_epu_sample():
+    if not os.environ.get("EPU_ARCHIVE_DIR", "").strip():
+        url = os.environ.get("EPU_SAMPLE_URL", "").strip()
+        if url:
+            request = urllib.request.Request(url, headers={"Accept": "application/json"})
+            with urllib.request.urlopen(request, timeout=45) as response:
+                body = response.read(2_000_001)
+            if len(body) > 2_000_000:
+                raise ValueError("EPU sample response exceeds the size limit.")
+            result = json.loads(body)
+            if not isinstance(result, dict) or result.get("type") != "epu_rss_sample" or not isinstance(result.get("series"), list):
+                raise ValueError("Invalid EPU sample response.")
+            return result
     return load_archive()[0]
 
 

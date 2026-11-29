@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import sqlite3
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -288,3 +289,12 @@ def collect_and_sync():
     with closing(connect_archive()) as db, db:
         db.execute("INSERT OR REPLACE INTO metadata VALUES ('sheet_sync', ?)", (json.dumps(sheet_status),))
     return statuses
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["collect"]:
+        collect_and_sync()
+    elif sys.argv[1:] == ["read"]:
+        print(json.dumps(load_archive()[0], allow_nan=False))
+    else:
+        raise SystemExit("Usage: epu_collector.py collect|read")
