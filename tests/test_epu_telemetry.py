@@ -224,6 +224,34 @@ class EpuSampleTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "did not confirm"):
                     collector.sync_sheet(rows)
 
+    def test_content_encoded_and_min_period_filtering(self):
+        rss = b"""<rss xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>
+          <item>
+            <title>Weekly update</title>
+            <link>https://dailynews.co.zw/new-story</link>
+            <pubDate>Mon, 02 Nov 2026 10:00:00 GMT</pubDate>
+            <description>Short summary.</description>
+            <content:encoded><![CDATA[<p>RBZ monetary policy sparked inflation uncertainty across markets.</p>]]></content:encoded>
+          </item>
+          <item>
+            <title>Old stray article</title>
+            <link>https://dailynews.co.zw/old-story</link>
+            <pubDate>Tue, 15 Jul 2014 10:00:00 GMT</pubDate>
+            <description>RBZ inflation uncertainty.</description>
+          </item>
+        </channel></rss>"""
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"EPU_ARCHIVE_DIR": directory, "EPU_FULL_TEXT_AUTHORIZED_HOSTS": ""}):
+                with patch.object(collector, "FEEDS", {"Daily News": ("https://example.test/feed",)}), \
+                        patch.object(collector, "_read_url", return_value=rss):
+                    collector.collect_once()
+                result, rows = collector.load_archive()
+        self.assertEqual([r[0] for r in rows], ["2026-11"])
+        self.assertEqual(result["series"][0]["counts"]["Daily News"], {"epu": 1, "total": 1})
+        self.assertEqual(epu.ALIASES["heraldonline.co.zw"], "The Herald")
+        self.assertEqual(epu.ALIASES["newsday zimbabwe"], "NewsDay")
+        self.assertEqual(epu.ALIASES["fingaz epaper"], "The Financial Gazette")
+
 
 if __name__ == "__main__":
     unittest.main()

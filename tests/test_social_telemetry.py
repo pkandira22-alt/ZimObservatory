@@ -59,8 +59,8 @@ class SocialTelemetryTests(unittest.TestCase):
         )
         # Second entry is 5 days old and non-contested -> velocity=0.0, polarization=0.0
         self.assertEqual(
-            by_topic["#Agriculture"],
-            ["2026-11-08T12:00:00Z", "#Agriculture", 1, 0.0, 0.0],
+            by_topic["#AgricultureLand"],
+            ["2026-11-08T12:00:00Z", "#AgricultureLand", 1, 0.0, 0.0],
         )
         # Sorted by descending mentions then alphabetical topic
         self.assertEqual(rows[0][1], "#Zimbabwe")
@@ -73,6 +73,7 @@ class SocialTelemetryTests(unittest.TestCase):
             [{"text": "Zimbabwe economy update", "published": "", "source": "", "link": "https://example.test/a"}],
             [{"text": "Zimbabwe economy update", "published": "", "source": "", "link": "https://example.test/a"}],
             [{"text": "Harare election debate", "published": "", "source": "", "link": "https://example.test/b"}],
+            [],
         ]
         response = MagicMock()
         response.__enter__.return_value.read.return_value = json.dumps({"status": "success"}).encode("utf-8")

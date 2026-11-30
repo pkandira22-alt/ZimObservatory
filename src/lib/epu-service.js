@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 
-export function createEpuService({ directory, scriptPath, python = process.platform === 'win32' ? 'py' : 'python3' }) {
+export function createEpuService({ directory, scriptPath, python = process.platform === 'win32' ? 'py' : 'python3', readCacheMs = 60 * 1000 }) {
   let reading;
+  let cachedResult = null;
+  let cachedExpiresAt = 0;
 
   function run(action, timeout) {
     return new Promise((resolve, reject) => {
@@ -21,12 +23,17 @@ export function createEpuService({ directory, scriptPath, python = process.platf
   }
 
   function read() {
+    if (cachedResult && cachedExpiresAt > Date.now()) {
+      return Promise.resolve(cachedResult);
+    }
     if (!reading) {
       reading = run('read', 45000).then(output => {
         const result = JSON.parse(output);
         if (result?.type !== 'epu_rss_sample' || !Array.isArray(result.series)) {
           throw new Error('Invalid EPU archive response.');
         }
+        cachedResult = result;
+        cachedExpiresAt = Date.now() + readCacheMs;
         return result;
       }).finally(() => { reading = null; });
     }
@@ -37,6 +44,8 @@ export function createEpuService({ directory, scriptPath, python = process.platf
     const collect = async () => {
       try {
         await run('collect', 25 * 60 * 1000);
+        cachedResult = null;
+        cachedExpiresAt = 0;
       } catch (error) {
         console.error(`EPU collection failed: ${error.message}`);
       }

@@ -113,6 +113,13 @@ def _entry_link(entry):
     return ""
 
 
+def _strip_html(raw_text):
+    if not raw_text:
+        return ""
+    cleaned = re.sub(r"<[^>]+>", " ", raw_text)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
 def parse_feed(content):
     root = ET.fromstring(content)
     entries = []
@@ -120,10 +127,12 @@ def parse_feed(content):
         if _local_name(entry.tag) not in ("item", "entry"):
             continue
         title = _text_for(entry, {"title"})
-        summary = _text_for(entry, {"description", "summary", "content"})
+        encoded = _strip_html(_text_for(entry, {"encoded"}))
+        summary = _strip_html(_text_for(entry, {"description", "summary", "content"}))
+        body = encoded if len(encoded) > len(summary) else summary
         published = _text_for(entry, {"pubdate", "published", "updated"})
         source = _text_for(entry, {"source"})
-        text = f"{title} {summary}".strip()
+        text = f"{title} {body}".strip()
         if text:
             entries.append({
                 "title": title,

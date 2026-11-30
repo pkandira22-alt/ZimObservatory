@@ -12,38 +12,46 @@ ALIASES = {
     "herald": "The Herald",
     "the herald": "The Herald",
     "herald.co.zw": "The Herald",
+    "heraldonline.co.zw": "The Herald",
     "the chronicle": "The Chronicle",
     "chronicle": "The Chronicle",
     "chronicle.co.zw": "The Chronicle",
     "newsday": "NewsDay",
     "news day": "NewsDay",
     "newsday.co.zw": "NewsDay",
+    "newsday zimbabwe": "NewsDay",
+    "newday zimbabwe": "NewsDay",
     "daily news": "Daily News",
     "dailynews": "Daily News",
     "dailynews.co.zw": "Daily News",
     "business weekly": "Business Weekly",
     "businessweekly.co.zw": "Business Weekly",
+    "ebusinessweekly.co.zw": "Business Weekly",
     "the financial gazette": "The Financial Gazette",
     "financial gazette": "The Financial Gazette",
     "fingaz": "The Financial Gazette",
     "fingaz.co.zw": "The Financial Gazette",
+    "fingaz epaper": "The Financial Gazette",
     "zimbabwe independent": "Zimbabwe Independent",
     "the zimbabwe independent": "Zimbabwe Independent",
     "theindependent.co.zw": "Zimbabwe Independent",
 }
 
 ECONOMY = re.compile(
-    r"\b(?:economy|economic|inflation|currency|zig|exchange rate|gdp|interest rate|"
-    r"liquidity|market|deficit|devaluation|price control\w*|reserve money)\b", re.I
+    r"\b(?:economy|economic|inflation|currency|zig|zwg|exchange rate|forex|gdp|"
+    r"interest rate|liquidity|market|deficit|debt|devaluation|price control\w*|"
+    r"reserve money|monetary|fiscal|investment|business|trade|bank\w*)\b", re.I
 )
 POLICY = re.compile(
-    r"\b(?:rbz|reserve bank|ministry of finance|treasury|parliament|government|"
-    r"regulation\w*|statutory instrument\w*|s\.?i\.?\s*\d+|tax\w*|tariff\w*|"
-    r"budget|policy|gazette\w*|decree\w*)\b", re.I
+    r"\b(?:rbz|reserve bank|central bank|ministry of finance|treasury|parliament|"
+    r"cabinet|government|zimra|regulation\w*|legislation|statutory instrument\w*|"
+    r"s\.?i\.?\s*\d+|tax\w*|tariff\w*|budget|policy|policies|gazette\w*|decree\w*|"
+    r"reform\w*|monetary policy|fiscal policy)\b", re.I
 )
 UNCERTAINTY = re.compile(
     r"\b(?:uncertain\w*|volatil\w*|risk\w*|unclear|unpredictabl\w*|speculation|"
-    r"shock\w*|panic|instability|turmoil|crisis|hesitation|dispute\w*)\b", re.I
+    r"shock\w*|panic|instability|turmoil|crisis|hesitation|dispute\w*|concern\w*|"
+    r"fear\w*|doubt\w*|warning\w*|threat\w*|pressure\w*|caution|delay\w*|shortage\w*)\b", re.I
 )
 
 

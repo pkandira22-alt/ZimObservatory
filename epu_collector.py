@@ -24,12 +24,20 @@ from kuvhura_social_telemetry_pipeline import parse_feed
 
 USER_AGENT = "ZimObservatoryResearchBot/1.0"
 METHODOLOGY = "bbd_zw_v3_seven_outlet_rss"
+DEFAULT_MIN_ARCHIVE_PERIOD = "2026-01"
 FEEDS = {
-    "The Herald": ("https://www.herald.co.zw/feed/", "https://www.herald.co.zw/category/business/feed/"),
+    "The Herald": (
+        "https://www.heraldonline.co.zw/feed/",
+        "https://www.herald.co.zw/feed/",
+        "https://www.herald.co.zw/category/business/feed/",
+    ),
     "The Chronicle": ("https://www.chronicle.co.zw/feed/", "https://www.chronicle.co.zw/category/business/feed/"),
     "NewsDay": ("https://www.newsday.co.zw/feed/",),
     "Daily News": ("https://dailynews.co.zw/feed/",),
-    "Business Weekly": ("https://www.businessweekly.co.zw/feed/",),
+    "Business Weekly": (
+        "https://www.businessweekly.co.zw/feed/",
+        "https://www.ebusinessweekly.co.zw/feed/",
+    ),
     "The Financial Gazette": ("https://fingaz.co.zw/feed/",),
     "Zimbabwe Independent": ("https://theindependent.co.zw/feed/",),
 }
@@ -42,12 +50,27 @@ HOSTS = {
     "The Financial Gazette": "fingaz.co.zw",
     "Zimbabwe Independent": "theindependent.co.zw",
 }
+FALLBACK_QUERIES = {
+    "The Herald": "site:heraldonline.co.zw OR site:herald.co.zw when:30d",
+    "The Chronicle": "site:chronicle.co.zw when:30d",
+    "NewsDay": "site:newsday.co.zw when:30d",
+    "Daily News": "site:dailynews.co.zw when:30d",
+    "Business Weekly": "site:businessweekly.co.zw OR site:ebusinessweekly.co.zw when:30d",
+    "The Financial Gazette": "site:fingaz.co.zw when:30d",
+    "Zimbabwe Independent": "site:theindependent.co.zw when:30d",
+}
 FALLBACK_FEEDS = {
     source: "https://news.google.com/rss/search?" + urllib.parse.urlencode({
-        "q": "site:" + host, "hl": "en-ZW", "gl": "ZW", "ceid": "ZW:en"
+        "q": FALLBACK_QUERIES.get(source, f"site:{host} when:30d"),
+        "hl": "en-ZW", "gl": "ZW", "ceid": "ZW:en"
     })
     for source, host in HOSTS.items()
 }
+
+
+def _min_archive_period():
+    raw = os.environ.get("EPU_MIN_PERIOD", DEFAULT_MIN_ARCHIVE_PERIOD).strip()
+    return raw if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", raw) else DEFAULT_MIN_ARCHIVE_PERIOD
 
 
 def archive_path():
@@ -71,12 +94,44 @@ def connect_archive():
 
 
 def _read_url(url, limit=2_000_000):
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=15) as response:
-        content = response.read(limit + 1)
-        if len(content) > limit:
-            raise ValueError("Response exceeds the size limit")
-        return content
+    request = urllib.request.Request(url, headers={
+        "User-Agent": USER_AGENT,
+        "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            content = response.read(limit + 1)
+            if len(content) > limit:
+                raise ValueError("Response exceeds the size limit")
+            return content
+    except urllib.error.HTTPError as http_err:
+        if http_err.code not in (403, 429, 503):
+            raise
+        # Attempt Chrome TLS impersonation if curl_cffi is installed
+        try:
+            from curl_cffi import requests as cureq
+            resp = cureq.get(url, impersonate="chrome", timeout=15)
+            if 200 <= resp.status_code < 300 and resp.content:
+                if len(resp.content) > limit:
+                    raise ValueError("Response exceeds the size limit")
+                return resp.content
+        except ImportError:
+            pass
+        except (OSError, ValueError):
+            pass
+        # Optional ScraperAPI failover if explicitly configured
+        scraper_key = os.environ.get("SCRAPERAPI_KEY", "").strip()
+        if scraper_key:
+            proxy_url = "https://api.scraperapi.com/?" + urllib.parse.urlencode({
+                "api_key": scraper_key,
+                "url": url,
+            })
+            with urllib.request.urlopen(urllib.request.Request(proxy_url), timeout=25) as response:
+                content = response.read(limit + 1)
+                if len(content) > limit:
+                    raise ValueError("Response exceeds the size limit")
+                return content
+        raise
 
 
 def _parse_outlet_feed(content):
@@ -169,6 +224,7 @@ def collect_once():
     if unknown:
         raise ValueError("EPU_FULL_TEXT_AUTHORIZED_HOSTS contains an unsupported host.")
     now = datetime.now(timezone.utc).isoformat()
+    min_period = _min_archive_period()
     statuses = {}
     with closing(connect_archive()) as db, db:
         for source, urls in FEEDS.items():
@@ -176,7 +232,7 @@ def collect_once():
             added = 0
             usable_items = 0
             for url in (*urls, FALLBACK_FEEDS[source]):
-                if url == FALLBACK_FEEDS[source] and usable_items:
+                if url == FALLBACK_FEEDS[source] and usable_items >= 20:
                     continue
                 try:
                     entries = _parse_outlet_feed(_read_url(url))
@@ -202,6 +258,9 @@ def collect_once():
                             continue
                     if date is None:
                         continue
+                    period = date.strftime("%Y-%m")
+                    if period < min_period:
+                        continue
                     title = entry.get("title", "").strip()
                     if not title:
                         continue
@@ -217,7 +276,7 @@ def collect_once():
                         text = title + ". " + body
                     db.execute(
                         "INSERT INTO articles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (article_id, source, date.strftime("%Y-%m"), title, link, text,
+                        (article_id, source, period, title, link, text,
                          "full" if body else "rss", int(is_epu_article(text)), now),
                     )
                     added += 1
@@ -231,10 +290,12 @@ def collect_once():
 
 
 def load_archive():
+    min_period = _min_archive_period()
     with closing(connect_archive()) as db:
         grouped = db.execute(
             "SELECT period, source, SUM(is_epu), COUNT(*), MAX(captured_at) "
-            "FROM articles GROUP BY period, source ORDER BY period"
+            "FROM articles WHERE period >= ? GROUP BY period, source ORDER BY period",
+            (min_period,),
         ).fetchall()
         state = db.execute("SELECT value FROM metadata WHERE key='last_collection'").fetchone()
         sheet = db.execute("SELECT value FROM metadata WHERE key='sheet_sync'").fetchone()

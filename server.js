@@ -773,7 +773,7 @@ const X_PUBLIC_INDEX_RSS_URLS = [
   'https://news.google.com/rss/search?q=site:x.com+Zimbabwe+(protest+OR+strike+OR+stayaway+OR+resistance+OR+human+rights+OR+PVO+Bill+OR+ZCTU+OR+teachers+OR+nurses+OR+doctors+OR+water+crisis+OR+load+shedding+OR+demolitions+OR+healthcare+OR+Starlink+OR+censorship)+-cricket+-rugby+-football+-soccer+when:7d&hl=en-ZW&gl=ZW&ceid=ZW:en'
 ];
 const X_PUBLIC_INDEX_CACHE_MS = 15 * 60 * 1000;
-const X_API_V2_BLOCKED_COOLDOWN_MS = 15 * 60 * 1000;
+const X_API_V2_BLOCKED_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 let xApiV2BlockedUntil = 0;
 const SOCIAL_CACHE_MS = 60 * 1000;
 const YOUTUBE_MIN_FORCE_REFRESH_MS = 5 * 60 * 1000;
@@ -1071,14 +1071,14 @@ function parseXPublicRssFeed(xmlText) {
 
 async function fetchXPublicIndexFeed({ configured = false } = {}) {
   try {
-    const fetchRssWave = async (urls) => Promise.all(
+    const fetchRssWave = async (urls, userAgent = 'KUVHURA-Observatory/1.0') => Promise.all(
       urls.map(async rssUrl => {
         try {
           const res = await fetch(rssUrl, {
-            signal: AbortSignal.timeout(5500),
+            signal: AbortSignal.timeout(8500),
             headers: {
               Accept: 'application/rss+xml, application/xml, text/xml',
-              'User-Agent': 'KUVHURA-Observatory/1.0'
+              'User-Agent': userAgent
             }
           });
           if (!res.ok) return [];
@@ -1091,9 +1091,19 @@ async function fetchXPublicIndexFeed({ configured = false } = {}) {
     );
 
     const wave1 = await fetchRssWave(X_PUBLIC_INDEX_RSS_URLS.slice(0, 3));
-    const wave1Count = wave1.reduce((sum, b) => sum + b.length, 0);
-    const wave2 = wave1Count > 0 ? await fetchRssWave(X_PUBLIC_INDEX_RSS_URLS.slice(3)) : [];
-    const batches = [...wave1, ...wave2];
+    const wave2 = await fetchRssWave(X_PUBLIC_INDEX_RSS_URLS.slice(3));
+    let batches = [...wave1, ...wave2];
+    const primaryCount = batches.reduce((sum, b) => sum + b.length, 0);
+    if (primaryCount === 0) {
+      const broaderUrls = [
+        'https://news.google.com/rss/search?q=site:x.com+Zimbabwe+when:14d&hl=en-US&gl=US&ceid=US:en',
+        'https://news.google.com/rss/search?q=site:x.com+Zimbabwe+when:14d&hl=en-ZW&gl=ZW&ceid=ZW:en'
+      ];
+      batches = await fetchRssWave(
+        broaderUrls,
+        'Mozilla/5.0 (compatible; KUVHURA-Observatory/1.0; +https://zimobservatory-backend.onrender.com)'
+      );
+    }
 
     const seenKeys = new Set();
     const seenTexts = new Set();
@@ -7073,7 +7083,11 @@ function parseSurveyResponsesCsv(csvText, meta = {}) {
 
 async function fetchLiveSurveyTelemetry({ forceRefresh = false, customUrl = null } = {}) {
   const configuredRaw = customUrl || process.env.SURVEY_CSV_URL || DEFAULT_SURVEY_CSV_URL;
-  const targetUrl = normalizeSurveySheetUrl(configuredRaw);
+  let targetUrl = normalizeSurveySheetUrl(configuredRaw);
+  if (!targetUrl && !customUrl && process.env.SURVEY_CSV_URL) {
+    console.warn('[Survey] Ignoring invalid SURVEY_CSV_URL env var; falling back to default published Google Sheet CSV.');
+    targetUrl = DEFAULT_SURVEY_CSV_URL;
+  }
   if (!targetUrl) {
     return {
       connected: false,
