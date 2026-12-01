@@ -12,7 +12,7 @@ try:
 except ImportError:
     PdfReader = None
 
-from src.lib.spatial_pin_formatter import format_spatial_pin_payload, build_spatial_pin_collection
+from src.lib.spatial_pin_formatter import build_spatial_pin_collection
 
 CACHE_PATH = "telemetry_cache.json"
 ZIMSTAT_IMP_Q1_2026_URL = (

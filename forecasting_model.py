@@ -96,29 +96,18 @@ WORLD_BANK_TELEMETRY_INDICATORS = {
 def fetch_world_bank_telemetry():
     """Fetch latest World Bank macroeconomic telemetry for Zimbabwe (ZWE)."""
     try:
-        try:
-            import wbgapi as wb  # Optional; falls back to direct REST v2 below if absent
-
-            data = wb.data.DataFrame(
-                list(WORLD_BANK_TELEMETRY_INDICATORS.values()),
-                "ZWE",
-                mrv=1,
-            )
-            print("Successfully fetched World Bank telemetry:", data)
-            return data
-        except ImportError:
-            telemetry = {}
-            for name, code in WORLD_BANK_TELEMETRY_INDICATORS.items():
-                observations, last_updated = fetch_world_bank_series(code)
-                year, value = observations[-1]
-                telemetry[name] = {
-                    "code": code,
-                    "year": year,
-                    "value": value,
-                    "lastUpdated": last_updated,
-                }
-            print("Successfully fetched World Bank telemetry:", telemetry)
-            return telemetry
+        telemetry = {}
+        for name, code in WORLD_BANK_TELEMETRY_INDICATORS.items():
+            observations, last_updated = fetch_world_bank_series(code)
+            year, value = observations[-1]
+            telemetry[name] = {
+                "code": code,
+                "year": year,
+                "value": value,
+                "lastUpdated": last_updated,
+            }
+        print("Successfully fetched World Bank telemetry:", telemetry)
+        return telemetry
     except Exception as error:
         print("Error fetching World Bank data, using fallback baseline:", error)
         return None
@@ -400,7 +389,6 @@ def _forecast_annual_target(target_id, indicator, label, unit, now_year):
         })
         return target
 
-    benchmark = observations[-1]
     skill_passed = (
         backtest.get("status") == "skill_over_naive"
         and backtest.get("holdoutForecasts", 0) >= 5

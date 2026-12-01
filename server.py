@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import html as html_lib
+from importlib import import_module
 import json
 import logging
 import os
@@ -16,7 +17,7 @@ from urllib.request import Request, urlopen
 from threading import Lock
 from datetime import datetime, timezone
 try:
-    from cgi import FieldStorage
+    FieldStorage = getattr(import_module("cgi"), "FieldStorage", None)
 except ModuleNotFoundError:  # Python 3.13+ removed cgi
     FieldStorage = None
 import mimetypes
@@ -964,7 +965,7 @@ def init_db():
 
 def parse_report_from_payload(payload):
     return {
-        "id": payload.get("id") or f"BE-{int(datetime.utcnow().timestamp()*1000)}",
+        "id": payload.get("id") or f"BE-{int(datetime.now(timezone.utc).timestamp()*1000)}",
         "period": payload.get("period") or "Live Backend",
         "locality": payload.get("locality") or "Unspecified locality",
         "entity": payload.get("entity") or "Backend flagged report",
@@ -997,7 +998,7 @@ def store_report(report):
             float(report["amount"]),
             report["praxisLink"],
             report["status"],
-            datetime.utcnow().isoformat(timespec="seconds"),
+            datetime.now(timezone.utc).isoformat(timespec="seconds"),
         ),
     )
     conn.commit()
@@ -1615,7 +1616,7 @@ class AppHandler(BaseHTTPRequestHandler):
 
             summary = text_preview[:500] or f"Attachment: {file_name} was received and stored for backend review."
             report = {
-                "id": f"ATT-{int(datetime.utcnow().timestamp()*1000)}",
+                "id": f"ATT-{int(datetime.now(timezone.utc).timestamp()*1000)}",
                 "period": "Live Backend",
                 "locality": "Unspecified locality",
                 "entity": "Attachment Ingestion",
@@ -1637,7 +1638,7 @@ class AppHandler(BaseHTTPRequestHandler):
                     file_name,
                     summary,
                     report["id"],
-                    datetime.utcnow().isoformat(timespec="seconds"),
+                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
                     file_bytes,
                 ),
             )
