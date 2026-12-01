@@ -252,6 +252,38 @@ class EpuSampleTests(unittest.TestCase):
         self.assertEqual(epu.ALIASES["newsday zimbabwe"], "NewsDay")
         self.assertEqual(epu.ALIASES["fingaz epaper"], "The Financial Gazette")
 
+    def test_sheet_sync_records_sanitized_reason_and_supports_sync_token_alias(self):
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = (
+            b'{"status":"error","message":"Invalid telemetry rows"}'
+        )
+        rows = [sample_row("2026-11", 1, 2)]
+        with patch.dict(os.environ, {
+            "GOOGLE_SHEETS_WEB_APP_URL": ' "https://example.test/exec" ',
+            "GOOGLE_SHEETS_WEB_APP_TOKEN": "",
+            "SYNC_TOKEN": "super-secret-token",
+        }):
+            with patch.object(collector.urllib.request, "urlopen", return_value=response):
+                with self.assertRaisesRegex(RuntimeError, "redeploy Apps Script"):
+                    collector.sync_sheet(rows)
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {
+                "EPU_ARCHIVE_DIR": directory,
+                "GOOGLE_SHEETS_WEB_APP_TOKEN": "super-secret-token",
+            }):
+                with patch.object(collector, "collect_once", return_value={}), \
+                        patch.object(
+                            collector,
+                            "sync_sheet",
+                            side_effect=RuntimeError("Rejected super-secret-token at https://script.google.com/secret"),
+                        ):
+                    collector.collect_and_sync()
+                result, _ = collector.load_archive()
+        self.assertEqual(result["sheet_sync"]["status"], "error")
+        self.assertIn("[REDACTED]", result["sheet_sync"]["error"])
+        self.assertNotIn("super-secret-token", result["sheet_sync"]["error"])
+        self.assertNotIn("script.google.com", result["sheet_sync"]["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

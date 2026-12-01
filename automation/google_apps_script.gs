@@ -115,6 +115,8 @@ function doPost(e) {
         }
       }
       return jsonResponse({status: "success", epuRowsWritten: data.rows.length});
+    } catch (err) {
+      return jsonResponse({status: "error", message: err && err.message ? err.message : String(err)});
     } finally {
       archiveLock.releaseLock();
     }
@@ -155,13 +157,18 @@ function doGet() {
   var sheet = getTelemetrySheet();
   var values = sheet.getDataRange().getValues();
   var rows = values.length > 1 ? values.slice(1) : [];
-  var sampleSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(EPU_SAMPLE_SHEET);
+  var spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  var sampleSheet = spreadsheet.getSheetByName("EPU Seven-Outlet Sample")
+    || spreadsheet.getSheetByName("EPU Accumulated Sample")
+    || spreadsheet.getSheetByName(EPU_SAMPLE_SHEET);
   var sampleValues = sampleSheet ? sampleSheet.getDataRange().getValues() : [];
   return jsonResponse({
     available: rows.length > 0,
+    bridgeVersion: "epu_archive_v3",
     rows: rows,
     updatedAt: rows.length ? rows[0][0] : null,
     epuSample: {
+      sheetName: sampleSheet ? sampleSheet.getName() : null,
       headers: sampleValues.length ? sampleValues[0] : [],
       rows: sampleValues.length > 1 ? sampleValues.slice(1) : []
     }

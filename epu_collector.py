@@ -321,9 +321,27 @@ def load_archive():
     }, list(rows.values())
 
 
+def _clean_env_value(raw_value):
+    value = str(raw_value or "").strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+        value = value[1:-1].strip()
+    return value
+
+
+def _sanitize_sync_error(error, token=""):
+    message = str(error or "Unknown Sheets sync error").strip()
+    if token:
+        message = message.replace(token, "[REDACTED]")
+    message = re.sub(r"https?://\S+", "[REDACTED_URL]", message)
+    return message[:240]
+
+
 def sync_sheet(rows):
-    url = os.environ.get("GOOGLE_SHEETS_WEB_APP_URL", "").strip()
-    token = os.environ.get("GOOGLE_SHEETS_WEB_APP_TOKEN", "").strip()
+    url = _clean_env_value(os.environ.get("GOOGLE_SHEETS_WEB_APP_URL", ""))
+    token = _clean_env_value(
+        os.environ.get("GOOGLE_SHEETS_WEB_APP_TOKEN", "")
+        or os.environ.get("SYNC_TOKEN", "")
+    )
     if not url or not token:
         raise RuntimeError("The EPU Sheets URL or token is not configured.")
     request = urllib.request.Request(
@@ -331,9 +349,25 @@ def sync_sheet(rows):
         headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": USER_AGENT},
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        result = json.loads(response.read().decode("utf-8"))
-    if not isinstance(result, dict) or result.get("status") != "success" or result.get("epuRowsWritten") != len(rows):
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            raw_body = response.read(500_000).decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as http_err:
+        raise RuntimeError(f"Sheets bridge returned HTTP {http_err.code}.") from http_err
+    try:
+        result = json.loads(raw_body)
+    except json.JSONDecodeError as parse_err:
+        raise RuntimeError(
+            "Sheets bridge returned non-JSON HTML; verify Apps Script Web App deployment and access settings."
+        ) from parse_err
+    if not isinstance(result, dict):
+        raise RuntimeError("The Sheets bridge did not confirm the EPU archive update.")
+    if result.get("status") != "success":
+        bridge_msg = str(result.get("message") or "Unknown bridge error").strip()
+        if "invalid telemetry rows" in bridge_msg.lower():
+            bridge_msg += " (redeploy Apps Script with epu_archive_v3 support)"
+        raise RuntimeError(f"Sheets bridge rejected EPU update: {bridge_msg}")
+    if result.get("epuRowsWritten") != len(rows):
         raise RuntimeError("The Sheets bridge did not confirm the EPU archive update.")
 
 
@@ -341,12 +375,17 @@ def collect_and_sync():
     statuses = collect_once()
     _, rows = load_archive()
     now = datetime.now(timezone.utc).isoformat()
+    token = _clean_env_value(
+        os.environ.get("GOOGLE_SHEETS_WEB_APP_TOKEN", "")
+        or os.environ.get("SYNC_TOKEN", "")
+    )
     try:
         sync_sheet(rows)
         sheet_status = {"status": "ok", "updated_at": now}
     except (OSError, ValueError, RuntimeError) as error:
-        logging.warning("EPU sample collected but Sheets sync failed: %s", error)
-        sheet_status = {"status": "error", "updated_at": now}
+        safe_reason = _sanitize_sync_error(error, token=token)
+        logging.warning("EPU sample collected but Sheets sync failed: %s", safe_reason)
+        sheet_status = {"status": "error", "error": safe_reason, "updated_at": now}
     with closing(connect_archive()) as db, db:
         db.execute("INSERT OR REPLACE INTO metadata VALUES ('sheet_sync', ?)", (json.dumps(sheet_status),))
     return statuses
