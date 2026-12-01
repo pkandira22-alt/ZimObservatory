@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Zimbabwe EPU Telemetry Dashboard — Real-time Economic Policy Uncertainty monitoring" />
+  <meta name="theme-color" content="#0b1120" />
+  <title>ZimObservatory — Zimbabwe EPU Telemetry</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: linear-gradient(135deg, #0b1120 0%, #0f172a 100%);
+      color: #e2e8f0;
+      line-height: 1.6;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    h1, h2 {
+      margin-bottom: 24px;
+      color: #f1f5f9;
+    }
+
+    h2 {
+      font-size: 24px;
+      font-weight: 600;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 16px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .card:hover {
+      border-color: #334155;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .label {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: #94a3b8;
+      letter-spacing: 0.08em;
+      font-weight: 600;
+    }
+
+    .value {
+      font-size: 26px;
+      font-weight: 700;
+      margin-top: 8px;
+      color: #38bdf8;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-synced {
+      color: #10b981;
+    }
+
+    .status-offline {
+      color: #f59e0b;
+    }
+
+    .banner {
+      background: #1e293b;
+      border-left: 4px solid #f59e0b;
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin-bottom: 20px;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+
+    .banner.info {
+      border-left-color: #3b82f6;
+      background: #0f172a;
+    }
+
+    .banner.error {
+      border-left-color: #ef4444;
+      background: #1f1f1f;
+      color: #fca5a5;
+    }
+
+    .banner.success {
+      border-left-color: #10b981;
+      background: #0f2f1f;
+      color: #a7f3d0;
+    }
+
+    .chart-container {
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 20px;
+      margin-top: 20px;
+      position: relative;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #111827;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-top: 24px;
+      font-size: 13px;
+      border: 1px solid #1e293b;
+    }
+
+    th {
+      background: #0f172a;
+      color: #94a3b8;
+      font-weight: 600;
+      padding: 12px;
+      text-align: left;
+      border-bottom: 1px solid #1e293b;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    td {
+      padding: 11px 12px;
+      border-bottom: 1px solid #1e293b;
+      color: #cbd5e1;
+    }
+
+    tbody tr:hover {
+      background: #1a202c;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .num-cell {
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+      color: #e2e8f0;
+    }
+
+    .month-cell {
+      font-weight: 500;
+      color: #38bdf8;
+    }
+
+    .epu-high {
+      color: #fecaca;
+      font-weight: 600;
+    }
+
+    .epu-medium {
+      color: #fbbf24;
+      font-weight: 600;
+    }
+
+    .epu-low {
+      color: #86efac;
+      font-weight: 600;
+    }
+
+    .loading {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid #38bdf8;
+      border-radius: 50%;
+      border-top-color: transparent;
+      animation: spin 0.6s linear infinite;
+      margin-right: 8px;
+      vertical-align: -2px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .footer {
+      margin-top: 40px;
+      padding-top: 20px;
+      border-top: 1px solid #1e293b;
+      font-size: 12px;
+      color: #64748b;
+      text-align: center;
+    }
+
+    .nav {
+      display: flex;
+      gap: 20px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .btn {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      transition: background 0.2s, border-color 0.2s;
+      font-weight: 500;
+    }
+
+    .btn:hover {
+      background: #334155;
+      border-color: #475569;
+    }
+
+    .btn-primary {
+      background: #38bdf8;
+      border-color: #0ea5e9;
+      color: #0b1120;
+    }
+
+    .btn-primary:hover {
+      background: #0ea5e9;
+    }
+
+    @media (max-width: 768px) {
+      .container {
+        padding: 16px;
+      }
+
+      h2 {
+        font-size: 20px;
+      }
+
+      .grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+
+      table {
+        font-size: 12px;
+      }
+
+      th, td {
+        padding: 8px;
+      }
+
+      .value {
+        font-size: 20px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .loading, .card {
+        animation: none;
+        transition: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>🇿🇼 Zimbabwe EPU Telemetry</h2>
+    <p style="color: #94a3b8; font-size: 14px; margin-bottom: 20px;">
+      Real-time Economic Policy Uncertainty monitoring across 7 news outlets
+    </p>
+
+    <div id="statusBanner" class="banner info">
+      <span class="loading"></span>Loading telemetry data...
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="label">Latest EPU Index</div>
+        <div id="latestIdx" class="value">—</div>
+      </div>
+      <div class="card">
+        <div class="label">3-Month Moving Avg</div>
+        <div id="latestMa" class="value">—</div>
+      </div>
+      <div class="card">
+        <div class="label">Tracked Months</div>
+        <div id="monthCount" class="value">0</div>
+      </div>
+      <div class="card">
+        <div class="label">Sheet Sync Status</div>
+        <div id="sheetStatus" class="value" style="font-size: 16px;">—</div>
+      </div>
+    </div>
+
+    <div class="chart-container">
+      <canvas id="epuChart" height="80"></canvas>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Month</th>
+          <th style="text-align: center;">EPU Index</th>
+          <th style="text-align: center;">3M-MA</th>
+          <th>The Herald</th>
+          <th>The Chronicle</th>
+          <th>NewsDay</th>
+          <th>Daily News</th>
+          <th>Business Weekly</th>
+          <th>Financial Gazette</th>
+          <th>ZW Independent</th>
+        </tr>
+      </thead>
+      <tbody id="epuTableBody">
+        <tr>
+          <td colspan="10" style="text-align: center; color: #94a3b8;">
+            <span class="loading"></span>Loading table data...
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="footer">
+      <p>Updated: <span id="lastUpdate">—</span> | Methodology: <span id="methodology">—</span></p>
+      <p style="margin-top: 8px; font-size: 11px; color: #475569;">
+        Data source: RSS feeds from Zimbabwe news outlets | 
+        <a href="#" style="color: #38bdf8; text-decoration: none;" onclick="location.reload(); return false;">Refresh</a>
+      </p>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * EPU Telemetry Dashboard
+     * 
+     * Loads and displays Zimbabwe Economic Policy Uncertainty metrics
+     * from either REST API or local JSON cache.
+     * 
+     * Data Sources (in priority order):
+     * 1. /api/metrics/zimbabwe-epu (REST API)
+     * 2. ./telemetry_cache.json (Local cache file)
+     * 
+     * Display Components:
+     * - Status banner with metadata
+     * - Metrics grid (index, moving average, count, sync status)
+     * - Interactive chart (line chart with dual series)
+     * - Detailed table with outlet breakdown
+     */
+
+    let chartInstance = null;
+
+    function formatNumber(value) {
+      if (value === null || value === undefined) return "—";
+      if (typeof value === "number") {
+        return value.toFixed(1);
+      }
+      return String(value);
+    }
+
+    function getEpuClass(value) {
+      if (value === null || value === undefined) return "";
+      if (value > 150) return "epu-high";
+      if (value > 100) return "epu-medium";
+      return "epu-low";
+    }
+
+    function updateBanner(message, type = "info", isLoading = false) {
+      const banner = document.getElementById("statusBanner");
+      banner.className = `banner ${type}`;
+      banner.innerHTML = isLoading ? `<span class="loading"></span>${message}` : message;
+    }
+
+    async function loadTelemetry() {
+      let epu = null;
+      let dataSource = "";
+
+      // Try fetching from REST API first, then fall back to local cache
+      for (const source of ["/api/metrics/zimbabwe-epu", "./telemetry_cache.json"]) {
+        try {
+          const res = await fetch(source, { cache: "no-store" });
+          if (!res.ok) continue;
+
+          const json = await res.json();
+          epu = json.zimbabwe_epu || json;
+
+          if (epu && Array.isArray(epu.rows) && epu.rows.length > 0) {
+            dataSource = source;
+            break;
+          }
+        } catch (error) {
+          console.debug(`Failed to load from ${source}:`, error.message);
+        }
+      }
+
+      // Render error state if no data found
+      if (!epu || !epu.rows || epu.rows.length === 0) {
+        updateBanner(
+          "⚠️ No EPU data available yet. Run the collector script (epu_collector_v2.py) to generate telemetry_cache.json",
+          "error"
+        );
+        document.getElementById("epuTableBody").innerHTML = `
+          <tr>
+            <td colspan="10" style="text-align: center; color: #94a3b8; padding: 24px;">
+              No data available. Telemetry cache not found.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      // Update status banner
+      const unavail = (epu.unavailable_feeds || []).join(", ") || "None";
+      const syncStatus = epu.sheet_sync?.ok ? "✓ Synced" : `○ Local Only`;
+      const syncClass = epu.sheet_sync?.ok ? "status-synced" : "status-offline";
+      const bannerText = `
+        Data source: ${dataSource.includes("/api") ? "API" : "Local Cache"} | 
+        Updated: ${epu.updated_at || "Unknown"} | 
+        Methodology: ${epu.methodology_version || "v1"} | 
+        Unavailable feeds: ${unavail}
+      `;
+      updateBanner(bannerText, "success");
+
+      // Update metrics
+      const latest = epu.rows[0];
+      document.getElementById("latestIdx").textContent = formatNumber(latest.epu_index);
+      document.getElementById("latestMa").textContent = formatNumber(latest.epu_3m_ma);
+      document.getElementById("monthCount").textContent = epu.rows.length;
+      document.getElementById("sheetStatus").innerHTML = `<span class="${syncClass}">${syncStatus}</span>`;
+      document.getElementById("lastUpdate").textContent = epu.updated_at || "Unknown";
+      document.getElementById("methodology").textContent = epu.methodology_version || "v1";
+
+      // Prepare chart data (reverse chronological for time series)
+      const chrono = [...epu.rows].reverse();
+
+      // Destroy existing chart if any
+      if (chartInstance) {
+        chartInstance.destroy();
+      }
+
+      // Create new chart
+      const chartCanvas = document.getElementById("epuChart");
+      chartInstance = new Chart(chartCanvas, {
+        type: "line",
+        data: {
+          labels: chrono.map(r => r.month),
+          datasets: [
+            {
+              label: "EPU Sample Index",
+              data: chrono.map(r => r.epu_index),
+              borderColor: "#38bdf8",
+              backgroundColor: "rgba(56, 189, 248, 0.05)",
+              borderWidth: 2,
+              tension: 0.3,
+              fill: false,
+              pointRadius: 4,
+              pointBackgroundColor: "#38bdf8",
+              pointBorderColor: "#0b1120",
+              pointBorderWidth: 2,
+              pointHoverRadius: 6,
+              segment: {
+                borderColor: (ctx) => {
+                  if (ctx.p0DataIndex === undefined) return "#38bdf8";
+                  return "#38bdf8";
+                }
+              }
+            },
+            {
+              label: "3-Month Moving Avg",
+              data: chrono.map(r => r.epu_3m_ma),
+              borderColor: "#f59e0b",
+              backgroundColor: "rgba(245, 158, 11, 0.05)",
+              borderWidth: 2,
+              borderDash: [6, 4],
+              tension: 0.3,
+              fill: false,
+              pointRadius: 4,
+              pointBackgroundColor: "#f59e0b",
+              pointBorderColor: "#0b1120",
+              pointBorderWidth: 2,
+              pointHoverRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: true,
+          interaction: {
+            mode: "index",
+            intersect: false
+          },
+          scales: {
+            x: {
+              grid: {
+                color: "rgba(30, 41, 59, 0.5)",
+                drawBorder: false
+              },
+              ticks: {
+                color: "#94a3b8",
+                font: {
+                  size: 12
+                }
+              }
+            },
+            y: {
+              grid: {
+                color: "rgba(30, 41, 59, 0.5)",
+                drawBorder: false
+              },
+              ticks: {
+                color: "#94a3b8",
+                font: {
+                  size: 12
+                }
+              }
+            }
+          },
+          plugins: {
+            legend: {
+              display: true,
+              labels: {
+                color: "#e2e8f0",
+                font: {
+                  size: 13,
+                  weight: "500"
+                },
+                padding: 16,
+                usePointStyle: true
+              }
+            },
+            tooltip: {
+              backgroundColor: "#1e293b",
+              titleColor: "#f1f5f9",
+              bodyColor: "#cbd5e1",
+              borderColor: "#334155",
+              borderWidth: 1,
+              padding: 10,
+              titleFont: {
+                size: 13,
+                weight: "600"
+              },
+              bodyFont: {
+                size: 12
+              },
+              cornerRadius: 6
+            }
+          }
+        }
+      });
+
+      // Populate table
+      const tbody = document.getElementById("epuTableBody");
+      const cellPair = (r, name) => {
+        const o = r.outlets?.[name] || { epu: 0, total: 0 };
+        return `${o.epu}/${o.total}`;
+      };
+
+      tbody.innerHTML = epu.rows.map(r => `
+        <tr>
+          <td class="month-cell">${r.month}</td>
+          <td style="text-align: center;" class="num-cell ${getEpuClass(r.epu_index)}">
+            ${formatNumber(r.epu_index)}
+          </td>
+          <td style="text-align: center;" class="num-cell ${getEpuClass(r.epu_3m_ma)}">
+            ${formatNumber(r.epu_3m_ma)}
+          </td>
+          <td class="num-cell">${cellPair(r, "The Herald")}</td>
+          <td class="num-cell">${cellPair(r, "The Chronicle")}</td>
+          <td class="num-cell">${cellPair(r, "NewsDay")}</td>
+          <td class="num-cell">${cellPair(r, "Daily News")}</td>
+          <td class="num-cell">${cellPair(r, "Business Weekly")}</td>
+          <td class="num-cell">${cellPair(r, "The Financial Gazette")}</td>
+          <td class="num-cell">${cellPair(r, "Zimbabwe Independent")}</td>
+        </tr>
+      `).join("");
+    }
+
+    // Load telemetry on page load
+    document.addEventListener("DOMContentLoaded", loadTelemetry);
+
+    // Auto-refresh every 60 seconds
+    setInterval(loadTelemetry, 60000);
+  </script>
+</body>
+</html>
