@@ -326,6 +326,11 @@ def load_archive():
         state = db.execute("SELECT value FROM metadata WHERE key='last_collection'").fetchone()
         sheet = db.execute("SELECT value FROM metadata WHERE key='sheet_sync'").fetchone()
         health = db.execute("SELECT value FROM metadata WHERE key='pipeline_health'").fetchone()
+        audit = db.execute(
+            "SELECT month, source, scoring_scope, origin_type, is_epu, COUNT(*) "
+            "FROM article_audit GROUP BY month, source, scoring_scope, origin_type, is_epu "
+            "ORDER BY month, source"
+        ).fetchall()
     rows = {}
     updated = {}
     for period, source, count, total, captured_at in grouped:
@@ -345,6 +350,11 @@ def load_archive():
         "collection": json.loads(state[0]) if state else None,
         "sheet_sync": json.loads(sheet[0]) if sheet else {"status": "not_attempted"},
         "pipeline_health": json.loads(health[0]) if health else None,
+        "audit_summary": [
+            {"period": period, "source": source, "scoring_scope": scope,
+             "origin_type": origin, "is_epu": bool(is_epu), "count": count}
+            for period, source, scope, origin, is_epu, count in audit
+        ],
         "notice": "Accumulated RSS sample, not a complete archive or official EPU index.",
     }, list(rows.values())
 

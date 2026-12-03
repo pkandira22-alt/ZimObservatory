@@ -28,6 +28,7 @@ import 'dotenv/config';
 import { requireAuth } from './src/middleware/auth.ts';
 import { formatFeedTelemetry, filterExcludedFeeds } from './src/lib/feed-telemetry.js';
 import { createEpuService } from './src/lib/epu-service.js';
+import { publishTelemetrySnapshot } from './src/lib/sheets-telemetry.js';
 import {
   HYPOTHESIS_TEST_CATALOG,
   normalizeSelectedHypothesisTests,
@@ -9835,6 +9836,58 @@ if (process.argv.includes('--update-treasury-cache')) {
   server.listen(PORT, HOST, () => {
     console.log(`KUVHURA Observatory running on http://${HOST}:${PORT}`);
     if (epuService) epuService.start();
+    if (process.env.TELEMETRY_SHEETS_SYNC === 'true') {
+      const sheetUrl = (process.env.GOOGLE_SHEETS_WEB_APP_URL || '').trim();
+      const sheetToken = (process.env.GOOGLE_SHEETS_WEB_APP_TOKEN || process.env.SYNC_TOKEN || '').trim();
+      if (!sheetUrl || !sheetToken) {
+        console.error('Telemetry Sheets sync is enabled but its URL or token is missing.');
+      } else {
+        const sync = async () => {
+          try {
+            let inputsPromise;
+            const inputs = () => (inputsPromise ||= gatherLiveModelAndStructuralInputs());
+            const result = await publishTelemetrySnapshot({
+              url: sheetUrl,
+              token: sheetToken,
+              providers: {
+                model: async () => computeLiveModelParameters(await inputs()),
+                epu: async () => {
+                  if (!epuService) throw new Error('EPU archive is not configured');
+                  return epuService.read();
+                },
+                depth: async () => getDepthTelemetrySnapshot(),
+                zimstat: async () => getZimstatSpatialTelemetrySnapshot(),
+                spatial: async () => {
+                  const gathered = await inputs();
+                  return computeStructuralProvincialTelemetry({
+                    ...gathered, liveModelParams: computeLiveModelParameters(gathered)
+                  });
+                },
+                land: async () => readLandPortalSignalsFromCache(),
+                timeseries: async () => (await inputs()).timeSeries,
+                forecast: async () => getForecastReport(),
+                social: async () => (await inputs()).socialPayload,
+                timeline: async () => getDualEngineTimelineResponse(),
+                treasury: async () => (await inputs()).treasuryTelemetry,
+                parliament: async () => (await inputs()).hansardTelemetry,
+                macro: async () => (await inputs()).layer2Macro,
+                audit: async () => fetchOagPrazAuditTelemetry(),
+              },
+            });
+            console.log(`Telemetry Sheets sync wrote ${result.rowsWritten} rows; failed sources: ${result.failedSources.join(', ') || 'none'}.`);
+          } catch (error) {
+            const reason = String(error?.message || 'Unknown error')
+              .replaceAll(sheetToken, '[REDACTED]')
+              .replace(/https?:\/\/\S+/g, '[REDACTED_URL]')
+              .slice(0, 240);
+            console.error(`Telemetry Sheets sync failed: ${reason}. The next scheduled attempt will retry.`);
+          } finally {
+            setTimeout(sync, 30 * 60 * 1000).unref();
+          }
+        };
+        setTimeout(sync, 15000).unref();
+      }
+    }
     setTimeout(() => {
       refreshDualEngineTimelineData({ allowPersistence: true }).catch(err => {
         console.warn(`Initial timeline warmup warning: ${err.message}`);

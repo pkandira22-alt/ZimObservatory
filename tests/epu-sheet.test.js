@@ -9,6 +9,8 @@ function makeBridge() {
     const sheet = {
       name, rows: [], formulas: new Map(),
       getLastRow() { return this.rows.length; },
+      getMaxRows() { return 1000; },
+      insertRowsAfter() {},
       getRange(row, col, height, width) {
         const range = {
           getValues: () => Array.from({ length: height }, (_, r) =>
@@ -111,4 +113,47 @@ test('seven-outlet archive uses its own tab and preserves older sheets', () => {
     token: 'secret', type: 'epu_archive_v3', rows: [['2026-11', 1, 2, 0, 0, 0, 0]],
   })}}).text);
   assert.equal(invalid.status, 'error');
+});
+
+test('telemetry sync upserts dedicated tabs without overwriting existing survey or formulas', () => {
+  const { context, sheets, makeSheet } = makeBridge();
+  for (const name of ['Form responses 1', 'Zimbabwe EPU Index', 'Whistleblower & Corruption Dossier']) {
+    makeSheet(name).rows[0] = ['preserve'];
+  }
+  const post = groups => JSON.parse(context.doPost({postData: {contents: JSON.stringify({
+    token: 'secret', type: 'telemetry_snapshot_v1', groups,
+  })}}).text);
+  const row = ['key1', '2026-12-01', '=untrusted', 4, '', '2026', 'cached', '', 'source'];
+  assert.equal(post({ Telemetry_Depth: [row] }).status, 'success');
+  const sheet = sheets.get('Telemetry_Depth');
+  assert.equal(sheet.rows[1][2], "'=untrusted");
+  assert.equal(post({ Telemetry_Depth: [[...row.slice(0, 3), 5, ...row.slice(4)]] }).rowsWritten, 1);
+  assert.equal(sheet.rows.length, 2);
+  assert.equal(sheet.rows[1][3], 5);
+  sheet.formulas.set('2,4', '=2+2');
+  assert.equal(post({ Telemetry_Depth: [row] }).status, 'error');
+  assert.equal(sheet.rows[1][3], 5);
+  assert.equal(post({ 'Form responses 1': [row] }).status, 'error');
+  for (const name of ['Form responses 1', 'Zimbabwe EPU Index', 'Whistleblower & Corruption Dossier']) {
+    assert.deepEqual(sheets.get(name).rows[0], ['preserve']);
+  }
+});
+
+test('publisher rows match bridge schema and clear prior model values when the survey is below threshold', async () => {
+  const { buildTelemetryGroups } = await import('../src/lib/sheets-telemetry.js');
+  const { context, sheets } = makeBridge();
+  const write = groups => JSON.parse(context.doPost({postData: {contents: JSON.stringify({
+    token: 'secret', type: 'telemetry_snapshot_v1', groups,
+  })}}).text);
+  const model = {
+    available: true, praxisInputs: { source: 'field_survey' }, survey: { responseCount: 5 },
+    derived: { phi: 19.4, praxis: 1.3, regimeState: 'model state' },
+  };
+  assert.equal(write(buildTelemetryGroups({ model })).status, 'success');
+  const sheet = sheets.get('Telemetry_Phi_Praxis');
+  assert.equal(sheet.rows[1][3], 19.4);
+  model.survey.responseCount = 4;
+  assert.equal(write(buildTelemetryGroups({ model })).status, 'success');
+  assert.equal(sheet.rows[1][3], '');
+  assert.equal(sheet.rows[1][6], 'withheld_or_unavailable');
 });

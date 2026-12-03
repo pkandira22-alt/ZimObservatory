@@ -125,6 +125,25 @@ The `regime` field uses the same illustrative threshold: `ELEVATED_UNCERTAINTY` 
 
 The optional `attach_spatial_context` helper in [`telemetry_audit.py`](./telemetry_audit.py) adds explicitly supplied locality values to a payload, distinguishing zero from a missing numeric value. It is not automatically attached to EPU results.
 
+### Dedicated telemetry tabs
+
+The backend can sync curated telemetry to new `Telemetry_*` tabs in the same spreadsheet as the survey. First redeploy the updated [`automation/google_apps_script.gs`](./automation/google_apps_script.gs) as a **new web app version**, bound to the intended spreadsheet. Then configure `GOOGLE_SHEETS_WEB_APP_URL` and `GOOGLE_SHEETS_WEB_APP_TOKEN` on the backend, set `TELEMETRY_SHEETS_SYNC=true`, and redeploy or restart it. The URL must use HTTPS on `script.google.com`. The publisher runs 15 seconds after startup and then 30 minutes after each run; it does not run while the backend is stopped. Check backend logs for the result and per-source failures. Do not put the token in the spreadsheet or source code.
+
+The bridge creates these dedicated tabs with the same nine-column header: **Key, Synced At, Metric, Value, Unit, Period, Status, Lineage, Source**. It checks headers and formulas, uses stable keys to upsert, and rejects other tab names. It does not write `Form responses 1`, `Zimbabwe EPU Index`, or `Whistleblower & Corruption Dossier`. Existing `SocialTelemetry` and `EPU Seven-Outlet Sample` publishers continue independently.
+
+| Tabs | Content |
+| --- | --- |
+| `Telemetry_Executive_Summary`, `Telemetry_Regime_Durability`, `Telemetry_Phi_Praxis` | Latest model parameters, Phi, Praxis and model regime. |
+| `Telemetry_EPU_Sample`, `Telemetry_Audit_Log`, `Telemetry_Pipeline_Health` | Monthly sample counts and index, aggregated article-audit counts, EPU run health and publisher source status. The audit tab does not contain article text or individual audit entries. |
+| `Telemetry_Depth`, `Telemetry_Spatial`, `Telemetry_ZIMSTAT_Spatial`, `Telemetry_Land` | Depth and legislative records, provincial model indicators, ZIMSTAT spatial quantities and curated land indicators. |
+| `Telemetry_Social`, `Telemetry_Dual_Engine` | Social feed and hashtag sample counts, plus timeline indicators; seeded entries retain their illustrative status. Individual posts are not exported. |
+| `Telemetry_Treasury`, `Telemetry_Parliament`, `Telemetry_Macro`, `Telemetry_Audit_Oversight` | Public-source summary scores, macro indicators and oversight source counts. |
+| `Telemetry_Time_Series`, `Telemetry_Forecast` | Political-economy observations and forecast/baseline outputs, including their recorded status. |
+
+Model values derived from the survey are withheld when fewer than **five** responses are recorded or their provenance is unavailable. The fixed model rows are cleared if the threshold is no longer met. No individual survey responses, dossier records, AI conversation content, attachment content or raw social posts are sent. Five responses do not guarantee anonymity: access to the spreadsheet, previous versions, repeated releases and auxiliary information can still allow inference. Review sharing permissions and the survey's consent before enabling this sync.
+
+Each row's timestamp is the **sync** time, not necessarily the observation date. Source status, period and lineage are retained where supplied; baseline, seeded and model values are not live measurements. Rows are upserted by indicator/period rather than cleared when a source becomes unavailable. Consult `Telemetry_Pipeline_Health` and timestamps before using old rows. The sheet bridge may partially write if Google fails during a multi-tab update; an unconfirmed run is logged and retried. Header conflicts or formulas in target rows stop the sync rather than overwrite existing data. The existing EPU sheet sync has its own status and retries separately.
+
 ### Configure the AI copilot
 
 The copilot's cloud responses require a Gemini API key on the Node.js backend. Copy `.env.example` to `.env`, set `GEMINI_API_KEY` to your key, and start the app with `npm run dev`. Keep `.env` private; it is ignored by Git. The backend also accepts a `GEMINIKEY` environment variable. The VS Code **Run KUVHURA Observatory** launch configuration starts the backend and opens the dashboard at `http://localhost:3000`.

@@ -28,6 +28,78 @@ var EPU_SEVEN_HEADERS = [
   "Methodology Version"
 ];
 
+var TELEMETRY_TABS = [
+  "Telemetry_Executive_Summary", "Telemetry_EPU_Sample",
+  "Telemetry_Regime_Durability", "Telemetry_Phi_Praxis",
+  "Telemetry_Audit_Log", "Telemetry_Pipeline_Health",
+  "Telemetry_Social", "Telemetry_Dual_Engine", "Telemetry_Depth",
+  "Telemetry_Spatial", "Telemetry_Treasury", "Telemetry_Audit_Oversight",
+  "Telemetry_Land", "Telemetry_Time_Series", "Telemetry_Forecast",
+  "Telemetry_Parliament", "Telemetry_Macro", "Telemetry_ZIMSTAT_Spatial"
+];
+var TELEMETRY_HEADERS = ["Key", "Synced At", "Metric", "Value", "Unit", "Period", "Status", "Lineage", "Source"];
+
+function prepareTelemetryWrites(groups) {
+  if (!groups || typeof groups !== "object" || Array.isArray(groups)) throw new Error("Invalid telemetry groups");
+  var spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  var writes = [];
+  Object.keys(groups).forEach(function(name) {
+    if (TELEMETRY_TABS.indexOf(name) < 0 || !Array.isArray(groups[name]) || groups[name].length > 5000) {
+      throw new Error("Invalid telemetry tab or rows");
+    }
+    var sheet = spreadsheet.getSheetByName(name);
+    if (!sheet) {
+      sheet = spreadsheet.insertSheet(name);
+      sheet.getRange(1, 1, 1, TELEMETRY_HEADERS.length).setValues([TELEMETRY_HEADERS]);
+    }
+    var headers = sheet.getRange(1, 1, 1, TELEMETRY_HEADERS.length).getValues()[0];
+    if (headers.some(function(value, i) { return value !== TELEMETRY_HEADERS[i]; })) {
+      throw new Error(name + " headers do not match");
+    }
+    var positions = Object.create(null);
+    var existing = sheet.getLastRow() > 1
+      ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues() : [];
+    existing.forEach(function(row, i) {
+      if (row[0] && positions[row[0]]) throw new Error("Duplicate telemetry key in " + name);
+      if (row[0]) positions[row[0]] = i + 2;
+    });
+    var seen = Object.create(null);
+    var next = sheet.getLastRow() + 1;
+    var pending = [];
+    groups[name].forEach(function(row) {
+      if (!Array.isArray(row) || row.length !== TELEMETRY_HEADERS.length ||
+          typeof row[0] !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9:_.-]{0,255}$/.test(row[0]) || seen[row[0]] ||
+          row.some(function(v) {
+            return !(v === null || typeof v === "boolean" ||
+              (typeof v === "number" && Number.isFinite(v)) ||
+              (typeof v === "string" && v.length <= 2000));
+          })) throw new Error("Invalid telemetry row in " + name);
+      seen[row[0]] = true;
+      pending.push({row: positions[row[0]] || next++, values: row.map(function(value) {
+        if (value === null) return "";
+        return typeof value === "string" && /^[\s]*[=+\-@]/.test(value) ? "'" + value : value;
+      })});
+    });
+    if (!pending.length) return;
+    var last = Math.max.apply(null, pending.map(function(item) { return item.row; }));
+    if (last > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), last - sheet.getMaxRows());
+    var formulas = sheet.getRange(2, 1, last - 1, TELEMETRY_HEADERS.length).getFormulas();
+    pending.sort(function(a, b) { return a.row - b.row; });
+    var block = null;
+    pending.forEach(function(item) {
+      if (formulas[item.row - 2].some(function(formula) { return formula; })) {
+        throw new Error("Telemetry row contains formulas in " + name);
+      }
+      if (!block || item.row !== block.start + block.values.length) {
+        block = {sheet: sheet, start: item.row, values: []};
+        writes.push(block);
+      }
+      block.values.push(item.values);
+    });
+  });
+  return writes;
+}
+
 function validateEpuRows(rows, outletCount) {
   outletCount = outletCount || 3;
   var seen = {};
@@ -96,6 +168,25 @@ function doPost(e) {
 
   if (data.token !== expectedToken) {
     return jsonResponse({status: "error", message: "Unauthorized"});
+  }
+  if (data.type === "telemetry_snapshot_v1") {
+    var telemetryLock = LockService.getScriptLock();
+    if (!telemetryLock.tryLock(10000)) return jsonResponse({status: "error", message: "Another sync is in progress"});
+    try {
+      var writes = prepareTelemetryWrites(data.groups);
+      var rowCount = 0;
+      writes.forEach(function(write) {
+        var range = write.sheet.getRange(write.start, 1, write.values.length, TELEMETRY_HEADERS.length);
+        range.offset(0, 0, write.values.length, 1).setNumberFormat("@");
+        range.setValues(write.values);
+        rowCount += write.values.length;
+      });
+      return jsonResponse({status: "success", rowsWritten: rowCount});
+    } catch (err) {
+      return jsonResponse({status: "error", message: err && err.message ? err.message : String(err)});
+    } finally {
+      telemetryLock.releaseLock();
+    }
   }
   if (data.type === "epu_archive" || data.type === "epu_archive_v3") {
     var sevenOutlets = data.type === "epu_archive_v3";

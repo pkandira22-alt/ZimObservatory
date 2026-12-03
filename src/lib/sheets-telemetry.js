@@ -1,0 +1,212 @@
+import { createHash } from 'node:crypto';
+
+const MODEL_TABS = {
+  Telemetry_Executive_Summary: ['E', 'Pr', 'CL', 'AL', 'DB', 'P', 'I', 'C'],
+  Telemetry_Regime_Durability: ['phi', 'regimeState'],
+  Telemetry_Phi_Praxis: ['phi', 'praxis'],
+};
+const TABS = [
+  ...Object.keys(MODEL_TABS), 'Telemetry_EPU_Sample', 'Telemetry_Audit_Log',
+  'Telemetry_Pipeline_Health', 'Telemetry_Social', 'Telemetry_Dual_Engine',
+  'Telemetry_Depth', 'Telemetry_Spatial', 'Telemetry_Treasury',
+  'Telemetry_Audit_Oversight', 'Telemetry_Land', 'Telemetry_Time_Series',
+  'Telemetry_Forecast', 'Telemetry_Parliament', 'Telemetry_Macro', 'Telemetry_ZIMSTAT_Spatial',
+];
+
+function scalar(value) {
+  if (typeof value === 'string') return value.slice(0, 2000);
+  if (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) return value;
+  return null;
+}
+
+function row(keyParts, at, metric, value, unit, period, status, lineage, source) {
+  const key = 'k' + createHash('sha256').update(JSON.stringify(keyParts)).digest('hex');
+  return [key, at, metric, value, unit, period, status, lineage, source].map(scalar);
+}
+
+export function buildTelemetryGroups(data, at = new Date().toISOString()) {
+  const groups = Object.fromEntries(TABS.map(tab => [tab, []]));
+  const add = (tab, key, metric, value, unit = '', period = '', status = '', lineage = '', source = '') => {
+    (groups[tab] ||= []).push(row([tab, ...key], at, metric, value, unit, period, status, lineage, source));
+  };
+  for (const [name, value] of Object.entries(data)) {
+    const status = !value || value.available === false || value.status === 'unavailable' ? 'unavailable' : 'available';
+    add('Telemetry_Pipeline_Health', ['source', name], `${name} source`, null, '', at, status, '', 'Telemetry publisher');
+  }
+  const model = data.model;
+  const surveySource = model?.praxisInputs?.source;
+  const n = model?.survey?.responseCount;
+  const modelAllowed = model?.available === true && (
+    surveySource === 'macro_social_proxy' ||
+    (surveySource === 'field_survey' && Number.isInteger(n) && n >= 5)
+  );
+  const modelStatus = modelAllowed ? 'model_estimate' : 'withheld_or_unavailable';
+  for (const [tab, metrics] of Object.entries(MODEL_TABS)) {
+    for (const metric of metrics) {
+      const parameter = model?.parameters?.[metric] || model?.frictionVector?.[metric];
+      const value = parameter?.value ?? model?.derived?.[metric];
+      add(tab, [metric], metric, modelAllowed ? value : null, '', '', modelStatus,
+        modelAllowed ? (parameter?.lineage || 'Model estimate') : '', 'KUVHURA model');
+    }
+  }
+
+  for (const item of data.epu?.series || []) {
+    if (typeof item.period !== 'string') continue;
+    for (const metric of ['epu_value', 'epu_3m_ma', 'alert_flag', 'regime']) {
+      add('Telemetry_EPU_Sample', [item.period, metric], metric, item[metric],
+        metric.startsWith('epu_') ? 'sample index' : '', item.period, 'experimental sample', 'Model estimate', 'EPU RSS sample');
+    }
+    for (const [outlet, counts] of Object.entries(item.counts || {})) {
+      for (const metric of ['epu', 'total']) {
+        add('Telemetry_EPU_Sample', [item.period, outlet, metric], `${outlet} ${metric}`,
+          counts?.[metric], 'articles', item.period, 'incomplete sample', 'RSS sample', 'EPU RSS sample');
+      }
+    }
+  }
+  for (const item of data.epu?.audit_summary || []) {
+    const key = [item.period, item.source, item.scoring_scope, item.origin_type, item.is_epu];
+    add('Telemetry_Audit_Log', key, `${item.source} ${item.scoring_scope} ${item.origin_type} EPU=${item.is_epu}`,
+      item.count, 'articles', item.period, 'collected', 'RSS sample', 'EPU article audit');
+  }
+  const health = data.epu?.pipeline_health;
+  if (health) {
+    for (const metric of ['duration_sec', 'records_ingested', 'unavailable_feed_count', 'sheet_sync_ok']) {
+      add('Telemetry_Pipeline_Health', [metric], metric, health[metric], '', health.last_run_at,
+        'last completed run', '', 'EPU collector');
+    }
+    add('Telemetry_Pipeline_Health', ['unavailable_feeds'], 'unavailable outlets',
+      Array.isArray(health.unavailable_feeds) ? health.unavailable_feeds.join(', ') : null,
+      '', health.last_run_at, 'last completed run', '', 'EPU collector');
+  }
+
+  for (const record of data.depth?.depth_records || []) {
+    if (!record?.id) continue;
+    add('Telemetry_Depth', [record.id], record.label || record.id, record.value,
+      record.unit, record.period, record.status, record.lineage, record.source_title);
+  }
+  for (const [key, stream] of Object.entries(data.depth?.stochastic_streams || {})) {
+    for (const metric of ['latest_raw', 'smoothed_value', 'volatility_std_10', 'regime']) {
+      add('Telemetry_Depth', [key, metric], `${key} ${metric}`, stream?.[metric],
+        '', stream?.updated_at, stream?.status, 'Model estimate', 'KUVHURA stochastic telemetry');
+    }
+  }
+  for (const province of data.spatial?.provinces || []) {
+    if (!province?.id) continue;
+    for (const metric of ['iefr', 'rsr', 'clp', 'socialMentions', 'landPortalMatches']) {
+      add('Telemetry_Spatial', [province.id, metric], `${province.name} ${metric}`, province[metric],
+        '', '', province.status, 'Model estimate', 'KUVHURA provincial telemetry');
+    }
+  }
+  for (const item of data.zimstat?.spatial_reports || []) {
+    if (!item.id) continue;
+    add('Telemetry_ZIMSTAT_Spatial', [item.id],
+      `${item.location_name || item.location || 'Zimbabwe'} — ${item.commodity || 'Telemetry'}`,
+      item.quantity, item.unit, item.period,
+      item.quantity == null ? 'no_reported_quantity' : data.zimstat.source,
+      item.lineage, item.source_title);
+  }
+  for (const item of data.land?.signals || []) {
+    const key = item.id || [item.indicator, item.period, item.provider].join(':');
+    if (!key) continue;
+    add('Telemetry_Land', [key], item.indicator || 'Land indicator',
+      typeof item.value === 'number' ? item.value : null,
+      item.unit, item.period, item.status, item.lineage, item.provider);
+  }
+  for (const item of data.timeseries?.observations || []) {
+    if (!item.series || !item.metric || !item.period) continue;
+    add('Telemetry_Time_Series', [item.series, item.metric, item.period], `${item.series}: ${item.metric}`,
+      item.value, item.unit, item.period, 'cached_or_live', 'Source data / baseline', item.source);
+  }
+  for (const item of data.forecast?.targets || []) {
+    if (!item.id) continue;
+    add('Telemetry_Forecast', [item.id], item.label || item.id, item.forecast?.value,
+      item.unit, item.forecast?.period?.toString(), item.status,
+      item.forecast?.method ? `Forecast / baseline: ${item.forecast.method}` : 'Forecast / baseline', item.source);
+  }
+  for (const item of data.social?.sources || []) {
+    if (!item.name) continue;
+    add('Telemetry_Social', [item.name], `${item.name} sampled posts`, item.posts,
+      'posts', item.updatedAt, item.status, 'Public post sample', item.platform);
+  }
+  for (const item of data.social?.hashtags || []) {
+    if (!item.tag) continue;
+    add('Telemetry_Social', ['hashtag', item.tag.toLowerCase()], item.tag, item.mentions,
+      'sampled posts', data.social.updatedAt, data.social.available ? 'available' : 'unavailable',
+      'Public post sample', 'KUVHURA social');
+  }
+  add('Telemetry_Social', ['total'], 'scannedPosts', data.social?.scannedPosts, 'posts',
+    data.social?.updatedAt, data.social?.available ? 'available' : 'unavailable', 'Public post sample', 'KUVHURA social');
+  for (const item of data.timeline?.timeline || []) {
+    if (!item.date) continue;
+    for (const metric of ['phi', 'fsi', 'markov_crisis_prob', 'social_volume', 'engagement_score_proxy', 'hansard_friction', 'treasury_friction']) {
+      add('Telemetry_Dual_Engine', [item.date, metric], metric, item[metric], '', item.date,
+        item.data_mode, 'Model / sample', item.data_source);
+    }
+  }
+  for (const metric of ['score', 'accessibleSources', 'totalSources']) {
+    add('Telemetry_Treasury', [metric], metric, data.treasury?.[metric], '', data.treasury?.updatedAt,
+      data.treasury?.status, 'Telemetry', 'Ministry of Finance');
+  }
+  for (const metric of ['score', 'accessibleSources', 'totalSources']) {
+    add('Telemetry_Parliament', [metric], metric, data.parliament?.[metric], '', data.parliament?.timestamp,
+      data.parliament?.status, 'Telemetry', 'Parliament of Zimbabwe');
+  }
+  for (const metric of ['GDP_Growth', 'Inflation', 'Debt_GNI']) {
+    add('Telemetry_Macro', [metric], metric, data.macro?.[metric], '%', data.macro?.years?.[metric],
+      data.macro?.source, data.macro?.source, 'World Bank / baseline');
+  }
+  for (const [name, metric] of [['oag', 'pdfCount'], ['praz', 'noticeCount']]) {
+    add('Telemetry_Audit_Oversight', [name, metric], `${name} ${metric}`, data.audit?.[name]?.[metric],
+      'documents', data.audit?.updatedAt, data.audit?.[name]?.status, 'Public source count', name.toUpperCase());
+  }
+  return groups;
+}
+
+export async function publishTelemetrySnapshot({ providers, url, token, fetchImpl = fetch }) {
+  const parsedUrl = new URL(url);
+  if (parsedUrl.protocol !== 'https:' || parsedUrl.hostname !== 'script.google.com' ||
+      parsedUrl.username || parsedUrl.password || parsedUrl.port || parsedUrl.search || parsedUrl.hash ||
+      !/^\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/.test(parsedUrl.pathname)) {
+    throw new Error('Telemetry Sheets URL must be an HTTPS Google Apps Script URL');
+  }
+  const entries = await Promise.all(Object.entries(providers).map(async ([name, provider]) => {
+    let timer;
+    try {
+      return [name, await Promise.race([
+        provider(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Source timed out')), 90000);
+        }),
+      ])];
+    } catch {
+      console.warn(`Telemetry Sheets source ${name} failed; its snapshot was not updated.`);
+      return [name, null];
+    } finally {
+      clearTimeout(timer);
+    }
+  }));
+  const groups = buildTelemetryGroups(Object.fromEntries(entries));
+  let response = await fetchImpl(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, type: 'telemetry_snapshot_v1', groups }),
+    signal: AbortSignal.timeout(120000),
+    redirect: 'manual',
+  });
+  if ([301, 302, 303].includes(response.status)) {
+    const location = response.headers.get('location');
+    const redirect = location ? new URL(location, parsedUrl) : null;
+    if (!redirect || redirect.protocol !== 'https:' || redirect.hostname !== 'script.googleusercontent.com' ||
+        redirect.username || redirect.password || redirect.port) {
+      throw new Error('Telemetry Sheets bridge returned an unexpected redirect');
+    }
+    response = await fetchImpl(redirect.href, { signal: AbortSignal.timeout(120000), redirect: 'manual' });
+  }
+  if (!response.ok) throw new Error(`Telemetry Sheets bridge HTTP ${response.status}`);
+  const result = await response.json();
+  const expected = Object.values(groups).reduce((sum, rows) => sum + rows.length, 0);
+  if (result?.status !== 'success' || result.rowsWritten !== expected) {
+    throw new Error('Telemetry Sheets bridge did not confirm the snapshot');
+  }
+  return { rowsWritten: expected, failedSources: entries.filter(([, value]) => value === null).map(([name]) => name) };
+}

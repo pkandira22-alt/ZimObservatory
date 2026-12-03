@@ -96,6 +96,11 @@ class EpuSampleTests(unittest.TestCase):
                         "SELECT source, month, scoring_scope, origin_type, is_epu FROM article_audit"
                     ).fetchall()
                 self.assertEqual(audit, [("The Herald", "2026-11", "title_and_snippet", "direct_rss", 1)])
+                self.assertEqual(result["audit_summary"], [{
+                    "period": "2026-11", "source": "The Herald",
+                    "scoring_scope": "title_and_snippet", "origin_type": "direct_rss",
+                    "is_epu": True, "count": 1,
+                }])
                 with patch.object(collector, "FEEDS", {"The Herald": ("https://example.test/feed",)}), \
                         patch.object(collector, "_read_url", side_effect=OSError("offline")):
                     collector.collect_once()
