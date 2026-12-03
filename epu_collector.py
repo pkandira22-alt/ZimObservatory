@@ -89,6 +89,11 @@ def connect_archive():
         title TEXT NOT NULL, url TEXT NOT NULL, text TEXT NOT NULL,
         text_kind TEXT NOT NULL, is_epu INTEGER NOT NULL, captured_at TEXT NOT NULL
     )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS article_audit (
+        uid TEXT PRIMARY KEY, logged_at TEXT NOT NULL, source TEXT NOT NULL,
+        month TEXT NOT NULL, scoring_scope TEXT NOT NULL, origin_type TEXT NOT NULL,
+        is_epu INTEGER NOT NULL, FOREIGN KEY (uid) REFERENCES articles(id)
+    )""")
     connection.execute("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     return connection
 
@@ -139,6 +144,19 @@ def _parse_outlet_feed(content):
     if root.tag.rsplit("}", 1)[-1].lower() not in ("rss", "feed", "rdf"):
         raise ValueError("Response is not an RSS or Atom feed")
     return parse_feed(content)
+
+
+def count_sitemap_urls(sitemap_url, month_prefix):
+    """Count URL entries containing YYYY-MM; sitemap indexes are not article lists."""
+    if not isinstance(month_prefix, str) or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month_prefix):
+        raise ValueError("Invalid sitemap month")
+    root = ET.fromstring(_read_url(sitemap_url))
+    if root.tag.rsplit("}", 1)[-1] != "urlset":
+        raise ValueError("Expected a sitemap urlset, not a sitemap index")
+    return sum(
+        1 for url in root.findall("{*}url")
+        if any(month_prefix in (loc.text or "") for loc in url.findall("{*}loc"))
+    )
 
 
 class _Paragraphs(HTMLParser):
@@ -274,10 +292,18 @@ def collect_once():
                         time.sleep(1)
                     if body:
                         text = title + ". " + body
+                    is_epu = int(is_epu_article(text))
                     db.execute(
                         "INSERT INTO articles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (article_id, source, period, title, link, text,
-                         "full" if body else "rss", int(is_epu_article(text)), now),
+                         "full" if body else "rss", is_epu, now),
+                    )
+                    db.execute(
+                        "INSERT INTO article_audit VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (article_id, now, source, period,
+                         "full_article" if body else "title_and_snippet",
+                         "google_news_rss" if url == FALLBACK_FEEDS[source] else "direct_rss",
+                         is_epu),
                     )
                     added += 1
             statuses[source] = {
@@ -299,6 +325,7 @@ def load_archive():
         ).fetchall()
         state = db.execute("SELECT value FROM metadata WHERE key='last_collection'").fetchone()
         sheet = db.execute("SELECT value FROM metadata WHERE key='sheet_sync'").fetchone()
+        health = db.execute("SELECT value FROM metadata WHERE key='pipeline_health'").fetchone()
     rows = {}
     updated = {}
     for period, source, count, total, captured_at in grouped:
@@ -317,6 +344,7 @@ def load_archive():
         "updated_at": max(updated.values(), default=None),
         "collection": json.loads(state[0]) if state else None,
         "sheet_sync": json.loads(sheet[0]) if sheet else {"status": "not_attempted"},
+        "pipeline_health": json.loads(health[0]) if health else None,
         "notice": "Accumulated RSS sample, not a complete archive or official EPU index.",
     }, list(rows.values())
 
@@ -372,6 +400,7 @@ def sync_sheet(rows):
 
 
 def collect_and_sync():
+    started = time.monotonic()
     statuses = collect_once()
     _, rows = load_archive()
     now = datetime.now(timezone.utc).isoformat()
@@ -386,8 +415,18 @@ def collect_and_sync():
         safe_reason = _sanitize_sync_error(error, token=token)
         logging.warning("EPU sample collected but Sheets sync failed: %s", safe_reason)
         sheet_status = {"status": "error", "error": safe_reason, "updated_at": now}
+    unavailable = [source for source, status in statuses.items() if not status["available"]]
+    health = {
+        "last_run_at": datetime.now(timezone.utc).isoformat(),
+        "duration_sec": round(time.monotonic() - started, 2),
+        "records_ingested": sum(status["articles_added"] for status in statuses.values()),
+        "unavailable_feed_count": len(unavailable),
+        "unavailable_feeds": unavailable,
+        "sheet_sync_ok": sheet_status["status"] == "ok",
+    }
     with closing(connect_archive()) as db, db:
         db.execute("INSERT OR REPLACE INTO metadata VALUES ('sheet_sync', ?)", (json.dumps(sheet_status),))
+        db.execute("INSERT OR REPLACE INTO metadata VALUES ('pipeline_health', ?)", (json.dumps(health),))
     return statuses
 
 

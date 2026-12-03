@@ -102,6 +102,10 @@ The Node backend runs the Python RSS collector and accumulates dated articles fr
 
 By default only RSS titles and snippets are stored and classified using the economy, policy and uncertainty terms in [`epu_telemetry.py`](./epu_telemetry.py). Full-text collection is disabled until you have publisher authorization. Once authorized, set `EPU_FULL_TEXT_AUTHORIZED_HOSTS` on the backend to a comma-separated list of the relevant hosts (`herald.co.zw`, `chronicle.co.zw`, `newsday.co.zw`, `dailynews.co.zw`, `businessweekly.co.zw`, `fingaz.co.zw`, `theindependent.co.zw`). Only listed HTTPS hosts are fetched, subject to their `robots.txt`; inaccessible pages fall back to RSS snippets. Do not configure a host without permission to collect and retain its articles. Existing archived entries are not retroactively enriched.
 
+New articles have an entry in the archive's `article_audit` table, recorded in the same transaction as the article: its ID, collection time, outlet, publication month, scoring scope, RSS origin and EPU classification. Articles archived before this feature have no audit entry; their feed origin cannot be reconstructed. Duplicate articles do not produce additional entries.
+
+An optional `count_sitemap_urls(url, month_prefix)` helper in [`epu_collector.py`](./epu_collector.py) counts URL entries containing a literal `YYYY-MM` in a single sitemap `urlset`; it does not follow sitemap indexes or run during collection. Failures are raised rather than reported as zero. This count can miss URLs without dates in that format and is not used as a publication total or index denominator.
+
 The bridge upserts accumulated counts to a separate **EPU Seven-Outlet Sample** tab. Columns A–O contain `YYYY-MM` and seven EPU/total pairs, in the outlet order above; P–Q contain the sheet update time and methodology version. **EPU Accumulated Sample**, **EPU RSS Sample**, and **Zimbabwe EPU Index** are not overwritten. Existing archived articles remain available, but new outlets have no data before collection begins. Adding outlets changes the sample composition and calibration; the resulting `bbd_zw_v3_seven_outlet_rss` series is not directly comparable to the prior three-outlet series.
 
 To enable the collector:
@@ -111,7 +115,15 @@ To enable the collector:
 3. Set `GOOGLE_SHEETS_WEB_APP_URL` and `GOOGLE_SHEETS_WEB_APP_TOKEN` on **zimobservatory-backend** to the same values used by the GitHub Actions news publisher. The token must remain private. Restart or redeploy the backend. Collection works without these values, but sheet sync reports an error.
 4. The backend stores `epu_articles.sqlite3` under `EPU_ARCHIVE_DIR` and serves `GET /api/epu-sample` from the archive. The forecast service forwards that endpoint to the backend using `EPU_SAMPLE_URL`; if it instead has a local `EPU_ARCHIVE_DIR` configured, it continues to use that local archive. Remove an obsolete forecast archive setting only after backing up any data it contains. A failed sheet sync is logged and shown by the API/dashboard; the next collection retries it without deleting the archive.
 
+The API's `pipeline_health` contains the completion time and duration of the last completed collection and sheet-sync attempt, the count of new articles, outlets for which all feeds failed, and whether sheet sync succeeded. Despite the `unavailable_feeds` field name, entries are outlet names, not individual URLs; a successful but empty feed is available. The value is `null` before the first completed run. A collection that aborts before sheet sync leaves the previous health snapshot in place and logs a failure, so check the timestamp as well.
+
 The API computes an experimental BBD-style index over available sample months: each outlet's EPU fraction is divided by its sample standard deviation, available standardized fractions are averaged, and the result is normalized to a sample-period mean of 100. Missing outlet-months are excluded, not treated as zero fractions. An outlet needs at least two observed months with nonzero variation; otherwise it is excluded. Without a usable calibration, the index is unavailable. The 3-month mean requires three consecutive available index values. Both values can change as new articles and months arrive and are not calibrated historical measurements.
+
+Each series row also has an `alert_flag`: `HIGH_UNCERTAINTY` for a sample index of at least 120, `NORMAL` below 120, and `UNAVAILABLE` when the index cannot be calculated. This threshold is an illustrative sample signal, not a validated real-world risk classification.
+
+The `regime` field uses the same illustrative threshold: `ELEVATED_UNCERTAINTY` if the current index is at least 120, otherwise `SUSTAINED_PRESSURE` if the three-month mean is at least 120, or `BASELINE_OR_MODERATE` when neither condition is met. A missing current index is `UNAVAILABLE`; a missing three-month mean cannot establish sustained pressure. These labels do not measure sensitivity.
+
+The optional `attach_spatial_context` helper in [`telemetry_audit.py`](./telemetry_audit.py) adds explicitly supplied locality values to a payload, distinguishing zero from a missing numeric value. It is not automatically attached to EPU results.
 
 ### Configure the AI copilot
 

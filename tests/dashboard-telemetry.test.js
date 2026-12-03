@@ -620,7 +620,8 @@ test('AI query uses fresh cache evidence in its system instruction and reports c
     depth_records: [{
       lineage: 'Measured Directly', location_name: 'Location', value: 0, unit: 'kg',
       period: '2025', source_title: 'Source', source_url: 'https://example.org',
-      notes: 'Reported quantity',
+      notes: 'Reported quantity', id: 'sample-1', domain: 'extraction', status: 'cached',
+      updated_at: '2026-11-28',
     }],
     stochastic_streams: {
       metric: { latest_raw: 0, smoothed_value: 2, volatility_std_10: null, regime: 'Contained', status: 'stale_or_offline' },
@@ -659,6 +660,11 @@ test('AI query uses fresh cache evidence in its system instruction and reports c
   const data = JSON.parse(instruction.split('Grounded telemetry cache: ')[1]);
   assert.equal(data.depth_records[0].value, 0);
   assert.equal(data.depth_records[0].label, 'Location');
+  assert.equal(data.depth_records[0].id, 'sample-1');
+  assert.equal(data.depth_records[0].domain, 'extraction');
+  assert.equal(data.depth_records[0].lineage, 'Measured Directly');
+  assert.equal(data.depth_records[0].status, 'cached');
+  assert.equal(data.depth_records[0].updated_at, '2026-11-28');
   assert.equal(data.depth_records[0].source_url, 'https://example.org');
   assert.equal(data.stochastic_streams.metric.latest_raw, 0);
   assert.equal(data.stochastic_streams.metric.status, 'stale_or_offline');
@@ -787,11 +793,13 @@ test('copilot-hypothesis module formats statistical catalog, filters invalid tes
         value: 112.4,
         unit: 'index',
         period: '2026-Q2',
+        lineage: 'Measured Directly',
+        status: 'cached',
         source_title: 'ZIMSTAT IMP',
         notes: 'Verified quarterly print'
       }],
       stochastic_streams: {
-        hansard_friction: { latest_raw: 50.8, smoothed_value: 51.2, volatility_std_10: 3.1, regime: 'Elevated', status: 'live' }
+        hansard_friction: { latest_raw: 50.8, smoothed_value: 51.2, volatility_std_10: 3.1, regime: 'Elevated', status: 'live', updated_at: '2026-12-01' }
       }
     }));
     const instruction = await mod.buildAuditableCopilotSystemInstruction({
@@ -799,8 +807,10 @@ test('copilot-hypothesis module formats statistical catalog, filters invalid tes
       selectedTests: ['variance_f_or_levene']
     });
     assert.match(instruction, /AUDIT & STATISTICAL RIGOR RULES/);
-    assert.match(instruction, /\[ZIM-01\] Gold output index: 112\.4 index \(2026-Q2\) \| Source: ZIMSTAT IMP/);
-    assert.match(instruction, /\[Module: hansard_friction\] raw=50\.8, smoothed=51\.2/);
+    assert.match(instruction, /Treat every value and legislative status .* hard fact about the recorded KUVHURA state/);
+    assert.match(instruction, /\[ZIM-01\] Gold output index: 112\.4 index \(2026-Q2\) \| Source: ZIMSTAT IMP \| Lineage: Measured Directly \| Status: cached/);
+    assert.match(instruction, /\[Module: hansard_friction\] raw=50\.8, smoothed=51\.2, std10=3\.1, regime=Elevated, status=live, updated_at=2026-12-01/);
+    assert.match(instruction, /no numeric value is recorded in the source/);
     assert.match(instruction, /Levene \/ Variance Ratio Check \[variance_f_or_levene\]/);
     assert.doesNotMatch(instruction, /Chi-Square Test/);
   } finally {

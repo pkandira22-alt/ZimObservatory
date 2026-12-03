@@ -60,6 +60,31 @@ def is_epu_article(text):
                 and POLICY.search(text) and UNCERTAINTY.search(text))
 
 
+def flag_epu_alerts(rows, spike_threshold=120.0):
+    for row in rows:
+        value = row.get("epu_value")
+        row["alert_flag"] = (
+            "UNAVAILABLE" if value is None else
+            "HIGH_UNCERTAINTY" if value >= spike_threshold else "NORMAL"
+        )
+    return rows
+
+
+def classify_regime_and_sensitivity(rows, high_threshold=120.0):
+    for row in rows:
+        index = row.get("epu_value")
+        moving_average = row.get("epu_3m_ma")
+        if index is None:
+            row["regime"] = "UNAVAILABLE"
+        elif index >= high_threshold:
+            row["regime"] = "ELEVATED_UNCERTAINTY"
+        elif moving_average is not None and moving_average >= high_threshold:
+            row["regime"] = "SUSTAINED_PRESSURE"
+        else:
+            row["regime"] = "BASELINE_OR_MODERATE"
+    return rows
+
+
 def compute_sample_series(rows):
     """Calibrate available per-outlet proportions across recorded sample months."""
     parsed = {}
@@ -118,4 +143,4 @@ def compute_sample_series(rows):
         item["epu_3m_ma"] = (
             round(statistics.mean(trailing), 2) if all(value is not None for value in trailing) else None
         )
-    return series
+    return classify_regime_and_sensitivity(flag_epu_alerts(series))

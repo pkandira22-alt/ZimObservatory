@@ -1,6 +1,7 @@
 import json
 import asyncio
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -30,8 +31,28 @@ class EpuSampleTests(unittest.TestCase):
         ]
         result = epu.compute_sample_series(rows)
         self.assertEqual([r["epu_value"] for r in result], [40.0, 80.0, 120.0, 160.0])
+        self.assertEqual([r["alert_flag"] for r in result],
+                         ["NORMAL", "NORMAL", "HIGH_UNCERTAINTY", "HIGH_UNCERTAINTY"])
+        self.assertEqual([r["regime"] for r in result],
+                         ["BASELINE_OR_MODERATE", "BASELINE_OR_MODERATE",
+                          "ELEVATED_UNCERTAINTY", "ELEVATED_UNCERTAINTY"])
         self.assertEqual([r["epu_3m_ma"] for r in result], [None, None, 80.0, None])
-        self.assertIsNone(epu.compute_sample_series([rows[0]])[0]["epu_value"])
+        unavailable = epu.compute_sample_series([rows[0]])[0]
+        self.assertIsNone(unavailable["epu_value"])
+        self.assertEqual(unavailable["alert_flag"], "UNAVAILABLE")
+        self.assertEqual(unavailable["regime"], "UNAVAILABLE")
+
+    def test_regime_uses_current_value_before_moving_average(self):
+        rows = [
+            {"epu_value": 120, "epu_3m_ma": 130},
+            {"epu_value": 119, "epu_3m_ma": 120},
+            {"epu_value": 119, "epu_3m_ma": None},
+            {"epu_value": None, "epu_3m_ma": None},
+        ]
+        epu.classify_regime_and_sensitivity(rows)
+        self.assertEqual([row["regime"] for row in rows],
+                         ["ELEVATED_UNCERTAINTY", "SUSTAINED_PRESSURE",
+                          "BASELINE_OR_MODERATE", "UNAVAILABLE"])
 
     def test_invalid_or_duplicate_sheet_rows_are_rejected(self):
         with self.assertRaises(ValueError):
@@ -70,12 +91,67 @@ class EpuSampleTests(unittest.TestCase):
                 self.assertEqual(rows, [sample_row("2026-11", 1, 1)])
                 self.assertEqual(result["series"][0]["counts"]["The Herald"]["total"], 1)
                 self.assertIsNone(result["series"][0]["epu_value"])
+                with sqlite3.connect(collector.archive_path()) as db:
+                    audit = db.execute(
+                        "SELECT source, month, scoring_scope, origin_type, is_epu FROM article_audit"
+                    ).fetchall()
+                self.assertEqual(audit, [("The Herald", "2026-11", "title_and_snippet", "direct_rss", 1)])
                 with patch.object(collector, "FEEDS", {"The Herald": ("https://example.test/feed",)}), \
                         patch.object(collector, "_read_url", side_effect=OSError("offline")):
                     collector.collect_once()
                 result, rows_after = collector.load_archive()
                 self.assertEqual(rows_after, rows)
                 self.assertFalse(result["collection"]["sources"]["The Herald"]["available"])
+
+    def test_audit_records_google_origin_and_full_article_scope(self):
+        empty = b"<rss><channel></channel></rss>"
+        fallback = b"""<rss><channel><item><title>Budget inflation risk</title>
+          <link>https://news.google.com/article</link><source>Herald.co.zw</source>
+          <pubDate>Mon, 02 Nov 2026 10:00:00 GMT</pubDate></item></channel></rss>"""
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"EPU_ARCHIVE_DIR": directory, "EPU_FULL_TEXT_AUTHORIZED_HOSTS": ""}):
+                with patch.object(collector, "FEEDS", {"The Herald": ("https://example.test/empty",)}), \
+                        patch.object(collector, "_read_url", side_effect=[empty, fallback]), \
+                        patch.object(collector, "fetch_authorized_body", return_value="Full article"):
+                    collector.collect_once()
+                with sqlite3.connect(collector.archive_path()) as db:
+                    audit = db.execute(
+                        "SELECT scoring_scope, origin_type FROM article_audit"
+                    ).fetchall()
+                self.assertEqual(audit, [("full_article", "google_news_rss")])
+
+    def test_audit_write_failure_rolls_back_article(self):
+        rss = b"""<rss><channel><item><title>Budget inflation risk</title>
+          <link>https://example.test/article</link>
+          <pubDate>Mon, 02 Nov 2026 10:00:00 GMT</pubDate></item></channel></rss>"""
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"EPU_ARCHIVE_DIR": directory, "EPU_FULL_TEXT_AUTHORIZED_HOSTS": ""}):
+                with collector.connect_archive() as db:
+                    db.execute("""CREATE TRIGGER reject_audit BEFORE INSERT ON article_audit
+                                  BEGIN SELECT RAISE(ABORT, 'audit failed'); END""")
+                with patch.object(collector, "FEEDS", {"The Herald": ("https://example.test/feed",)}), \
+                        patch.object(collector, "_read_url", return_value=rss):
+                    with self.assertRaisesRegex(sqlite3.IntegrityError, "audit failed"):
+                        collector.collect_once()
+                with sqlite3.connect(collector.archive_path()) as db:
+                    self.assertEqual(db.execute("SELECT COUNT(*) FROM articles").fetchone()[0], 0)
+
+    def test_sitemap_counts_month_matching_url_entries_and_surfaces_errors(self):
+        sitemap = b"""<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+          <url><loc>https://example.test/2026-11/one</loc></url>
+          <url><loc>https://example.test/2026-10/two</loc></url>
+        </urlset>"""
+        with patch.object(collector, "_read_url", return_value=sitemap):
+            self.assertEqual(collector.count_sitemap_urls("https://example.test/sitemap.xml", "2026-11"), 1)
+            self.assertEqual(collector.count_sitemap_urls("https://example.test/sitemap.xml", "2026-12"), 0)
+            with self.assertRaises(ValueError):
+                collector.count_sitemap_urls("https://example.test/sitemap.xml", "2026-13")
+        with patch.object(collector, "_read_url", return_value=b"<sitemapindex/>"):
+            with self.assertRaises(ValueError):
+                collector.count_sitemap_urls("https://example.test/sitemap.xml", "2026-11")
+        with patch.object(collector, "_read_url", side_effect=OSError("offline")):
+            with self.assertRaises(OSError):
+                collector.count_sitemap_urls("https://example.test/sitemap.xml", "2026-11")
 
     def test_collector_handles_all_seven_outlets_and_legacy_archive(self):
         rss = b"""<rss><channel><item><title>Budget inflation risk</title>
@@ -208,6 +284,26 @@ class EpuSampleTests(unittest.TestCase):
                     collector.collect_and_sync()
                 result, _ = collector.load_archive()
                 self.assertEqual(result["sheet_sync"]["status"], "error")
+                self.assertFalse(result["pipeline_health"]["sheet_sync_ok"])
+
+    def test_completed_run_health_reports_unavailable_outlets_and_new_articles(self):
+        statuses = {
+            "The Herald": {"available": True, "articles_added": 2},
+            "NewsDay": {"available": False, "articles_added": 0},
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"EPU_ARCHIVE_DIR": directory}):
+                with patch.object(collector, "collect_once", return_value=statuses), \
+                        patch.object(collector, "sync_sheet"), \
+                        patch.object(collector.time, "monotonic", side_effect=[100, 103.127]):
+                    collector.collect_and_sync()
+                health = collector.load_archive()[0]["pipeline_health"]
+        self.assertEqual(health["duration_sec"], 3.13)
+        self.assertEqual(health["records_ingested"], 2)
+        self.assertEqual(health["unavailable_feed_count"], 1)
+        self.assertEqual(health["unavailable_feeds"], ["NewsDay"])
+        self.assertTrue(health["sheet_sync_ok"])
+        self.assertTrue(health["last_run_at"])
 
     def test_sheet_sync_requires_archive_acknowledgement(self):
         response = MagicMock()

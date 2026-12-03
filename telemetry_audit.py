@@ -68,6 +68,23 @@ def _check_value_sanity(value, unit):
     return True, None
 
 
+def attach_spatial_context(payload, locality, value, unit=""):
+    """Attach an explicitly supplied local quantity without inventing missing values."""
+    if not isinstance(locality, str) or not locality.strip():
+        raise ValueError("A locality is required")
+    if not isinstance(unit, str):
+        raise ValueError("Unit must be a string")
+    valid, reason = _check_value_sanity(value, "")
+    if not valid:
+        raise ValueError(f"Invalid spatial value: {reason}")
+    payload.setdefault("spatial_context", {})[locality] = {
+        "value": value,
+        "unit": unit,
+        "status": "reported" if value is not None else "no_reported_numeric_value",
+    }
+    return payload
+
+
 def build_audited_record(
     record_id,
     label,

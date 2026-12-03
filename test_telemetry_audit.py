@@ -10,6 +10,19 @@ from telemetry_audit import (
 
 
 class TelemetryAuditTests(unittest.TestCase):
+    def test_attach_spatial_context_preserves_missing_and_zero_quantities(self):
+        from telemetry_audit import attach_spatial_context
+
+        payload = {"existing": True}
+        attach_spatial_context(payload, "Gutu North", None, "kg")
+        attach_spatial_context(payload, "Another locality", 0, "kg")
+        self.assertTrue(payload["existing"])
+        self.assertEqual(payload["spatial_context"]["Gutu North"]["status"], "no_reported_numeric_value")
+        self.assertEqual(payload["spatial_context"]["Another locality"]["status"], "reported")
+        self.assertEqual(payload["spatial_context"]["Another locality"]["value"], 0)
+        with self.assertRaises(ValueError):
+            attach_spatial_context(payload, "Invalid", float("nan"), "kg")
+
     def test_direct_record_passes_cleanly(self):
         rec = build_audited_record(
             record_id="plat-q1-2026",
