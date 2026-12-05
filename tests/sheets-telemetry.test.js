@@ -218,4 +218,90 @@ test('Policy Administration camelCase live 4W diagnosis output populates Telemet
   assert.equal(groups.Telemetry_Policy_Admin.find(r => r[2].includes('Tracked Statutory'))[8], 'Veritas Zimbabwe + Zimbabwe Policy RSS Network');
 });
 
+test('Master Codebook tabs and Telemetry_Policy_Named_Problems define all elements, units, ministries, councils and problem rules', () => {
+  const groups = buildTelemetryGroups({
+    policyAdmin: {
+      available: true,
+      updatedAt: '2026-12-05T12:00:00Z',
+      summary: { status: 'healthy', trackedSignals: 187, activeMinistries: 17, anomalyCount: 1, missingDataCount: 2 },
+      diagnostics: [],
+      diagnosis: null,
+      namedProblems: {
+        national: {
+          method: 'deterministic_empirical_problem_naming_v1',
+          generatedAt: '2026-12-05T12:00:00Z',
+          honestSummary: 'Identified 2 empirically grounded problems.',
+          counts: { problemsNamed: 2 },
+          problems: [
+            {
+              rank: 1,
+              code: 'FISCAL_TAX_TARIFF_CHURN',
+              name: 'Finance — Tax, Customs & Fiscal Policy Churn',
+              severity: 'CRITICAL',
+              priorityScore: 98,
+              loopCode: 'R1',
+              evidenceCount: 11,
+              sharePct: 18.5,
+              who: 'Finance, Economic Development and Investment Promotion',
+              where: 'National',
+              when: '2026-12-01 to 2026-12-05',
+              diagnosis: '11 empirical signals point to tax, customs & fiscal policy churn.',
+              lineage: 'Proxy / Estimate (Live Policy RSS)',
+              evidence: [{ title: 'Three Suspect Issues Hiding Inside The 2027 Budget' }],
+            },
+          ],
+        },
+        byMinistry: [
+          {
+            ministry: 'Local Government, Public Works and National Housing',
+            problems: [
+              {
+                rank: 1,
+                code: 'BLIND_SPOT_OAG_AUDIT',
+                name: 'Local Government — Unreported OAG Local Authorities Audit Compliance Share',
+                severity: 'HIGH',
+                priorityScore: 86,
+                loopCode: 'D1',
+                evidenceCount: 0,
+                sharePct: 0,
+                where: 'Provinces & 92 Local Authorities',
+                when: '2026-12',
+                diagnosis: 'OAG audit share unreported.',
+                lineage: 'Reporting Blind Spot (Null Preserved)',
+                evidence: [],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  }, '2026-12-05T12:00:00Z');
+
+  assert.equal(Object.keys(groups).length, 24);
+  // Verbatim alignment with Executive Summary & Framework Overview
+  assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('PILLAR IV')));
+  assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('IEFR — Informal Extraction Friction Ratio') && r[4] === 'Ratio'));
+  assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('RSR — Resource Securitization Ratio')));
+  assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('CLP — Coercive Logistical Penetration')));
+  assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('Phi (Φ)') && r[7].includes('(E * Pr * CL) / (AL * DB)')));
+  assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('Yp (praxis)') && r[7].includes('(R * A) / (P + I + C)')));
+  assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('[Workbook Tab] Telemetry_Policy_Named_Problems')));
+
+  // Institutional hierarchy: 22 ministries, operating units, provinces, councils
+  assert.ok(groups.Codebook_Ministries_Units.some(r => r[2].includes('[Tier 2 Ministry] Finance, Economic Development')));
+  assert.ok(groups.Codebook_Ministries_Units.some(r => r[2].includes('ZIMRA (Revenue & Customs Authority)')));
+  assert.ok(groups.Codebook_Ministries_Units.some(r => r[2].includes('[Tier 4 Province] Bulawayo Metropolitan')));
+  assert.ok(groups.Codebook_Ministries_Units.some(r => r[2].includes('City of Harare')));
+
+  // Problem taxonomy codebook (17 themes + 3 structural + 1 guard)
+  assert.equal(groups.Codebook_Problem_Taxonomy.length, 21);
+  assert.ok(groups.Codebook_Problem_Taxonomy.some(r => r[2].includes('BLIND_SPOT_DEVOLUTION')));
+  assert.ok(groups.Codebook_Problem_Taxonomy.some(r => r[2].includes('Publisher-Suffix Stripping')));
+
+  // Live named problems tab
+  assert.equal(groups.Telemetry_Policy_Named_Problems.find(r => r[2].includes('Tier 1 National'))[3], 2);
+  assert.ok(groups.Telemetry_Policy_Named_Problems.some(r => r[2].includes('Tax, Customs & Fiscal Policy Churn') && r[3] === 11));
+  assert.ok(groups.Telemetry_Policy_Named_Problems.some(r => r[2].includes('Unreported OAG Local Authorities')));
+});
+
 

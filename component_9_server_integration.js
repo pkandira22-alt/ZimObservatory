@@ -3217,7 +3217,14 @@ export function initComponent9Updates() {
 export function getPolicyAdminStatusSnapshot() {
   return {
     includedInSnapshot: true,
-    tabs: ['Telemetry_Policy_Admin', 'Telemetry_Policy_4W_Diagnosis'],
+    tabs: [
+      'Telemetry_Policy_Admin',
+      'Telemetry_Policy_4W_Diagnosis',
+      'Telemetry_Policy_Named_Problems',
+      'Codebook_Elements_Units',
+      'Codebook_Ministries_Units',
+      'Codebook_Problem_Taxonomy',
+    ],
     ready: Boolean(COMPONENT_9_CACHE.policyIndicators),
     recordCount: Array.isArray(COMPONENT_9_CACHE.policyIndicators?.records)
       ? COMPONENT_9_CACHE.policyIndicators.records.length
@@ -3233,7 +3240,8 @@ export function getPolicyAdminStatusSnapshot() {
 }
 
 /**
- * Provide live Policy Administration & 4W System Dynamics telemetry for the Google Sheets publisher.
+ * Provide live Policy Administration, 4W System Dynamics & Deterministic Problem Naming
+ * telemetry for the Google Sheets publisher.
  */
 export async function getPolicyAdminSheetsSnapshot() {
   await ensureComponent9Loaded();
@@ -3247,6 +3255,37 @@ export async function getPolicyAdminSheetsSnapshot() {
   const diagnosis = records.length
     ? buildSystemDynamicsDiagnosis(records, { mode: 'full_4w', zThreshold: 1.5 })
     : null;
+  const namedProblemsNational = records.length
+    ? await identifyAndNameProblems(records, { zThreshold: 1.5, skipLiveFetch: true })
+    : null;
+
+  const activeMinistryNames = Array.from(
+    new Set(
+      diagnostics
+        .filter((d) => (typeof d.value === 'number' && d.value > 0) || d.missing_data_flag)
+        .map((d) => d.ministry)
+        .filter((m) => m && m !== 'Cross-Ministry / Unspecified')
+    )
+  ).slice(0, 22);
+
+  const ministryNamedProblems = [];
+  for (const ministryName of activeMinistryNames) {
+    const res = await identifyAndNameProblems(records, {
+      ministry: ministryName,
+      zThreshold: 1.5,
+      skipLiveFetch: true,
+    });
+    if (res?.problems?.length) {
+      ministryNamedProblems.push({
+        ministry: ministryName,
+        tierLabel: res.scope?.tierLabel || `Tier 2 · ${ministryName}`,
+        evidenceAnalyzed: res.counts?.evidenceAnalyzed ?? 0,
+        missingAnchors: res.counts?.missingAnchors ?? 0,
+        problems: res.problems.slice(0, 3),
+      });
+    }
+  }
+
   return {
     available: Boolean(COMPONENT_9_CACHE.policyIndicators),
     updatedAt: COMPONENT_9_CACHE.lastUpdateTime || new Date().toISOString(),
@@ -3254,6 +3293,10 @@ export async function getPolicyAdminSheetsSnapshot() {
     records,
     diagnostics,
     diagnosis,
+    namedProblems: {
+      national: namedProblemsNational,
+      byMinistry: ministryNamedProblems,
+    },
   };
 }
 

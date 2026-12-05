@@ -246,4 +246,62 @@ test('applyThemeToSheet styles PolicyAdminMinistries and telemetry tabs with KUV
   assert.equal(context.applyThemeToAllTelemetrySheets(), 1);
 });
 
+test('Apps Script bridge writes all 24 telemetry & codebook tabs and safely updates Executive Summary & Framework Overview idempotently', async () => {
+  const { buildTelemetryGroups } = await import('../src/lib/sheets-telemetry.js');
+  const { context, sheets, makeSheet } = makeBridge();
+
+  // Support real row-shifting insertRowsAfter in mock for Framework Overview test
+  const overview = makeSheet('Executive Summary & Framework Overview');
+  overview.insertRowsAfter = function insertRowsAfter(afterRow, count) {
+    const blanks = Array.from({ length: count }, () => ['', '', '', '', '', '']);
+    this.rows.splice(afterRow, 0, ...blanks);
+  };
+  overview.rows = [
+    ['KUVHURA OBSERVATORY: REALIZED PRAXIS & REGIME DURABILITY ANALYTICAL FRAMEWORK', '', '', '', '', ''],
+    ['1. OBSERVATORY MANDATE & ANALYTICAL PILLARS', '', '', '', '', ''],
+    ['PILLAR I', 'Regime Durability Model (Φ)', '', '', '', ''],
+    ['PILLAR II', 'Realized Praxis Yield (Yp)', '', '', '', ''],
+    ['PILLAR III', 'Empirical Evidence & Audit Series', '', '', '', ''],
+    ['2. MASTER OBSERVATORY KPI SCORECARDS & SYSTEMIC EQUILIBRIUM', '', '', '', '', ''],
+    ['Adjusted Regime Durability Index (Φ_adj)', 24.15, 'Ratio', '< 25.00', 'Protracted Crisis', 24.15],
+    ['3. WORKBOOK ARCHITECTURE & MODULE NAVIGATION DIRECTORY', '', '', '', '', ''],
+    ['Sheet 10', 'Zimbabwe EPU Index', 'BBD index', 'EPU_t', 'Normalized Index', 'Analysts'],
+  ];
+
+  const groups = buildTelemetryGroups({}, '2026-12-05T12:00:00Z');
+  const writeRes = JSON.parse(context.doPost({
+    postData: { contents: JSON.stringify({ token: 'secret', type: 'telemetry_snapshot_v1', groups }) },
+  }).text);
+  assert.equal(writeRes.status, 'success');
+  assert.ok(sheets.get('Codebook_Elements_Units').rows.length > 50);
+  assert.ok(sheets.get('Codebook_Ministries_Units').rows.length > 80);
+  assert.equal(sheets.get('Codebook_Problem_Taxonomy').rows.length, 22); // header + 21 rows
+
+  const getRes = JSON.parse(context.doGet().text);
+  assert.equal(getRes.bridgeVersion, 'codebook_v4');
+  assert.equal(getRes.telemetryTabs.length, 24);
+
+  // First run appends Pillar IV, 7 live-linked KPIs, and Sheets 11-17
+  const fw1 = JSON.parse(context.doPost({
+    postData: { contents: JSON.stringify({ token: 'secret', type: 'update_framework_overview_v1' }) },
+  }).text);
+  assert.equal(fw1.status, 'success');
+  assert.equal(fw1.result.added.pillarIV, true);
+  assert.equal(fw1.result.added.kpisAdded, 7);
+  assert.equal(fw1.result.added.sheetsAdded, 7);
+  assert.ok(overview.rows.some(r => r[0] === 'PILLAR IV'));
+  assert.ok(overview.rows.some(r => r[0] === 'Deterministically Named Empirical Problems' && String(r[1]).includes('Telemetry_Policy_Named_Problems')));
+  assert.ok(overview.rows.some(r => r[0] === 'Sheet 14' && r[1] === 'Codebook_Elements_Units'));
+  const rowCountAfterFirst = overview.rows.length;
+
+  // Second run is strictly idempotent (zero duplicate rows added)
+  const fw2 = JSON.parse(context.doPost({
+    postData: { contents: JSON.stringify({ token: 'secret', type: 'update_framework_overview_v1' }) },
+  }).text);
+  assert.equal(fw2.result.added.pillarIV, false);
+  assert.equal(fw2.result.added.kpisAdded, 0);
+  assert.equal(fw2.result.added.sheetsAdded, 0);
+  assert.equal(overview.rows.length, rowCountAfterFirst);
+});
+
 

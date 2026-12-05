@@ -36,14 +36,17 @@ var TELEMETRY_TABS = [
   "Telemetry_Spatial", "Telemetry_Treasury", "Telemetry_Audit_Oversight",
   "Telemetry_Land", "Telemetry_Time_Series", "Telemetry_Forecast",
   "Telemetry_Parliament", "Telemetry_Macro", "Telemetry_ZIMSTAT_Spatial",
-  "Telemetry_Policy_Admin", "Telemetry_Policy_4W_Diagnosis"
+  "Telemetry_Policy_Admin", "Telemetry_Policy_4W_Diagnosis",
+  "Telemetry_Policy_Named_Problems",
+  "Codebook_Elements_Units", "Codebook_Ministries_Units", "Codebook_Problem_Taxonomy"
 ];
 var TELEMETRY_HEADERS = ["Key", "Synced At", "Metric", "Value", "Unit", "Period", "Status", "Lineage", "Source"];
 var KUVHURA_SHEET_THEME = {
   headerBg: "#1E293B",
   headerFg: "#F8FAFC",
   accentGold: "#D4AF37",
-  primaryPolicyTab: "PolicyAdminMinistries"
+  primaryPolicyTab: "PolicyAdminMinistries",
+  frameworkOverviewTab: "Executive Summary & Framework Overview"
 };
 
 function styleTelemetryHeader_(sheet, columnCount) {
@@ -88,12 +91,221 @@ function applyThemeToAllTelemetrySheets() {
   return styled;
 }
 
+function findFrameworkOverviewSheet_(spreadsheet) {
+  var direct = spreadsheet.getSheetByName(KUVHURA_SHEET_THEME.frameworkOverviewTab);
+  if (direct) return direct;
+  if (typeof spreadsheet.getSheets === "function") {
+    var all = spreadsheet.getSheets();
+    for (var i = 0; i < all.length; i++) {
+      var name = String(all[i].getName() || "");
+      if (/executive summary|framework overview/i.test(name)) return all[i];
+    }
+  }
+  return null;
+}
+
+/**
+ * Safely and idempotently appends Pillar IV, live-linked Policy Administration & Problem Naming
+ * KPI rows, and Sheets 11-17 directory entries to Sheet 1 ("Executive Summary & Framework Overview")
+ * without overwriting any existing user rows or formulas.
+ */
+function updateFrameworkOverviewSheet() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = findFrameworkOverviewSheet_(ss);
+  if (!sheet) return { updated: false, reason: "Executive Summary & Framework Overview tab not found" };
+
+  var added = { pillarIV: false, kpisAdded: 0, sheetsAdded: 0 };
+
+  function readColA_() {
+    var lastRow = sheet.getLastRow();
+    if (lastRow < 1) return [];
+    return sheet.getRange(1, 1, lastRow, 1).getDisplayValues().map(function(r) {
+      return String(r[0] || "").trim();
+    });
+  }
+
+  // 1. Insert PILLAR IV right below PILLAR III if not present
+  var colA = readColA_();
+  var hasPillarIV = colA.some(function(v) { return /^PILLAR\s+IV\b/i.test(v); });
+  if (!hasPillarIV) {
+    var pillarIIIIdx = -1;
+    for (var p = 0; p < colA.length; p++) {
+      if (/^PILLAR\s+III\b/i.test(colA[p])) { pillarIIIIdx = p + 1; break; }
+    }
+    if (pillarIIIIdx > 0 && typeof sheet.insertRowsAfter === "function") {
+      sheet.insertRowsAfter(pillarIIIIdx, 1);
+      sheet.getRange(pillarIIIIdx + 1, 1, 1, 6).setValues([[
+        "PILLAR IV",
+        "Policy Administration & Multi-Tier Governance",
+        "5-Tier Zimbabwe State Hierarchy & 4W System Dynamics",
+        "Z = (x - μ) / σ; Deterministic Empirical Problem Naming v1 (R1 / R2 / D1 / B1)",
+        "Tracks statutory directives, operating units, devolution blind spots & named empirical problems across 22 ministries, 10 provinces & 92 local authorities.",
+        ""
+      ]]);
+      added.pillarIV = true;
+    }
+  }
+
+  // 2. Insert new live-linked Policy Administration & Deterministic Problem Naming KPI rows right below Φ_adj
+  colA = readColA_();
+  var hasPolicyKpi = colA.some(function(v) { return /^Tracked Policy & Statutory Signals/i.test(v); });
+  if (!hasPolicyKpi) {
+    var kpiAnchorRow = -1;
+    for (var k = 0; k < colA.length; k++) {
+      if (/Adjusted Regime Durability Index/i.test(colA[k])) { kpiAnchorRow = k + 1; break; }
+    }
+    var newKpiRows = [
+      [
+        "Tracked Policy & Statutory Signals",
+        '=IFERROR(INDEX(Telemetry_Policy_Admin!D:D,MATCH("Policy Admin trackedSignals",Telemetry_Policy_Admin!C:C,0)),"Sync Required")',
+        "Signals",
+        "> 0 Live Multi-Outlet Feed",
+        "Live Veritas + 7-Feed Zimbabwe Policy Telemetry",
+        '=IFERROR(INDEX(Telemetry_Policy_Admin!D:D,MATCH("Policy Admin trackedSignals",Telemetry_Policy_Admin!C:C,0)),"")'
+      ],
+      [
+        "Active Zimbabwe Cabinet Ministries",
+        '=IFERROR(INDEX(Telemetry_Policy_Admin!D:D,MATCH("Policy Admin activeMinistries",Telemetry_Policy_Admin!C:C,0)),"Sync Required")',
+        "Ministries",
+        "22 Portfolios + Cross-Ministry",
+        "Multi-Tier State Coverage (Tiers 1-5)",
+        '=IFERROR(INDEX(Telemetry_Policy_Admin!D:D,MATCH("Policy Admin activeMinistries",Telemetry_Policy_Admin!C:C,0)),"")'
+      ],
+      [
+        "Spatio-Temporal Directive Anomalies",
+        '=IFERROR(INDEX(Telemetry_Policy_Admin!D:D,MATCH("Policy Admin anomalyCount",Telemetry_Policy_Admin!C:C,0)),"Sync Required")',
+        "Anomalies",
+        "|z| >= 1.5σ Cutoff",
+        "Statistical Directive Surge Detection (R1)",
+        '=IFERROR(INDEX(Telemetry_Policy_Admin!D:D,MATCH("Policy Admin anomalyCount",Telemetry_Policy_Admin!C:C,0)),"")'
+      ],
+      [
+        "Statutory Reporting Blind Spots",
+        '=IFERROR(INDEX(Telemetry_Policy_Admin!D:D,MATCH("Policy Admin missingDataCount",Telemetry_Policy_Admin!C:C,0)),"Sync Required")',
+        "Blind Spots",
+        "0 Target (Null Preserved)",
+        "OAG / Treasury Disclosure Lag (D1)",
+        '=IFERROR(INDEX(Telemetry_Policy_Admin!D:D,MATCH("Policy Admin missingDataCount",Telemetry_Policy_Admin!C:C,0)),"")'
+      ],
+      [
+        "Cross-Ministry Policy Friction Score",
+        '=IFERROR(INDEX(Telemetry_Policy_Admin!D:D,MATCH("Policy Admin frictionScore",Telemetry_Policy_Admin!C:C,0)),"Sync Required")',
+        "Score (0-10)",
+        "< 4.0 Moderate Friction",
+        '=IFERROR(INDEX(Telemetry_Policy_Admin!D:D,MATCH("Policy Admin frictionRegime",Telemetry_Policy_Admin!C:C,0)),"Observed")',
+        '=IFERROR(INDEX(Telemetry_Policy_Admin!D:D,MATCH("Policy Admin frictionScore",Telemetry_Policy_Admin!C:C,0)),"")'
+      ],
+      [
+        "4W System Dynamics Problems Identified",
+        '=IFERROR(INDEX(Telemetry_Policy_4W_Diagnosis!D:D,MATCH("System Dynamics problems identified",Telemetry_Policy_4W_Diagnosis!C:C,0)),"Sync Required")',
+        "Problems",
+        "WHO · WHERE · WHAT · WHEN",
+        "Causal Loop Stress Tracking (R1 / R2 / D1)",
+        '=IFERROR(INDEX(Telemetry_Policy_4W_Diagnosis!D:D,MATCH("System Dynamics problems identified",Telemetry_Policy_4W_Diagnosis!C:C,0)),"")'
+      ],
+      [
+        "Deterministically Named Empirical Problems",
+        '=IFERROR(INDEX(Telemetry_Policy_Named_Problems!D:D,MATCH("Tier 1 National — Deterministically Named Problems",Telemetry_Policy_Named_Problems!C:C,0)),"Sync Required")',
+        "Named Problems",
+        "Zero-Hallucination v1",
+        "Evidence-Grounded Problem Naming (Tiers 1-5)",
+        '=IFERROR(INDEX(Telemetry_Policy_Named_Problems!D:D,MATCH("Tier 1 National — Deterministically Named Problems",Telemetry_Policy_Named_Problems!C:C,0)),"")'
+      ]
+    ];
+    if (kpiAnchorRow > 0 && typeof sheet.insertRowsAfter === "function") {
+      sheet.insertRowsAfter(kpiAnchorRow, newKpiRows.length);
+      sheet.getRange(kpiAnchorRow + 1, 1, newKpiRows.length, 6).setValues(newKpiRows);
+      added.kpisAdded = newKpiRows.length;
+    }
+  }
+
+  // 3. Append Sheets 11-17 to Section 3 Workbook Directory if Sheet 11 is not yet listed
+  colA = readColA_();
+  var hasSheet11 = colA.some(function(v) { return /^Sheet\s+11\b/i.test(v); });
+  if (!hasSheet11) {
+    var sheet10Row = -1;
+    for (var s = 0; s < colA.length; s++) {
+      if (/^Sheet\s+10\b/i.test(colA[s])) { sheet10Row = s + 1; break; }
+    }
+    var newDirectoryRows = [
+      [
+        "Sheet 11",
+        "Telemetry_Policy_Admin",
+        "Live 22-ministry statutory instrument, parliamentary bill, and policy RSS surveillance",
+        "Spatio-temporal Z = (x - μ) / σ; anomaly_flag (|z| >= 1.5σ); null-preserved missing_data_flag",
+        "Tracked signals, ministry z-scores, anomaly flags, policy friction score, reporting blind spots",
+        "Governance analysts, oversight committees, civic monitors"
+      ],
+      [
+        "Sheet 12",
+        "Telemetry_Policy_4W_Diagnosis",
+        "4W (WHO / WHERE / WHAT / WHEN) System Dynamics diagnostics & cluster stress index",
+        "Causal loop classification (R1 Statutory, R2 Service Delivery, D1 Delay/Blind Spot, B1 Load)",
+        "Problems identified, 4-cluster stress scores (0-100), 4W structured problem ledger",
+        "Policy strategists, systems analysts, civil society coalitions"
+      ],
+      [
+        "Sheet 13",
+        "Telemetry_Policy_Named_Problems",
+        "Deterministic Empirical Problem Identification & Naming across Tier 1 (National) and Tier 2 (Ministries)",
+        "deterministic_empirical_problem_naming_v1: publisher stripping, word-boundary matching & polysemy guards",
+        "Ranked named problems, severity (CRITICAL/HIGH/ELEVATED/WATCH), priority score, evidence counts & citations",
+        "Parliamentary researchers, municipal advocates, investigative reporters"
+      ],
+      [
+        "Sheet 14",
+        "Codebook_Elements_Units",
+        "Master KUVHURA Codebook defining every equation, parameter, unit, threshold, epistemic lineage tag, research pillar & workbook tab",
+        "Canonical variable dictionary aligned across Pillars I-IV and all 24 synced Sheets tabs",
+        "Complete element-to-unit reference table, scale/benchmarks, and epistemic honesty definitions",
+        "All researchers, auditors, data engineers, external reviewers"
+      ],
+      [
+        "Sheet 15",
+        "Codebook_Ministries_Units",
+        "Complete 5-tier Zimbabwe state directory: 22 Ministries, 4 Clusters, Operating Units/Parastatals, 10 Provinces & Local Authorities",
+        "Tier 1 (National/Cluster) -> Tier 2 (Ministry) -> Tier 3 (Operating Unit) -> Tier 4 (Province) -> Tier 5 (Municipality)",
+        "Full institutional hierarchy, entity types (Parastatal/Regulator/Utility/Directorate/Council) & boundary keywords",
+        "Public administration researchers, devolution monitors, council trackers"
+      ],
+      [
+        "Sheet 16",
+        "Codebook_Problem_Taxonomy",
+        "Diagnostic codebook of all 17 empirical problem themes + 3 surge/blind-spot codes and false-positive precision rules",
+        "Boundary regex matching (?<![a-z0-9])kw(?![a-z0-9]); strict polysemy disambiguation & zero-signal honesty",
+        "Problem code, title, category, loop code, root-cause hint & matching rules",
+        "Methodology auditors, replicators, governance analysts"
+      ],
+      [
+        "Sheet 17",
+        "Synced Telemetry Suite (18 Live Tabs)",
+        "Automated snapshots for Executive Summary, Durability, Praxis, EPU Sample/Audit, Pipeline Health, Social, Dual-Engine, Depth, Spatial, Treasury, Parliament, OAG/PRAZ, Land, Time Series, Forecast, Macro & ZIMSTAT",
+        "Idempotent SHA-256 keyed upsert (telemetry_snapshot_v1) preserving all user formulas and survey sheets",
+        "Live empirical metrics with Key, Synced At, Metric, Value, Unit, Period, Status, Lineage, Source",
+        "Observatory operators, quantitative modelers, oversight partners"
+      ]
+    ];
+    if (sheet10Row > 0 && typeof sheet.insertRowsAfter === "function") {
+      sheet.insertRowsAfter(sheet10Row, newDirectoryRows.length);
+      sheet.getRange(sheet10Row + 1, 1, newDirectoryRows.length, 6).setValues(newDirectoryRows);
+      added.sheetsAdded = newDirectoryRows.length;
+    } else {
+      var appendStart = sheet.getLastRow() + 1;
+      sheet.getRange(appendStart, 1, newDirectoryRows.length, 6).setValues(newDirectoryRows);
+      added.sheetsAdded = newDirectoryRows.length;
+    }
+  }
+
+  return { updated: true, added: added };
+}
+
 function onOpen() {
   if (typeof SpreadsheetApp === "undefined" || typeof SpreadsheetApp.getUi !== "function") return;
   SpreadsheetApp.getUi()
     .createMenu("KUVHURA Theme")
+    .addItem("Update Executive Summary & Framework Overview (Codebook)", "updateFrameworkOverviewSheet")
     .addItem("Apply Theme to PolicyAdminMinistries", "applyThemeToSheet")
-    .addItem("Apply Theme to All Telemetry Tabs", "applyThemeToAllTelemetrySheets")
+    .addItem("Apply Theme to All 24 Telemetry & Codebook Tabs", "applyThemeToAllTelemetrySheets")
     .addToUi();
 }
 
@@ -247,6 +459,18 @@ function doPost(e) {
       telemetryLock.releaseLock();
     }
   }
+  if (data.type === "update_framework_overview_v1") {
+    var fwLock = LockService.getScriptLock();
+    if (!fwLock.tryLock(10000)) return jsonResponse({status: "error", message: "Another sync is in progress"});
+    try {
+      var fwResult = updateFrameworkOverviewSheet();
+      return jsonResponse({status: fwResult.updated ? "success" : "skipped", result: fwResult});
+    } catch (err) {
+      return jsonResponse({status: "error", message: err && err.message ? err.message : String(err)});
+    } finally {
+      fwLock.releaseLock();
+    }
+  }
   if (data.type === "epu_archive" || data.type === "epu_archive_v3") {
     var sevenOutlets = data.type === "epu_archive_v3";
     if (!validateEpuRows(data.rows, sevenOutlets ? 7 : 3)) {
@@ -314,7 +538,7 @@ function doGet() {
   var sampleValues = sampleSheet ? sampleSheet.getDataRange().getValues() : [];
   return jsonResponse({
     available: rows.length > 0,
-    bridgeVersion: "epu_archive_v3",
+    bridgeVersion: "codebook_v4",
     telemetryTabs: TELEMETRY_TABS,
     rows: rows,
     updatedAt: rows.length ? rows[0][0] : null,

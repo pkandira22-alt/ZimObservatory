@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { buildCodebookEntries } from './sheets-codebook.js';
 
 const MODEL_TABS = {
   Telemetry_Executive_Summary: ['E', 'Pr', 'CL', 'AL', 'DB', 'P', 'I', 'C'],
@@ -11,7 +12,8 @@ const TABS = [
   'Telemetry_Depth', 'Telemetry_Spatial', 'Telemetry_Treasury',
   'Telemetry_Audit_Oversight', 'Telemetry_Land', 'Telemetry_Time_Series',
   'Telemetry_Forecast', 'Telemetry_Parliament', 'Telemetry_Macro', 'Telemetry_ZIMSTAT_Spatial',
-  'Telemetry_Policy_Admin', 'Telemetry_Policy_4W_Diagnosis',
+  'Telemetry_Policy_Admin', 'Telemetry_Policy_4W_Diagnosis', 'Telemetry_Policy_Named_Problems',
+  'Codebook_Elements_Units', 'Codebook_Ministries_Units', 'Codebook_Problem_Taxonomy',
 ];
 
 export const TELEMETRY_SHEET_TABS = Object.freeze([...TABS]);
@@ -314,7 +316,95 @@ export function buildTelemetryGroups(data, at = new Date().toISOString()) {
         );
       }
     }
+
+    const namedProblems = policyAdmin.namedProblems;
+    if (namedProblems) {
+      const national = namedProblems.national;
+      if (national) {
+        const natUpdated = national.generatedAt || updatedAt;
+        add(
+          'Telemetry_Policy_Named_Problems',
+          ['summary', 'national_count'],
+          'Tier 1 National — Deterministically Named Problems',
+          national.counts?.problemsNamed ?? national.problems?.length ?? 0,
+          'problems',
+          natUpdated,
+          national.method || 'deterministic_empirical_problem_naming_v1',
+          national.honestSummary || '',
+          'Deterministic Problem Naming Engine'
+        );
+        for (const prob of national.problems || []) {
+          const topEv = prob.evidence?.[0]?.title ? ` | Top evidence: ${prob.evidence[0].title}` : '';
+          const detail = [
+            `Code: ${prob.code}`,
+            `Loop: ${prob.loopCode || 'N/A'}`,
+            `Priority: ${prob.priorityScore ?? 'N/A'}`,
+            `Share: ${prob.sharePct ?? 0}%`,
+            `WHO: ${prob.who || 'N/A'}`,
+            `WHERE: ${prob.where || 'N/A'}`,
+            `Diagnosis: ${prob.diagnosis || ''}${topEv}`,
+          ].join(' ; ');
+          add(
+            'Telemetry_Policy_Named_Problems',
+            ['national', prob.code, prob.who || prob.name],
+            `[Tier 1 #${prob.rank ?? ''}] ${prob.name}`,
+            typeof prob.evidenceCount === 'number' ? prob.evidenceCount : 0,
+            'signals',
+            prob.when || natUpdated,
+            prob.severity || 'WATCH',
+            detail,
+            prob.lineage || 'Deterministic Empirical Problem Naming v1'
+          );
+        }
+      }
+      for (const mGroup of namedProblems.byMinistry || []) {
+        const ministryName = mGroup.ministry || 'Ministry';
+        for (const prob of (mGroup.problems || []).slice(0, 3)) {
+          const topEv = prob.evidence?.[0]?.title ? ` | Top evidence: ${prob.evidence[0].title}` : '';
+          const detail = [
+            `Code: ${prob.code}`,
+            `Loop: ${prob.loopCode || 'N/A'}`,
+            `Priority: ${prob.priorityScore ?? 'N/A'}`,
+            `Share: ${prob.sharePct ?? 0}%`,
+            `WHERE: ${prob.where || 'National'}`,
+            `Diagnosis: ${prob.diagnosis || ''}${topEv}`,
+          ].join(' ; ');
+          add(
+            'Telemetry_Policy_Named_Problems',
+            ['ministry', ministryName, prob.code, prob.name],
+            `[Tier 2 · ${ministryName.split(',')[0]}] ${prob.name}`,
+            typeof prob.evidenceCount === 'number' ? prob.evidenceCount : 0,
+            'signals',
+            prob.when || updatedAt,
+            prob.severity || 'WATCH',
+            detail,
+            prob.lineage || 'Deterministic Empirical Problem Naming v1'
+          );
+        }
+      }
+    }
   }
+
+  // Always populate the 3 Master Codebook tabs so the Google Sheet stays an authoritative working codebook
+  if (data.includeCodebook !== false) {
+    const codebook = buildCodebookEntries();
+    for (const [tabName, entries] of Object.entries(codebook)) {
+      for (const entry of entries) {
+        add(
+          tabName,
+          entry.key,
+          entry.metric,
+          entry.value,
+          entry.unit,
+          entry.period,
+          entry.status,
+          entry.lineage,
+          entry.source
+        );
+      }
+    }
+  }
+
   return groups;
 }
 
@@ -362,10 +452,13 @@ export async function publishTelemetrySnapshot({ providers, url, token, fetchImp
   const result = await response.json();
   const expected = Object.values(groups).reduce((sum, rows) => sum + rows.length, 0);
   if (result?.status !== 'success' || result.rowsWritten !== expected) {
-    const safeMsg = typeof result?.message === 'string' && result.message.trim()
+    const rawMsg = typeof result?.message === 'string' && result.message.trim()
       ? result.message.trim().slice(0, 120)
       : `status=${String(result?.status || 'unknown')}, rowsWritten=${String(result?.rowsWritten ?? 'none')}, expected=${expected}`;
-    throw new Error(`Telemetry Sheets bridge did not confirm the snapshot (${safeMsg})`);
+    const upgradeHint = /Invalid telemetry tab/i.test(rawMsg)
+      ? ' — Paste updated automation/google_apps_script.gs into Apps Script and deploy a New Version so the 4 new Codebook & Named Problems tabs are accepted.'
+      : '';
+    throw new Error(`Telemetry Sheets bridge did not confirm the snapshot (${rawMsg}${upgradeHint})`);
   }
   return { rowsWritten: expected, failedSources: entries.filter(([, value]) => value === null).map(([name]) => name) };
 }
