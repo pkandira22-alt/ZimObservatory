@@ -12,8 +12,9 @@ Theme Philosophy:
 """
 
 import json
+import math
 from pathlib import Path
-from typing import Dict, Any
+from typing import Dict, Any, List
 from datetime import datetime
 
 
@@ -269,3 +270,77 @@ if __name__ == "__main__":
     print(f"   - Accent Color: {theme['colors']['accent_gold']}")
     print(f"   - Primary Sheet: {theme['sheets']['primary_sheet']}")
     print(f"\n📄 Saved to: public/theme/kuvhura_crest_theme.json")
+
+
+def build_spatiotemporal_diagnostics(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Build spatio-temporal diagnostics for telemetry records
+    
+    Computes z-scores, anomaly flags, missing data markers, and space-time keys
+    for each record. This enables heatmap visualization and trend analysis.
+    
+    Args:
+        records: List of telemetry records with keys: indicator, value, ministry, 
+                 locality, period, fetched_at, status
+    
+    Returns:
+        List of records augmented with diagnostic fields:
+        - z_score: Standardized score within indicator
+        - anomaly_flag: Boolean, True if abs(z_score) >= 1.5
+        - missing_data_flag: Boolean, True if status indicates no data
+        - space_time_key: Composite key for spatio-temporal grouping
+    
+    Example:
+        >>> records = [
+        ...     {"indicator": "expenditure", "value": 150000, "ministry": "Justice",
+        ...      "locality": "Harare", "period": "2024-Q1", "fetched_at": "2024-01-15",
+        ...      "status": "reported"},
+        ... ]
+        >>> diags = build_spatiotemporal_diagnostics(records)
+        >>> diags[0]["anomaly_flag"]
+        False
+    """
+    
+    # Group records by indicator
+    by_indicator = {}
+    for r in records:
+        val = r.get("value")
+        if isinstance(val, (int, float)) and not math.isnan(val):
+            by_indicator.setdefault(r["indicator"], []).append(float(val))
+    
+    # Compute mean and std for each indicator
+    stats = {}
+    for k, vals in by_indicator.items():
+        mean = sum(vals) / len(vals)
+        std = math.sqrt(sum((x - mean) ** 2 for x in vals) / len(vals))
+        stats[k] = (mean, std or 1.0)
+    
+    # Augment records with diagnostics
+    out = []
+    for r in records:
+        val = r.get("value")
+        
+        # Compute z-score (standardized score)
+        z_score = None
+        if isinstance(val, (int, float)) and r.get("indicator") in stats:
+            mean, std = stats[r["indicator"]]
+            z_score = round((float(val) - mean) / std, 2)
+        
+        # Flag anomaly if z-score exceeds 1.5 std devs
+        anomaly_flag = bool(z_score is not None and abs(z_score) >= 1.5)
+        
+        # Flag missing data
+        missing_data_flag = r.get("status") in ("no_reported_quantity", "source_unavailable")
+        
+        # Create spatio-temporal key for grouping
+        space_time_key = f"{r.get('ministry')}|{r.get('locality')}|{r.get('period')}|{r.get('fetched_at')}"
+        
+        out.append({
+            **r,
+            "z_score": z_score,
+            "anomaly_flag": anomaly_flag,
+            "missing_data_flag": missing_data_flag,
+            "space_time_key": space_time_key,
+        })
+    
+    return out
