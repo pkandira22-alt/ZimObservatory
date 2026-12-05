@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KUVHURA Unified Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary-blue: #1f77b4;
+            --success-green: #2ca02c;
+            --warning-orange: #ff7f0e;
+            --danger-red: #d62728;
+            --light-gray: #f5f5f5;
+            --dark-gray: #333;
+            --border-gray: #ddd;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f2f5;
+            color: var(--dark-gray);
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        header {
+            background: linear-gradient(135deg, var(--primary-blue), #0d47a1);
+            color: white;
+            padding: 30px 20px;
+            margin-bottom: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        header p {
+            font-size: 1.1em;
+            opacity: 0.95;
+        }
+
+        .status-banner {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 20px;
+            background: white;
+            border-left: 4px solid var(--success-green);
+            border-radius: 4px;
+            margin-bottom: 25px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        .status-banner.warning {
+            border-left-color: var(--warning-orange);
+        }
+
+        .status-banner.error {
+            border-left-color: var(--danger-red);
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background-color: var(--success-green);
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .component-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 25px;
+            margin-bottom: 30px;
+        }
+
+        .component-card {
+            background: white;
+            border-radius: 8px;
+            padding: 25px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+
+        .component-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .component-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 15px;
+            border-bottom: 2px solid var(--light-gray);
+            padding-bottom: 15px;
+        }
+
+        .component-title {
+            font-size: 1.4em;
+            font-weight: bold;
+            color: var(--primary-blue);
+        }
+
+        .component-version {
+            background-color: var(--light-gray);
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            color: #666;
+        }
+
+        .component-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 600;
+            font-size: 0.95em;
+        }
+
+        .status-healthy { color: var(--success-green); }
+        .status-warning { color: var(--warning-orange); }
+        .status-error { color: var(--danger-red); }
+
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid var(--light-gray);
+        }
+
+        .metric-row:last-child {
+            border-bottom: none;
+        }
+
+        .metric-label {
+            font-weight: 500;
+            color: #666;
+        }
+
+        .metric-value {
+            font-weight: bold;
+            color: var(--primary-blue);
+        }
+
+        .modules-list {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 2px solid var(--light-gray);
+        }
+
+        .modules-title {
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: var(--dark-gray);
+        }
+
+        .module-item {
+            background-color: var(--light-gray);
+            padding: 10px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .module-name {
+            font-weight: 500;
+            color: var(--dark-gray);
+        }
+
+        .module-type {
+            background-color: var(--primary-blue);
+            color: white;
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 0.8em;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.95em;
+            font-weight: 500;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-primary {
+            background-color: var(--primary-blue);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background-color: #0d47a1;
+            box-shadow: 0 2px 6px rgba(31, 119, 180, 0.3);
+        }
+
+        .btn-secondary {
+            background-color: #f0f0f0;
+            color: var(--dark-gray);
+            border: 1px solid var(--border-gray);
+        }
+
+        .btn-secondary:hover {
+            background-color: #e0e0e0;
+        }
+
+        .btn-small {
+            padding: 6px 12px;
+            font-size: 0.85em;
+        }
+
+        .dropdown-menu {
+            position: relative;
+            display: inline-block;
+        }
+
+        .dropdown-content {
+            display: none;
+            position: absolute;
+            right: 0;
+            background-color: white;
+            min-width: 150px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.2);
+            z-index: 1;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .dropdown-content a {
+            color: black;
+            padding: 12px 16px;
+            text-decoration: none;
+            display: block;
+            cursor: pointer;
+        }
+
+        .dropdown-content a:hover {
+            background-color: var(--light-gray);
+        }
+
+        .dropdown-menu:hover .dropdown-content {
+            display: block;
+        }
+
+        .sync-panel {
+            background: white;
+            border-radius: 8px;
+            padding: 25px;
+            margin-bottom: 30px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .sync-title {
+            font-size: 1.3em;
+            font-weight: bold;
+            margin-bottom: 20px;
+            color: var(--primary-blue);
+        }
+
+        .sync-status {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+
+        .sync-item {
+            padding: 15px;
+            background-color: var(--light-gray);
+            border-radius: 4px;
+            border-left: 4px solid var(--success-green);
+        }
+
+        .sync-component-name {
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: var(--dark-gray);
+        }
+
+        .sync-time {
+            font-size: 0.9em;
+            color: #666;
+        }
+
+        .data-flow {
+            background: white;
+            border-radius: 8px;
+            padding: 25px;
+            margin-bottom: 30px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .data-flow-title {
+            font-size: 1.3em;
+            font-weight: bold;
+            margin-bottom: 20px;
+            color: var(--primary-blue);
+        }
+
+        .flow-diagram {
+            display: flex;
+            align-items: center;
+            overflow-x: auto;
+            padding: 20px 0;
+            gap: 15px;
+        }
+
+        .flow-box {
+            background-color: var(--primary-blue);
+            color: white;
+            padding: 15px 20px;
+            border-radius: 4px;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+
+        .flow-arrow {
+            font-size: 1.5em;
+            color: var(--primary-blue);
+            font-weight: bold;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+        }
+
+        .modal-content {
+            background-color: white;
+            margin: 10% auto;
+            padding: 30px;
+            border-radius: 8px;
+            width: 90%;
+            max-width: 600px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+        }
+
+        .modal-header {
+            font-size: 1.5em;
+            font-weight: bold;
+            margin-bottom: 20px;
+            color: var(--primary-blue);
+        }
+
+        .modal-close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .modal-close:hover {
+            color: black;
+        }
+
+        .report-format-select {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin: 20px 0;
+        }
+
+        .format-option {
+            padding: 15px;
+            border: 2px solid var(--border-gray);
+            border-radius: 4px;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.3s;
+        }
+
+        .format-option:hover {
+            border-color: var(--primary-blue);
+            background-color: var(--light-gray);
+        }
+
+        .format-option input[type="radio"] {
+            margin-right: 8px;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .loading::after {
+            content: "";
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid var(--light-gray);
+            border-top: 3px solid var(--primary-blue);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .footer {
+            text-align: center;
+            padding: 20px;
+            color: #666;
+            font-size: 0.9em;
+        }
+
+        @media (max-width: 768px) {
+            .component-grid {
+                grid-template-columns: 1fr;
+            }
+
+            header h1 {
+                font-size: 1.8em;
+            }
+
+            .flow-diagram {
+                flex-direction: column;
+                align-items: center;
+            }
+
+            .flow-arrow {
+                transform: rotate(90deg);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <h1>🎯 KUVHURA Unified Dashboard</h1>
+            <p>All-Ministries Public Policy, Administration & Local Government Telemetry</p>
+        </header>
+
+        <!-- Status Banner -->
+        <div class="status-banner" id="statusBanner">
+            <div>
+                <span class="status-indicator"></span>
+                <strong>System Status:</strong> All components operational and synchronized
+            </div>
+            <span id="lastUpdate" style="font-size: 0.9em; color: #666;"></span>
+        </div>
+
+        <!-- Synchronization Panel -->
+        <div class="sync-panel">
+            <div class="sync-title">🔄 Real-Time Synchronization Status</div>
+            <div class="sync-status" id="syncStatus">
+                <div class="sync-item">
+                    <div class="sync-component-name">Loading...</div>
+                    <div class="sync-time">Fetching status...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Flow Visualization -->
+        <div class="data-flow">
+            <div class="data-flow-title">📊 Component Data Flow</div>
+            <div class="flow-diagram">
+                <div class="flow-box">Collect Telemetry</div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-box">Build Diagnostics</div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-box">Generate Reports</div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-box">Visualize Heatmap</div>
+            </div>
+        </div>
+
+        <!-- Components Grid -->
+        <div class="component-grid" id="componentGrid">
+            <div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #999;">
+                Loading components...
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="footer">
+            <p>KUVHURA Component Dashboard | Real-Time Monitoring & Reporting | Last Updated: <span id="footerTime">--:--:--</span></p>
+        </div>
+    </div>
+
+    <!-- Report Modal -->
+    <div id="reportModal" class="modal">
+        <div class="modal-content">
+            <span class="modal-close" onclick="closeReportModal()">&times;</span>
+            <div class="modal-header">Download Report</div>
+            
+            <div>
+                <p><strong>Component:</strong> <span id="reportComponent">-</span></p>
+                <p style="margin: 15px 0;"><strong>Select Format:</strong></p>
+                
+                <div class="report-format-select">
+                    <label class="format-option">
+                        <input type="radio" name="format" value="json" checked>
+                        📄 JSON
+                    </label>
+                    <label class="format-option">
+                        <input type="radio" name="format" value="csv">
+                        📊 CSV
+                    </label>
+                    <label class="format-option">
+                        <input type="radio" name="format" value="pdf">
+                        📑 PDF
+                    </label>
+                    <label class="format-option">
+                        <input type="radio" name="format" value="xlsx">
+                        📈 Excel
+                    </label>
+                </div>
+            </div>
+
+            <div class="loading" id="reportLoading">
+                Generating report...
+            </div>
+
+            <div class="action-buttons" style="margin-top: 25px;">
+                <button class="btn btn-primary" onclick="downloadReport()">
+                    ⬇️ Download Report
+                </button>
+                <button class="btn btn-secondary" onclick="closeReportModal()">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global state
+        let currentComponent = null;
+        let components = [];
+
+        // Initialize dashboard
+        async function initializeDashboard() {
+            await loadComponents();
+            await loadSyncStatus();
+            updateTime();
+            setInterval(updateTime, 1000);
+            setInterval(loadSyncStatus, 30000);  // Refresh every 30 seconds
+        }
+
+        // Load components
+        async function loadComponents() {
+            try {
+                const response = await fetch('/api/components');
+                const data = await response.json();
+                components = data.components;
+                renderComponents();
+            } catch (error) {
+                console.error('Error loading components:', error);
+            }
+        }
+
+        // Render components
+        function renderComponents() {
+            const grid = document.getElementById('componentGrid');
+            grid.innerHTML = '';
+
+            components.forEach(component => {
+                const card = createComponentCard(component);
+                grid.appendChild(card);
+            });
+        }
+
+        // Create component card
+        function createComponentCard(component) {
+            const card = document.createElement('div');
+            card.className = 'component-card';
+
+            const statusClass = component.status === 'healthy' ? 'status-healthy' : 'status-warning';
+
+            card.innerHTML = `
+                <div class="component-header">
+                    <div>
+                        <div class="component-title">${component.full_name}</div>
+                        <div class="component-version">v${component.version}</div>
+                    </div>
+                    <div class="component-status ${statusClass}">
+                        <span>●</span> ${component.status.toUpperCase()}
+                    </div>
+                </div>
+
+                <div class="metric-row">
+                    <span class="metric-label">Modules:</span>
+                    <span class="metric-value">${component.modules_count}</span>
+                </div>
+                <div class="metric-row">
+                    <span class="metric-label">Last Updated:</span>
+                    <span class="metric-value">${new Date(component.last_updated).toLocaleTimeString()}</span>
+                </div>
+                <div class="metric-row">
+                    <span class="metric-label">Component ID:</span>
+                    <span class="metric-value">${component.name}</span>
+                </div>
+
+                <div class="action-buttons">
+                    <button class="btn btn-primary btn-small" onclick="viewSummary('${component.name}')">
+                        📋 View Summary
+                    </button>
+                    <div class="dropdown-menu">
+                        <button class="btn btn-secondary btn-small">
+                            ⬇️ Download ▼
+                        </button>
+                        <div class="dropdown-content">
+                            <a onclick="prepareReport('${component.name}', 'json')">JSON</a>
+                            <a onclick="prepareReport('${component.name}', 'csv')">CSV</a>
+                            <a onclick="prepareReport('${component.name}', 'pdf')">PDF</a>
+                            <a onclick="prepareReport('${component.name}', 'xlsx')">Excel</a>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            return card;
+        }
+
+        // View summary
+        async function viewSummary(componentName) {
+            try {
+                const response = await fetch(`/api/component/${componentName}/summary`);
+                const summary = await response.json();
+                
+                alert(`
+${summary.name}
+
+Version: ${summary.version}
+Status: ${summary.status}
+
+Modules:
+${summary.modules.map(m => `  • ${m.name} (${m.type})`).join('\n')}
+
+Tests: ${summary.tests.total} total, ${summary.tests.passing} passing
+
+Generated: ${new Date(summary.last_updated).toLocaleString()}
+                `);
+            } catch (error) {
+                console.error('Error loading summary:', error);
+                alert('Error loading summary');
+            }
+        }
+
+        // Prepare report
+        function prepareReport(componentName, format) {
+            currentComponent = componentName;
+            document.getElementById('reportComponent').textContent = componentName;
+            document.querySelector('input[name="format"][value="' + format + '"]').checked = true;
+            document.getElementById('reportModal').style.display = 'block';
+        }
+
+        // Download report
+        async function downloadReport() {
+            if (!currentComponent) return;
+
+            const format = document.querySelector('input[name="format"]:checked').value;
+            const loading = document.getElementById('reportLoading');
+            const btn = event.target;
+
+            loading.style.display = 'block';
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('/api/reports/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ component: currentComponent, format: format })
+                });
+
+                if (!response.ok) throw new Error('Report generation failed');
+
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `${currentComponent}_report.${format === 'xlsx' ? 'xlsx' : format}`;
+                document.body.appendChild(link);
+                link.click();
+                window.URL.revokeObjectURL(url);
+                document.body.removeChild(link);
+
+                closeReportModal();
+            } catch (error) {
+                console.error('Error downloading report:', error);
+                alert('Error downloading report');
+            } finally {
+                loading.style.display = 'none';
+                btn.disabled = false;
+            }
+        }
+
+        // Close report modal
+        function closeReportModal() {
+            document.getElementById('reportModal').style.display = 'none';
+        }
+
+        // Load sync status
+        async function loadSyncStatus() {
+            try {
+                const response = await fetch('/api/sync/status');
+                const data = await response.json();
+                renderSyncStatus(data);
+            } catch (error) {
+                console.error('Error loading sync status:', error);
+            }
+        }
+
+        // Render sync status
+        function renderSyncStatus(data) {
+            const syncStatus = document.getElementById('syncStatus');
+            syncStatus.innerHTML = '';
+
+            Object.entries(data.components).forEach(([name, status]) => {
+                const item = document.createElement('div');
+                item.className = 'sync-item';
+                item.innerHTML = `
+                    <div class="sync-component-name">
+                        <span style="color: ${status.status === 'healthy' ? 'green' : 'orange'};">●</span>
+                        ${name}
+                    </div>
+                    <div class="sync-time">
+                        Synced: ${new Date(status.last_sync).toLocaleTimeString()}
+                    </div>
+                    <div class="sync-time">
+                        Modules: ${status.modules_synced}
+                    </div>
+                `;
+                syncStatus.appendChild(item);
+            });
+
+            document.getElementById('lastUpdate').textContent = `Last sync: ${new Date(data.last_sync).toLocaleTimeString()}`;
+        }
+
+        // Update time
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('footerTime').textContent = now.toLocaleTimeString();
+        }
+
+        // Close modal on outside click
+        window.onclick = function(event) {
+            const modal = document.getElementById('reportModal');
+            if (event.target === modal) {
+                modal.style.display = 'none';
+            }
+        };
+
+        // Initialize on load
+        window.addEventListener('load', initializeDashboard);
+    </script>
+</body>
+</html>
