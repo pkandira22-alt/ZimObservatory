@@ -114,7 +114,7 @@ def get_component_status(component_name: str) -> Dict[str, Any]:
     return status
 
 
-def generate_component_summary(component_name: str) -> Dict[str, Any]:
+def _generate_component_summary_data(component_name: str) -> Dict[str, Any]:
     """Generate comprehensive summary for a component"""
     component = COMPONENT_REGISTRY.get(component_name, {})
     status = get_component_status(component_name)
@@ -184,7 +184,7 @@ def generate_pdf_report(component_name: str) -> BytesIO:
             spaceAfter=12,
         )
         
-        summary = generate_component_summary(component_name)
+        summary = _generate_component_summary_data(component_name)
         elements.append(Paragraph(f"KUVHURA Component Report: {component_name}", title_style))
         elements.append(Spacer(1, 0.3*inch))
         
@@ -228,7 +228,7 @@ def generate_pdf_report(component_name: str) -> BytesIO:
 def generate_csv_report(component_name: str) -> BytesIO:
     """Generate CSV report for component"""
     buffer = BytesIO()
-    summary = generate_component_summary(component_name)
+    summary = _generate_component_summary_data(component_name)
     
     # Write summary to CSV
     writer = csv.writer(buffer.write.__self__ if hasattr(buffer.write, '__self__') else buffer)
@@ -255,7 +255,7 @@ def generate_csv_report(component_name: str) -> BytesIO:
 
 def generate_json_report(component_name: str) -> str:
     """Generate JSON report for component"""
-    summary = generate_component_summary(component_name)
+    summary = _generate_component_summary_data(component_name)
     return json.dumps(summary, indent=2)
 
 
@@ -269,7 +269,7 @@ def generate_excel_report(component_name: str) -> BytesIO:
         ws = wb.active
         ws.title = "Component Summary"
         
-        summary = generate_component_summary(component_name)
+        summary = _generate_component_summary_data(component_name)
         
         # Title
         ws['A1'] = f"KUVHURA Component: {component_name}"
@@ -351,7 +351,7 @@ def list_components():
             "version": COMPONENT_REGISTRY[component_name]["version"],
             "status": status["status"],
             "modules_count": len(status["modules"]),
-            "last_updated": status["last_updated"],
+            "last_updated": status["last_sync"],
         })
     
     return jsonify({
@@ -367,7 +367,7 @@ def get_component_summary(component_name):
     if component_name not in COMPONENT_REGISTRY:
         return jsonify({"error": f"Component '{component_name}' not found"}), 404
     
-    summary = generate_component_summary(component_name)
+    summary = _generate_component_summary_data(component_name)
     return jsonify(summary), 200
 
 
