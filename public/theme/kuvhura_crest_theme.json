@@ -1,0 +1,101 @@
+{
+  "metadata": {
+    "name": "KUVHURA Crest Theme",
+    "version": "2.0",
+    "description": "Unified visual identity for KUVHURA platform",
+    "created": "2026-12-05T14:33:35.647920",
+    "author": "Privilege Kandira"
+  },
+  "brand_emblem": {
+    "motifs": {
+      "primary": "falcon",
+      "secondary": "eagle",
+      "tertiary": "fox"
+    },
+    "role": "unified_crest",
+    "philosophy": "Vigilance, analytical acuity, and systematic oversight"
+  },
+  "colors": {
+    "primary_dark": "#1E293B",
+    "primary_light": "#F8FAFC",
+    "accent_gold": "#D4AF37",
+    "accent_orange": "#F97316",
+    "status_healthy": "#10B981",
+    "status_warning": "#F59E0B",
+    "status_error": "#EF4444",
+    "status_critical": "#991B1B",
+    "chart_primary": "#0EA5E9",
+    "chart_secondary": "#8B5CF6",
+    "chart_tertiary": "#EC4899",
+    "text_primary": "#1E293B",
+    "text_secondary": "#64748B",
+    "text_light": "#F8FAFC",
+    "background_dark": "#0F172A",
+    "background_light": "#F1F5F9",
+    "border": "#E2E8F0"
+  },
+  "typography": {
+    "font_family": "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    "heading_size": 24,
+    "body_size": 14,
+    "code_size": 12,
+    "line_height": 1.6
+  },
+  "spacing": {
+    "xs": 4,
+    "sm": 8,
+    "md": 16,
+    "lg": 24,
+    "xl": 32
+  },
+  "components": {
+    "header": {
+      "background": "#1E293B",
+      "foreground": "#F8FAFC",
+      "accent": "#D4AF37",
+      "font_weight": "bold"
+    },
+    "button_primary": {
+      "background": "#D4AF37",
+      "foreground": "#1E293B",
+      "hover_background": "#E5C158"
+    },
+    "button_secondary": {
+      "background": "#1E293B",
+      "foreground": "#F8FAFC",
+      "border": "#D4AF37"
+    },
+    "card": {
+      "background": "#F1F5F9",
+      "border": "#E2E8F0",
+      "shadow": "0 4px 6px rgba(0, 0, 0, 0.1)"
+    },
+    "modal": {
+      "background": "#F8FAFC",
+      "border": "#E2E8F0",
+      "overlay": "rgba(0, 0, 0, 0.5)"
+    }
+  },
+  "background": {
+    "style": "low_contrast_subtle",
+    "text_legibility_first": true,
+    "accessibility_compliant": true
+  },
+  "sheets": {
+    "primary_sheet": "PolicyAdminMinistries",
+    "dashboard_sheet": "Dashboard",
+    "hotspot_sheet": "HotspotDiagnostics",
+    "header_format": {
+      "background": "#1E293B",
+      "foreground": "#F8FAFC",
+      "font_weight": "bold"
+    }
+  },
+  "ui_principles": [
+    "Accessibility first: text legibility over decoration",
+    "Professional yet engaging: maintains credibility while inviting exploration",
+    "Consistent branding: unified identity across all platforms",
+    "Data-focused: visual hierarchy emphasizes information over design",
+    "Dark-mode default: reduces eye strain, improves focus"
+  ]
+}
