@@ -1,7 +1,8 @@
-const CACHE_NAME = 'kuvhura-shell-v6';
+const CACHE_NAME = 'kuvhura-shell-v7';
 const APP_SHELL = [
   './',
   './index.html',
+  './chart-interactions.js',
   './manifest.json',
   './pwa-192x192.png',
   './pwa-512x512.png',

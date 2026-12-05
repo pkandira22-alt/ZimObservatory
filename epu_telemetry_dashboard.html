@@ -7,6 +7,7 @@
   <meta name="theme-color" content="#0b1120" />
   <title>ZimObservatory — Zimbabwe EPU Telemetry</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0"></script>
+  <script src="./chart-interactions.js"></script>
   <style>
     * {
       margin: 0;
@@ -397,7 +398,7 @@
     </div>
 
     <div class="chart-container" id="tableViewContainer">
-      <canvas id="epuChart" height="80"></canvas>
+      <canvas id="epuChart" height="80" role="img" aria-label="Economic policy uncertainty sample index and three-month moving average"></canvas>
     </div>
 
     <table id="tableViewTable">
@@ -501,14 +502,18 @@
       const tableBtn = document.getElementById("tableViewBtn");
       const shareBtn = document.getElementById("shareViewBtn");
       const tableTable = document.getElementById("tableViewTable");
+      const chartWrapper = tableContainer.parentElement?.classList.contains('kuvhura-chart-wrapper')
+        ? tableContainer.parentElement : null;
 
       if (view === "table") {
+        if (chartWrapper) chartWrapper.style.display = "";
         tableContainer.style.display = "block";
         shareContainer.style.display = "none";
         tableTable.style.display = "table";
         tableBtn.classList.add("active");
         shareBtn.classList.remove("active");
       } else {
+        if (chartWrapper) chartWrapper.style.display = "none";
         tableContainer.style.display = "none";
         shareContainer.style.display = "block";
         tableTable.style.display = "none";

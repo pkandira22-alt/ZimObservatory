@@ -13,6 +13,127 @@ function extract(source, start, end) {
   return source.slice(first, last);
 }
 
+test('home timeline trends exclude illustrative seeds and require two recorded days', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const code = extract(html, 'function liveTimelineChanges(', 'function renderDualEngineTelemetry(')
+    + extract(html, 'function isLiveTimelineEntry(', 'function getTimelineEntrySourceLabel(');
+  const changes = runInNewContext(`${code}; liveTimelineChanges`, {});
+  const seed = { date: '2026-01-01', phi: 90, markov_crisis_prob: 5 };
+  const first = { date: '2026-01-02', phi: 10, markov_crisis_prob: 20, social_volume: 10 };
+  const latest = { date: '2026-01-03', phi: 8, markov_crisis_prob: 22, data_mode: 'live' };
+  assert.equal(changes([seed, first]), null);
+  const result = changes([seed, first, latest]);
+  assert.equal(result.count, 2);
+  assert.equal(result.firstDate, first.date);
+  assert.equal(result.phi, -2);
+  assert.equal(result.risk, 2);
+});
+
+test('home timeline shows sample freshness and stops treating delayed samples as current', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const code = extract(html, 'let dualEngineFreshnessTimer = null;', 'function getTimelineEntrySourceLabel(');
+  const elements = new Map();
+  const node = () => ({ textContent: '', style: {}, replaceChildren() {}, append() {} });
+  const warnings = [];
+  const highlights = [];
+  let delayed;
+  const context = {
+    document: {
+      getElementById: id => {
+        if (!elements.has(id)) elements.set(id, node());
+        return elements.get(id);
+      },
+      createElement: node
+    },
+    window: {},
+    setTimeout: callback => { delayed = callback; return 1; },
+    clearTimeout() {},
+    updateDualEngineWarnings: (...args) => warnings.push(args),
+    updateLiveTelemetryHighlights: patch => highlights.push(patch),
+    renderLegislativeTracker() {}, renderTreasuryTracker() {},
+    syncResearchPillarsFromTelemetry() {}, renderDualEngineTimelineRows() {}
+  };
+  const render = runInNewContext(`${code}; renderDualEngineTelemetry`, context);
+  const report = {
+    timeline: [{ date: '2026-01-01', phi: 5, markov_crisis_prob: 25, social_volume: 8 }],
+    inputStatus: 'updated',
+    latestInputs: { updated_at: new Date().toISOString(), social_volume: 8 },
+    treasuryStatus: { status: 'available', score: 1, sources: [{}] }
+  };
+  render(report, 'https://example.test');
+  assert.match(elements.get('dualEngineStatus').textContent, /example\.test.*Social aggregate/);
+  assert.equal(warnings.at(-1)[1], true);
+  assert.equal(highlights.at(-1).socialLive, true);
+  delayed();
+  assert.match(elements.get('dualEngineStatus').textContent, /stale/);
+  assert.equal(warnings.at(-1)[1], false);
+  assert.equal(highlights.at(-1).socialLive, false);
+
+  report.latestInputs.updated_at = new Date(Date.now() - 301000).toISOString();
+  render(report, 'https://example.test');
+  assert.match(elements.get('dualEngineStatus').textContent, /sample stale/);
+  assert.equal(warnings.at(-1)[1], false);
+  assert.equal(highlights.at(-1).socialLive, false);
+  report.latestInputs.updated_at = 'invalid';
+  render(report, 'https://example.test');
+  assert.match(elements.get('dualEngineStatus').textContent, /time invalid/);
+  report.inputStatus = 'awaiting_social_sample';
+  report.timeline = [{ date: '2026-01-01', phi: 90, markov_crisis_prob: 5 }];
+  render(report, 'https://example.test');
+  assert.equal(elements.get('home-kpi-phi').textContent, '--');
+  assert.equal(elements.get('home-kpi-markov').textContent, '--');
+});
+
+test('home timeline API failure marks old readings stale and refresh retries after completion', async () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const refreshCode = extract(html, 'async function refreshDualEngineTelemetry(', 'let telemetryEventSource = null;');
+  const status = { textContent: 'Previously current' };
+  const warnings = [];
+  const highlights = [];
+  const refresh = runInNewContext(`${refreshCode}; refreshDualEngineTelemetry`, {
+    getTimelineApiCandidates: () => ['https://example.test/api/timeline'],
+    fetch: async () => { throw new Error('offline'); },
+    AbortController, setTimeout, clearTimeout,
+    dualEngineLastStatus: 'Timeline: https://example.test', dualEngineFreshnessTimer: null,
+    document: { getElementById: () => status },
+    updateDualEngineWarnings: (...args) => warnings.push(args),
+    updateLiveTelemetryHighlights: patch => highlights.push(patch)
+  });
+  assert.equal(await refresh(), false);
+  assert.match(status.textContent, /unavailable.*stale.*Retrying/);
+  assert.equal(warnings.at(-1)[1], false);
+  assert.equal(highlights.at(-1).socialLive, false);
+
+  const syncCode = extract(html, 'async function syncTimelineAndSocialTelemetry()', 'let latestLandPortalPayload');
+  let resolveRefresh;
+  const pending = new Promise(resolve => { resolveRefresh = resolve; });
+  const timers = [];
+  const sync = runInNewContext(`${syncCode}; syncTimelineAndSocialTelemetry`, {
+    refreshDualEngineTelemetry: () => pending,
+    refreshLiveSocialTelemetry: async () => {},
+    setTimeout: (callback, delay) => timers.push({ callback, delay })
+  });
+  const syncing = sync();
+  assert.equal(timers.length, 0);
+  resolveRefresh({ hasYoutube: true });
+  await syncing;
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].delay, 60000);
+});
+
+test('home timeline uses HTTP results rather than forecast-stream timelines', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const code = extract(html, 'function handleStreamTelemetryPacket(', 'function initSseTelemetryFallback(');
+  let renders = 0;
+  const handle = runInNewContext(`${code}; handleStreamTelemetryPacket`, {
+    renderDualEngineTelemetry: () => { renders++; },
+    liveModelSyncEnabled: false,
+    document: { getElementById: () => null }
+  });
+  handle({ type: 'trending_telemetry', dualEngineTimeline: { timeline: [] } });
+  assert.equal(renders, 0);
+});
+
 test('hero telemetry highlights render values only when their live feeds provide data', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const code = extract(html, 'const liveTelemetryHighlights = {', 'function mergeSurveyWhistleblowerReports(');
