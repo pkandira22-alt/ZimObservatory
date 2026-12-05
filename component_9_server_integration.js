@@ -733,7 +733,7 @@ export async function collectComponent9Telemetry(options = {}) {
     status: anyFeedReachable ? 'live' : 'cached',
     value: frictionScore,
     unit: 'score_0_100',
-    source_name: 'KUVHURA Component 9 Multi-Ministry & Local Gov Model',
+    source_name: 'KUVHURA Multi-Ministry & Local Gov Model',
     source_url: primarySourceUrl,
     fetched_at: now,
     analytical_note:
@@ -915,7 +915,7 @@ export function setupComponent9Routes(app) {
     res.set('Access-Control-Allow-Origin', '*');
     await ensureComponent9Loaded();
     if (!COMPONENT_9_CACHE.policyIndicators) {
-      return res.status(503).json({ error: 'Component 9 data not yet loaded' });
+      return res.status(503).json({ error: 'Policy Administration telemetry not yet loaded' });
     }
     res.json({
       records: COMPONENT_9_CACHE.policyIndicators.records || [],
@@ -970,7 +970,7 @@ export function setupComponent9Routes(app) {
       await updateComponent9Cache();
       res.json({
         status: 'success',
-        message: 'Component 9 cache refreshed',
+        message: 'Policy Administration cache refreshed',
         ...buildSummaryPayload(),
       });
     } catch (error) {
