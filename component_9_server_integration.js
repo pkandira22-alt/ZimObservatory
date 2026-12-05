@@ -79,28 +79,32 @@ export const MINISTRY_CATALOG = [
     'Lands, Agriculture, Fisheries, Water and Rural Development',
     [
       'agriculture', 'agricultural', 'farming', 'farmer', 'cereal', 'grain', 'gmb',
-      'livestock', 'veterinary', 'irrigation', 'water', 'dam', 'lands', 'fisheries',
-      'rural development', 'zimlac', 'zimvac',
+      'livestock', 'veterinary', 'irrigation', 'water', 'dam level', 'dam wall', 'kunzvi',
+      'lands', 'fisheries', 'rural development', 'zimlac', 'zimvac',
     ],
   ],
   [
     'Mines and Mining Development',
     [
       'mines and mining', 'mining', 'mineral', 'minerals', 'gold', 'platinum',
-      'nickel', 'lithium', 'emrlo', 'claim', 'prospecting',
+      'nickel', 'lithium', 'emrlo', 'mining claim', 'gold claim', 'prospecting',
     ],
   ],
   [
     'Energy and Power Development',
     [
-      'energy and power', 'electricity', 'zesa', 'zwpc', 'power', 'grid',
-      'fuel', 'petroleum', 'zera', 'solar',
+      'energy and power', 'electricity', 'zesa', 'zetdc', 'zpc', 'zwpc', 'power cut',
+      'power outage', 'power supply', 'power station', 'power utility', 'power tariff',
+      'solar power', 'hydro power', 'power generation', 'electric power', 'load shedding',
+      'grid', 'fuel price', 'fuel prices', 'fuel supply', 'fuel shortage', 'fuel levy',
+      'petrol', 'diesel', 'petroleum', 'zera', 'solar', 'hwange', 'kariba',
     ],
   ],
   [
     'Transport and Infrastructural Development',
     [
-      'transport', 'roads', 'road', 'zinara', 'railway', 'aviation',
+      'transport', 'roads', 'road rehabilitation', 'roadworks', 'road repair', 'road fund',
+      'pothole', 'potholes', 'highway', 'zinara', 'railway', 'nrz', 'aviation',
       'airport', 'border post', 'infrastructure',
     ],
   ],
@@ -145,13 +149,13 @@ export const MINISTRY_CATALOG = [
   ],
   [
     'Information, Publicity and Broadcasting Services',
-    ['information', 'broadcasting', 'media', 'zbc', 'press', 'publicity'],
+    ['information ministry', 'broadcasting', 'broadcasting authority', 'zbc licence', 'zbc levy', 'media commission', 'press freedom', 'publicity'],
   ],
   [
     'Information Communication Technology, Postal and Courier Services',
     [
       'information communication technology', 'ict', 'postal', 'courier',
-      'telecommunications', 'potraz', 'cyber', 'digital', 'data costs', 'ai charter',
+      'telecommunications', 'telecoms', 'potraz', 'cyber', 'digital', 'data costs', 'ai charter',
     ],
   ],
   [
@@ -457,15 +461,48 @@ function decodeHtmlEntities(input) {
     .trim();
 }
 
+const KEYWORD_BOUNDARY_CACHE = new Map();
+
+const PUBLISHER_SUFFIX_RE =
+  /\s+(?:[-–—|])\s+(?:(?:www\.)?[a-z0-9-]+\.(?:com|org|net|co\.zw|zw|uk|za|info|gov|io)|(?:the\s+)?(?:herald|chronicle|newsday|standard|zimbabwe\s+independent|sunday\s+mail|sunday\s+news|newzimbabwe|zimlive|pindula|openparly|openparlyzw|cite|263chat|zbc\s*news|zbc|bbc|reuters|allafrica|wansom\s+ai|pressreader|china\s+daily|channel\s+africa|anadolu(?:\s+ajans[ıi])?|health\s+policy\s+watch|food\s+and\s+agriculture\s+organization|clgf|frontiers|change\.org|bulawayo24|techzim|nehanda\s+radio|zimpricecheck|zimeye|the\s+zimbabwean|harare\s+live|myzimbabwe)(?:\s*\([^)]+\))?)\s*$/i;
+
+function stripPublisherSuffix(text) {
+  let cleaned = String(text || '').trim();
+  // Never strip subject clauses from Statutory Instruments or Bills ("SI 12 of 2026 - Finance & Treasury...")
+  if (/^\s*(?:si\s*\d+|s\.i\.\s*\d+|statutory\s+instrument|bill|h\.b\.|s\.b\.)\b/i.test(cleaned)) {
+    return cleaned;
+  }
+  // Iteratively strip trailing publisher tags (e.g., " | The Herald (Zimbabwe) - PressReader")
+  for (let i = 0; i < 2; i += 1) {
+    const next = cleaned.replace(PUBLISHER_SUFFIX_RE, '').trim();
+    if (next === cleaned) break;
+    cleaned = next;
+  }
+  return cleaned;
+}
+
+function matchesKeywordBoundary(cleanedLowerText, kw) {
+  if (!cleanedLowerText || !kw) return false;
+  let re = KEYWORD_BOUNDARY_CACHE.get(kw);
+  if (!re) {
+    const escaped = String(kw).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    re = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i');
+    KEYWORD_BOUNDARY_CACHE.set(kw, re);
+  }
+  return re.test(cleanedLowerText);
+}
+
 export function classifyMinistry(text) {
-  const lowered = String(text || '').toLowerCase();
+  const cleanedLower = stripPublisherSuffix(text).toLowerCase();
   let bestMinistry = 'Cross-Ministry / Unspecified';
   let bestHits = 0;
 
   for (const [ministryName, keywords] of MINISTRY_CATALOG) {
     let hits = 0;
     for (const kw of keywords) {
-      if (lowered.includes(kw)) hits += 1;
+      if (matchesKeywordBoundary(cleanedLower, kw)) {
+        hits += kw.includes(' ') ? 2 : 1;
+      }
     }
     if (hits > bestHits) {
       bestHits = hits;
@@ -1216,12 +1253,12 @@ export function buildSystemDynamicsDiagnosis(records, options = {}) {
 
 function matchItemToUnits(text, ministryName) {
   const units = MINISTRY_OPERATING_UNITS[ministryName] || MINISTRY_OPERATING_UNITS['Cross-Ministry / Unspecified'];
-  const lowered = String(text || '').toLowerCase();
+  const cleanedLower = stripPublisherSuffix(text).toLowerCase();
   const matched = [];
   for (const unit of units) {
     let hits = 0;
     for (const kw of unit.keywords) {
-      if (lowered.includes(kw)) hits += 1;
+      if (matchesKeywordBoundary(cleanedLower, kw)) hits += kw.includes(' ') ? 2 : 1;
     }
     if (hits > 0) matched.push({ name: unit.name, hits });
   }
@@ -1324,7 +1361,18 @@ export async function buildMinistryDeepDive(records, options = {}) {
     options.ministry && options.ministry !== 'ALL'
       ? String(options.ministry)
       : 'Local Government, Public Works and National Housing';
-  const unitFilter = options.unit && options.unit !== 'ALL' ? String(options.unit) : null;
+  const rawUnitFilter = options.unit && options.unit !== 'ALL' ? String(options.unit).trim() : null;
+  const canonicalUnitCatalog =
+    MINISTRY_OPERATING_UNITS[ministryName] || MINISTRY_OPERATING_UNITS['Cross-Ministry / Unspecified'];
+  const resolvedUnitObj = rawUnitFilter
+    ? canonicalUnitCatalog.find(
+        (u) =>
+          u.name.toLowerCase() === rawUnitFilter.toLowerCase() ||
+          u.name.toLowerCase().startsWith(rawUnitFilter.toLowerCase()) ||
+          u.name.toLowerCase().includes(rawUnitFilter.toLowerCase())
+      )
+    : null;
+  const unitFilter = resolvedUnitObj ? resolvedUnitObj.name : rawUnitFilter;
   const provinceFilter =
     options.province && options.province !== 'ALL' ? String(options.province) : null;
   const municipalityFilter =
@@ -1785,8 +1833,9 @@ export const PROBLEM_TAXONOMY = [
     loopCode: 'D1',
     loopName: 'Fiscal & Audit Information-Delay Loop',
     keywords: [
-      'devolution', 'intergovernmental', 'provincial council', 'grant', 'disbursement',
-      'local authorities', 'rural district council',
+      'devolution', 'devolution funds', 'devolution grant', 'intergovernmental',
+      'provincial council', 'treasury disbursement', 'local authorities funding',
+      'rural district council',
     ],
     rootCauseHint: 'Delayed or opaque devolution allocations constraining provincial and local authority capital execution.',
   },
@@ -1797,7 +1846,8 @@ export const PROBLEM_TAXONOMY = [
     loopCode: 'D1',
     loopName: 'Accountability & Oversight Lag Loop',
     keywords: [
-      'auditor-general', 'auditor general', 'oag', 'praz', 'procurement', 'tender',
+      'auditor-general', 'auditor general', 'oag', 'praz', 'procurement',
+      'tender award', 'tender fraud', 'tender scam', 'public tender', 'procurement tender',
       'corruption', 'misappropriation', 'audit', 'probe', 'inquiry', 'irregular', 'suspect',
     ],
     rootCauseHint: 'Procurement irregularities, audit qualifications, or oversight compliance gaps across public entities and councils.',
@@ -1809,8 +1859,9 @@ export const PROBLEM_TAXONOMY = [
     loopCode: 'R2',
     loopName: 'Municipal Infrastructure Degradation Loop',
     keywords: [
-      'water', 'sewer', 'borehole', 'dam', 'zinwa', 'morton jaffray', 'refuse',
-      'waste', 'drainage', 'sanitation', 'cholera',
+      'water', 'sewer', 'borehole', 'dam level', 'dam wall', 'kunzvi', 'gwayi-shangani',
+      'zinwa', 'morton jaffray', 'refuse collection', 'garbage', 'solid waste', 'dumpsite',
+      'waste management', 'drainage', 'sanitation', 'cholera',
     ],
     rootCauseHint: 'Aging water/sewer reticulation and bulk supply constraints driving recurring municipal service shortfalls.',
   },
@@ -1821,8 +1872,11 @@ export const PROBLEM_TAXONOMY = [
     loopCode: 'R2',
     loopName: 'Power Generation & Grid Bottleneck Loop',
     keywords: [
-      'zesa', 'zetdc', 'zpc', 'zera', 'electricity', 'power', 'load shedding',
-      'blackout', 'fuel', 'petrol', 'diesel', 'hwange', 'kariba', 'solar', 'grid',
+      'zesa', 'zetdc', 'zpc', 'zera', 'electricity', 'power cut', 'power outage',
+      'power supply', 'power station', 'power utility', 'power tariff', 'solar power',
+      'hydro power', 'power generation', 'electric power', 'power targets', 'load shedding',
+      'blackout', 'fuel price', 'fuel prices', 'fuel supply', 'fuel shortage', 'fuel levy',
+      'petrol', 'diesel', 'petroleum', 'hwange', 'kariba', 'solar', 'grid',
     ],
     rootCauseHint: 'Generation capacity constraints, grid reliability issues, or fuel pricing/licensing adjustments.',
   },
@@ -1833,8 +1887,8 @@ export const PROBLEM_TAXONOMY = [
     loopCode: 'R2',
     loopName: 'Health System Capacity Strain Loop',
     keywords: [
-      'hospital', 'clinic', 'medicine', 'drug', 'natpharm', 'mohcc', 'doctor',
-      'nurse', 'health', 'malaria', 'epidemic', 'vaccine', 'maternity',
+      'hospital', 'hospitals', 'clinic', 'clinics', 'medicine', 'drug', 'natpharm', 'mohcc',
+      'doctor', 'doctors', 'nurse', 'nurses', 'health', 'malaria', 'hiv', 'epidemic', 'vaccine', 'maternity',
     ],
     rootCauseHint: 'Clinical service capacity pressure, essential medicine availability, or public health outbreak response demands.',
   },
@@ -1845,7 +1899,7 @@ export const PROBLEM_TAXONOMY = [
     loopCode: 'R2',
     loopName: 'Education Funding & Staffing Strain Loop',
     keywords: [
-      'school', 'schools', 'teacher', 'teachers', 'zimsec', 'tuition', 'fees',
+      'school', 'schools', 'teacher', 'teachers', 'zimsec', 'tuition', 'school fees',
       'university', 'student', 'curriculum', 'exam', 'examination', 'beam',
     ],
     rootCauseHint: 'Tuition/funding bottlenecks, examination administration load, or educator welfare pressures.',
@@ -1859,7 +1913,8 @@ export const PROBLEM_TAXONOMY = [
     keywords: [
       'constitution', 'constitutional', 'amendment', 'bill', 'parliament', 'senate',
       'national assembly', 'high court', 'supreme court', 'judiciary', 'statutory instrument',
-      'gazette', 'electoral', 'zec', 'term', 'attorney-general',
+      'gazette', 'electoral', 'zec', 'term limit', 'presidential term', 'stay in power',
+      'time in power', 'until 2030', '2030 agenda', 'attorney-general',
     ],
     rootCauseHint: 'Concentrated legislative amendments, statutory instrument issuance, or judicial/constitutional challenges.',
   },
@@ -1870,8 +1925,9 @@ export const PROBLEM_TAXONOMY = [
     loopCode: 'R2',
     loopName: 'Infrastructure Maintenance Backlog Loop',
     keywords: [
-      'road', 'roads', 'pothole', 'highway', 'zinara', 'toll', 'bridge',
-      'railway', 'nrz', 'airport', 'beitbridge', 'rehabilitation', 'transport',
+      'roads', 'road rehabilitation', 'roadworks', 'road repair', 'road fund', 'road funds',
+      'pothole', 'potholes', 'highway', 'zinara', 'toll', 'tollgate', 'bridge',
+      'railway', 'nrz', 'airport', 'beitbridge', 'transport',
     ],
     rootCauseHint: 'Deferred road rehabilitation, rail/aviation capacity constraints, or border corridor bottlenecks.',
   },
@@ -1882,7 +1938,7 @@ export const PROBLEM_TAXONOMY = [
     loopCode: 'R2',
     loopName: 'Agrarian Supply & Food Security Loop',
     keywords: [
-      'agriculture', 'farmer', 'grain', 'maize', 'wheat', 'gmb', 'drought',
+      'agriculture', 'farmer', 'farmers', 'grain', 'maize', 'wheat', 'gmb', 'drought',
       'food security', 'zimlac', 'livestock', 'irrigation', 'lands', 'resettlement',
     ],
     rootCauseHint: 'Grain procurement/payment lags, climate-driven food security risks, or land tenure administration friction.',
@@ -1894,8 +1950,9 @@ export const PROBLEM_TAXONOMY = [
     loopCode: 'R2',
     loopName: 'Extractive Compliance & Revenue Loop',
     keywords: [
-      'mining', 'mine', 'gold', 'lithium', 'platinum', 'mineral', 'fidelity',
-      'mmcz', 'artisanal', 'claim', 'reclamation', 'royalty',
+      'mining', 'gold mine', 'lithium mine', 'coal mine', 'mine shaft', 'gold', 'lithium',
+      'platinum', 'mineral', 'fidelity', 'mmcz', 'artisanal', 'mining claim', 'gold claim',
+      'reclamation', 'royalty',
     ],
     rootCauseHint: 'Extractive sector licensing, royalty compliance, artisanal safety, or environmental reclamation obligations.',
   },
@@ -1918,8 +1975,8 @@ export const PROBLEM_TAXONOMY = [
     loopCode: 'R2',
     loopName: 'Regulatory Modernization Compliance Loop',
     keywords: [
-      'potraz', 'ai charter', 'ai officer', 'starlink', 'telecom', 'data costs',
-      'cyber', 'digital', 'ict', 'broadcasting', 'zbc', 'media',
+      'potraz', 'ai charter', 'ai officer', 'starlink', 'telecom', 'telecoms', 'data costs',
+      'cyber', 'digital', 'ict', 'broadcasting', 'zbc licence', 'zbc levy', 'media commission',
     ],
     rootCauseHint: 'Rapidly evolving AI, telecoms, or media compliance mandates across government ministries.',
   },
@@ -1930,8 +1987,9 @@ export const PROBLEM_TAXONOMY = [
     loopCode: 'R2',
     loopName: 'Ecological Enforcement Pressure Loop',
     keywords: [
-      'ema', 'pollution', 'wetland', 'wildlife', 'zimparks', 'climate',
-      'deforestation', 'trees', 'environment', 'forestry',
+      'ema', 'environmental management agency', 'pollution', 'wetland', 'wetlands',
+      'wildlife', 'zimparks', 'climate', 'deforestation', 'trees', 'environment',
+      'environmental', 'forestry',
     ],
     rootCauseHint: 'Wetland encroachment, mining reclamation pressure, or environmental regulatory enforcement gaps.',
   },
@@ -1950,13 +2008,13 @@ export const PROBLEM_TAXONOMY = [
 ];
 
 function matchItemToProblemThemes(text) {
-  const lowered = String(text || '').toLowerCase();
+  const cleanedLower = stripPublisherSuffix(text).toLowerCase();
   const scored = [];
   for (const theme of PROBLEM_TAXONOMY) {
     let hits = 0;
     const matchedKeywords = [];
     for (const kw of theme.keywords) {
-      if (lowered.includes(kw)) {
+      if (matchesKeywordBoundary(cleanedLower, kw)) {
         hits += kw.includes(' ') ? 2 : 1;
         matchedKeywords.push(kw);
       }
@@ -2103,8 +2161,21 @@ export async function identifyAndNameProblems(records, options = {}) {
 
   const namedProblems = [];
 
-  // 1. Structural Reporting Blind Spot Problems (strictly derived from missing statutory anchors)
-  for (const anchor of missingAnchors) {
+  // 1. Structural Reporting Blind Spot Problems (strictly derived from missing statutory anchors, scoped cleanly to relevant units)
+  const scopedMissingAnchors = missingAnchors.filter((anchor) => {
+    if (!unitFilter) return true;
+    const indicatorLower = String(anchor.indicator || '').toLowerCase();
+    const unitLower = String(unitFilter).toLowerCase();
+    if (indicatorLower.includes('devolution')) {
+      return /(treasury|fiscal|budget|accountant|devolution|intergovernmental|local authorit)/i.test(unitLower);
+    }
+    if (indicatorLower.includes('audit') || indicatorLower.includes('oag')) {
+      return /(local authorit|devolution|audit|governance|urban|rural|council)/i.test(unitLower);
+    }
+    return true;
+  });
+
+  for (const anchor of scopedMissingAnchors) {
     const anchorMinistry = anchor.ministry || ministryFilter || 'National Governance';
     const isDevolution = /devolution/i.test(anchor.indicator || '');
     const isOag = /audit|oag/i.test(anchor.indicator || '');
@@ -2148,6 +2219,7 @@ export async function identifyAndNameProblems(records, options = {}) {
 
   // 2. Statistical Directive Surge Problems (strictly derived from z-score breaches)
   const anomalyRecords = scopedDiagnostics.filter((r) => r.anomaly_flag && typeof r.z_score === 'number');
+  const surgeMinistryThemeKeys = new Set();
   for (const anom of anomalyRecords.slice(0, 3)) {
     const anomItems = Array.isArray(anom.metadata?.matched_items)
       ? anom.metadata.matched_items
@@ -2155,6 +2227,9 @@ export async function identifyAndNameProblems(records, options = {}) {
         ? anom.metadata.recent_items
         : [];
     const topThemeMatch = anomItems.length > 0 ? matchItemToProblemThemes(anomItems.map((i) => i.title).join(' '))[0] : null;
+    if (topThemeMatch) {
+      surgeMinistryThemeKeys.add(`${anom.ministry}::${topThemeMatch.theme.code}`);
+    }
     const surgeTitle = topThemeMatch
       ? `Directive Surge: ${topThemeMatch.theme.title} (${anom.ministry.split(',')[0]})`
       : `Abnormal Policy & Statutory Surge at ${anom.ministry.split(',')[0]}`;
@@ -2163,6 +2238,7 @@ export async function identifyAndNameProblems(records, options = {}) {
     namedProblems.push({
       id: makeRecordId('named_surge', scopeLevel, anom.ministry, String(anom.z_score)),
       code: 'STATUTORY_SURGE_ANOMALY',
+      themeCode: topThemeMatch ? topThemeMatch.theme.code : null,
       name: surgeTitle,
       theme: topThemeMatch ? topThemeMatch.theme.title : 'Statistical Statutory/Policy Anomaly',
       category: 'Statistical Surge (R1)',
@@ -2240,6 +2316,10 @@ export async function identifyAndNameProblems(records, options = {}) {
       Array.from(bucket.ministries.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ||
       ministryFilter ||
       'Cross-Ministry / Unspecified';
+    // Avoid duplicate card when the exact same ministry + theme was already named as a statistical surge at Tier 1
+    if (!isDeepScope && surgeMinistryThemeKeys.has(`${topMinistry}::${bucket.theme.code}`)) {
+      continue;
+    }
     const topUnit = Array.from(bucket.units.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
     const topMunis = Array.from(bucket.municipalities.entries())
       .sort((a, b) => b[1] - a[1])
@@ -2279,6 +2359,20 @@ export async function identifyAndNameProblems(records, options = {}) {
         actionType: 'open_deep_dive',
         label: `Drill into ${topMinistry.split(',')[0]}`,
         params: { ministry: topMinistry },
+      };
+    } else if (scopeLevel === 'municipality') {
+      // Already at the deepest leaf (Tier 5 Municipality) — do not bounce user back up to a ministry unit
+      drillTarget = null;
+    } else if (scopeLevel === 'province' && topMunis[0]) {
+      const muniEntry = ZIM_MUNICIPALITIES_CATALOG.find((m) => m.name === topMunis[0]);
+      drillTarget = {
+        actionType: 'deep_dive_municipality',
+        label: `Inspect ${topMunis[0]}`,
+        params: {
+          ministry: ministryFilter || topMinistry,
+          municipality: topMunis[0],
+          province: muniEntry?.province || provinceFilter || 'ALL',
+        },
       };
     } else if (isDeepScope && !unitFilter && topUnit) {
       drillTarget = {
@@ -2372,7 +2466,7 @@ export async function identifyAndNameProblems(records, options = {}) {
 
   const honestSummary =
     ranked.length > 0
-      ? `Identified and named ${ranked.length} empirically grounded problem(s) at ${tierLabel} from ${totalEvidence} tracked signal(s) and ${missingAnchors.length} statutory transparency anchor(s).`
+      ? `Identified and named ${ranked.length} empirically grounded problem(s) at ${tierLabel} from ${totalEvidence} tracked signal(s) and ${scopedMissingAnchors.length} statutory transparency anchor(s).`
       : `No verified empirical problem signals or missing statutory anchors were detected at ${tierLabel} in the current live window (honestly reported as 0 rather than fabricated).`;
 
   return {
@@ -2392,7 +2486,7 @@ export async function identifyAndNameProblems(records, options = {}) {
     counts: {
       problemsNamed: ranked.length,
       evidenceAnalyzed: totalEvidence,
-      missingAnchors: missingAnchors.length,
+      missingAnchors: scopedMissingAnchors.length,
       anomaliesAtThreshold: anomalyRecords.length,
     },
     honestSummary,

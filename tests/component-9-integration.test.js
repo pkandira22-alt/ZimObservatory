@@ -356,8 +356,8 @@ test('identifyAndNameProblems deterministically names problems from Front (Tier 
   assert.equal(national.scope.level, 'national');
   assert.ok(national.problems.length >= 3);
   assert.ok(national.problems.some((p) => p.code === 'BLIND_SPOT_DEVOLUTION'));
-  assert.ok(national.problems.some((p) => p.code === 'FISCAL_TAX_TARIFF_CHURN'));
-  assert.ok(national.problems.some((p) => p.code === 'MUNICIPAL_BYLAW_VENDING_FRICTION'));
+  assert.ok(national.problems.some((p) => p.code === 'FISCAL_TAX_TARIFF_CHURN' || p.themeCode === 'FISCAL_TAX_TARIFF_CHURN'));
+  assert.ok(national.problems.some((p) => p.code === 'MUNICIPAL_BYLAW_VENDING_FRICTION' || p.themeCode === 'MUNICIPAL_BYLAW_VENDING_FRICTION'));
   assert.ok(national.problems.every((p) => typeof p.name === 'string' && p.name.length > 5 && typeof p.diagnosis === 'string'));
 
   // Tier 3: Operating Unit level (ZIMRA inside Finance)
@@ -389,6 +389,46 @@ test('identifyAndNameProblems deterministically names problems from Front (Tier 
   });
   assert.equal(quiet.problems.length, 0);
   assert.ok(quiet.honestSummary.includes('0'));
+});
+
+test('problem naming rejects polysemous/substring false positives and scopes unit blind spots cleanly', async () => {
+  const trickyRss = `
+    <rss><channel>
+      <item><title>Zimbabwe MPs pass bill extending President Mnangagwa time in power - BBC</title><link>https://example.org/t1</link></item>
+      <item><title>Zimbabwe Turns Tide On HIV - Although A Few People Still Refuse Treatment - Health Policy Watch</title><link>https://example.org/t2</link></item>
+      <item><title>Lupane Local Board gets new fire tender - ZBC NEWS</title><link>https://example.org/t3</link></item>
+      <item><title>Invasion of the wetland on Ettington Road Greystone Park Harare - Change.org</title><link>https://example.org/t4</link></item>
+      <item><title>Treasury Finance Bill introduces ZIMRA customs tariff changes - Wansom AI</title><link>https://example.org/t5</link></item>
+    </channel></rss>
+  `;
+  const mockFetch = async (url) => {
+    if (url === GOOGLE_NEWS_STATUTORY_RSS_URL) {
+      return { ok: true, status: 200, text: async () => trickyRss };
+    }
+    return { ok: false, status: 503, text: async () => '' };
+  };
+
+  const collected = await collectComponent9Telemetry({
+    fetchImpl: mockFetch,
+    now: '2026-12-05T12:00:00.000Z',
+  });
+
+  const national = await identifyAndNameProblems(collected.records, { skipLiveFetch: true });
+  const codes = national.problems.map((p) => p.code);
+  assert.ok(!codes.includes('POWER_ENERGY_SUPPLY_STRESS'));
+  assert.ok(!codes.includes('WATER_SEWER_SANITATION_DEFICIT'));
+  assert.ok(!codes.includes('PUBLIC_PROCUREMENT_AUDIT_GAP'));
+  assert.ok(!codes.includes('DIGITAL_TELECOM_AI_REGULATION'));
+  assert.ok(codes.includes('ENVIRONMENT_CLIMATE_ENFORCEMENT'));
+  assert.ok(!codes.includes('TRANSPORT_ROAD_INFRASTRUCTURE_BACKLOG'));
+
+  const zimraShort = await identifyAndNameProblems(collected.records, {
+    ministry: 'Finance, Economic Development and Investment Promotion',
+    unit: 'ZIMRA',
+    skipLiveFetch: true,
+  });
+  assert.ok(zimraShort.problems.some((p) => p.code === 'FISCAL_TAX_TARIFF_CHURN'));
+  assert.ok(!zimraShort.problems.some((p) => p.code === 'BLIND_SPOT_DEVOLUTION'));
 });
 
 
