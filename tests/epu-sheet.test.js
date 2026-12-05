@@ -278,10 +278,10 @@ test('Apps Script bridge writes all 24 telemetry & codebook tabs and safely upda
   assert.equal(sheets.get('Codebook_Problem_Taxonomy').rows.length, 22); // header + 21 rows
 
   const getRes = JSON.parse(context.doGet().text);
-  assert.equal(getRes.bridgeVersion, 'codebook_v4');
+  assert.equal(getRes.bridgeVersion, 'codebook_v5');
   assert.equal(getRes.telemetryTabs.length, 24);
 
-  // First run appends Pillar IV, 7 live-linked KPIs, and Sheets 11-17
+  // First run appends Pillar IV, 7 live-linked KPIs, Sheets 11-17, and Section 4 Abbreviations Glossary
   const fw1 = JSON.parse(context.doPost({
     postData: { contents: JSON.stringify({ token: 'secret', type: 'update_framework_overview_v1' }) },
   }).text);
@@ -289,9 +289,13 @@ test('Apps Script bridge writes all 24 telemetry & codebook tabs and safely upda
   assert.equal(fw1.result.added.pillarIV, true);
   assert.equal(fw1.result.added.kpisAdded, 7);
   assert.equal(fw1.result.added.sheetsAdded, 7);
+  assert.ok(fw1.result.added.abbreviationsAdded >= 45);
   assert.ok(overview.rows.some(r => r[0] === 'PILLAR IV'));
   assert.ok(overview.rows.some(r => r[0] === 'Deterministically Named Empirical Problems' && String(r[1]).includes('Telemetry_Policy_Named_Problems')));
   assert.ok(overview.rows.some(r => r[0] === 'Sheet 14' && r[1] === 'Codebook_Elements_Units'));
+  assert.ok(overview.rows.some(r => r[0] === '4. GLOSSARY OF ABBREVIATIONS, SYMBOLS & INSTITUTIONAL ACRONYMS'));
+  assert.ok(overview.rows.some(r => r[0] === 'IEFR' && r[1] === 'Informal Extraction Friction Ratio'));
+  assert.ok(overview.rows.some(r => r[0] === 'RBZ / ZIMRA' && r[1].includes('Reserve Bank of Zimbabwe')));
   const rowCountAfterFirst = overview.rows.length;
 
   // Second run is strictly idempotent (zero duplicate rows added)
@@ -301,6 +305,7 @@ test('Apps Script bridge writes all 24 telemetry & codebook tabs and safely upda
   assert.equal(fw2.result.added.pillarIV, false);
   assert.equal(fw2.result.added.kpisAdded, 0);
   assert.equal(fw2.result.added.sheetsAdded, 0);
+  assert.equal(fw2.result.added.abbreviationsAdded, 0);
   assert.equal(overview.rows.length, rowCountAfterFirst);
 });
 

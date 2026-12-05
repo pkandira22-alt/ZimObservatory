@@ -114,7 +114,7 @@ function updateFrameworkOverviewSheet() {
   var sheet = findFrameworkOverviewSheet_(ss);
   if (!sheet) return { updated: false, reason: "Executive Summary & Framework Overview tab not found" };
 
-  var added = { pillarIV: false, kpisAdded: 0, sheetsAdded: 0 };
+  var added = { pillarIV: false, kpisAdded: 0, sheetsAdded: 0, abbreviationsAdded: 0 };
 
   function readColA_() {
     var lastRow = sheet.getLastRow();
@@ -255,9 +255,9 @@ function updateFrameworkOverviewSheet() {
       [
         "Sheet 14",
         "Codebook_Elements_Units",
-        "Master KUVHURA Codebook defining every equation, parameter, unit, threshold, epistemic lineage tag, research pillar & workbook tab",
-        "Canonical variable dictionary aligned across Pillars I-IV and all 24 synced Sheets tabs",
-        "Complete element-to-unit reference table, scale/benchmarks, and epistemic honesty definitions",
+        "Master KUVHURA Codebook defining every equation, parameter, abbreviation, unit, threshold, epistemic lineage tag, research pillar & workbook tab",
+        "Canonical variable & abbreviation dictionary aligned across Pillars I-IV and all 24 synced Sheets tabs",
+        "Complete element-to-unit reference table, glossary of abbreviations, benchmarks & epistemic honesty definitions",
         "All researchers, auditors, data engineers, external reviewers"
       ],
       [
@@ -296,6 +296,88 @@ function updateFrameworkOverviewSheet() {
     }
   }
 
+  // 4. Append Section 4: Glossary of Abbreviations, Symbols & Institutional Acronyms if not present
+  colA = readColA_();
+  var hasGlossary = colA.some(function(v) { return /^4\.\s*GLOSSARY OF ABBREVIATIONS/i.test(v); });
+  if (!hasGlossary) {
+    var glossaryRows = [
+      ["Φ (Phi)", "Base Regime Durability Index", "Model Symbol · Pillar I", "Ratio", "Φ = (E * Pr * CL) / (AL * DB); quantifies autocratic survival capacity versus elite alienation and fiscal burn rates.", "Sheet 1 & Sheet 2"],
+      ["Φ_adj", "Adjusted Regime Durability Index", "Model Symbol · Pillar I", "Ratio", "Φ_adj = Φ * S_m; regime durability adjusted for structural extraction, securitization, and macro drag.", "Sheet 1, Sheet 2 & Sheet 9"],
+      ["S_m", "Structural Modifier", "Model Symbol · Pillar I", "Multiplier", "Composite structural drag modifier incorporating IEFR, RSR, CLP, and fiscal/macro vulnerability in Φ_adj = Φ * S_m.", "Sheet 2"],
+      ["E", "Rent Extraction Intensity", "Model Parameter · Pillar I", "Index / Parameter", "Numerator factor in Φ measuring elite/state rent extraction across minerals, parastatals, and fiscal flows.", "Sheet 2 & Telemetry_Executive_Summary"],
+      ["Pr", "Patronage Retention Efficiency", "Model Parameter · Pillar I", "Index / Parameter", "Numerator factor in Φ measuring capacity to convert extracted rents into elite coalition cohesion.", "Sheet 2 & Telemetry_Executive_Summary"],
+      ["CL", "Coercive Leverage", "Model Parameter · Pillar I", "Index / Parameter", "Numerator factor in Φ capturing security, legal, and administrative coercive leverage.", "Sheet 2 & Telemetry_Executive_Summary"],
+      ["AL", "Administrative Legitimacy", "Model Parameter · Pillar I", "Index / Parameter", "Denominator factor in Φ measuring institutional delivery effectiveness and public legitimacy.", "Sheet 2 & Telemetry_Executive_Summary"],
+      ["DB", "Diaspora Remittance Buffer", "Model Parameter · Pillar I", "Index / Parameter", "Denominator factor in Φ capturing external household survival remittances that cushion acute economic shocks.", "Sheet 2 & Telemetry_Executive_Summary"],
+      ["Yp", "Realized Praxis Yield", "Model Symbol · Pillar II", "Percentage / Yield", "Yp = (R * A) / (P + I + C); measures conversion of latent civic consciousness into active democratic contention.", "Sheet 1 & Sheet 3"],
+      ["R", "Critical Reflection", "Model Parameter · Pillar II", "Index / Score", "Numerator factor in Yp measuring Freirean structural awareness of political-economy captivity.", "Sheet 3 & Telemetry_Phi_Praxis"],
+      ["A", "Collective Action Capacity", "Model Parameter · Pillar II", "Index / Score", "Numerator factor in Yp measuring organized civic capacity to convert reflection into collective action.", "Sheet 3 & Telemetry_Phi_Praxis"],
+      ["P", "Power Asymmetry Friction", "Model Parameter · Pillar II", "Index / Score", "Denominator friction term in Yp capturing institutional and economic power asymmetry.", "Sheet 3 & Sheet 5"],
+      ["I", "Institutional Insulation / Influence Friction", "Model Parameter · Pillar II", "Index / Score", "Denominator friction term in Yp capturing state, legal, and media insulation against accountability.", "Sheet 3 & Sheet 5"],
+      ["C", "Coercive Friction", "Model Parameter · Pillar II", "Index / Score", "Denominator friction term in Yp capturing personal, legal, and livelihood costs of civic resistance.", "Sheet 3 & Sheet 5"],
+      ["IEFR", "Informal Extraction Friction Ratio", "Structural Predictor", "Ratio", "Measures informal/extractive rent friction (< 1.00 sustainable extraction; > 1.00 severe extraction friction across provinces).", "Sheet 1 & Telemetry_Spatial"],
+      ["RSR", "Resource Securitization Ratio", "Structural Predictor", "Ratio", "Measures concession/enclave securitization relative to sovereign fiscal control (< 1.20 sovereign control benchmark).", "Sheet 1 & Telemetry_Spatial"],
+      ["CLP", "Coercive Logistical Penetration", "Structural Predictor", "Ratio / Index", "Quantifies territorial security embedding and coercive administrative penetration (< 0.40 demilitarized benchmark).", "Sheet 1 & Telemetry_Spatial"],
+      ["FSI", "Fragility State Index", "Macro-Risk Index", "Index (0-100)", "Composite macro-structural state fragility index paired with Bayesian posterior Phi on the Dual-Engine timeline.", "Sheet 9 (Dual-Engine Telemetry)"],
+      ["EPU / EPU_t", "Economic Policy Uncertainty Index", "Econometric Index", "Normalized Index (Base 100)", "News-based policy uncertainty index normalized to baseline mean = 100: EPU_t = Z_t * (100 / MEAN(Z_baseline)).", "Sheet 10 & Telemetry_EPU_Sample"],
+      ["BBD", "Baker, Bloom, and Davis Methodology", "Methodology", "Econometric Standard", "Standardized news-frequency Economic Policy Uncertainty methodology (Baker, Bloom & Davis, 2016) calibrated for Zimbabwe.", "Sheet 10 (Zimbabwe EPU Index)"],
+      ["X_it / Y_it / Z_t", "BBD EPU Intermediate Series", "Econometric Symbols", "Scaled / Standardized", "X_it = C_it / N_it (outlet EPU share); Y_it = X_it / σ_i (standardized series); Z_t = MEAN(Y_it) across outlets.", "Sheet 10 (Zimbabwe EPU Index)"],
+      ["C_it / N_it", "EPU Matched vs. Total Outlet Articles", "Econometric Symbols", "Articles", "C_it = articles in outlet i during month t matching E+P+U terms; N_it = total articles scanned in outlet i during month t.", "Sheet 10 & EPU RSS Sample"],
+      ["μ / σ / Z", "Mean, Standard Deviation & Z-Score", "Statistical Symbols", "Sigma", "Z = (x - μ) / σ measures standardized deviation of ministry directive counts from peer mean μ (anomaly cutoff |z| >= 1.5σ).", "Sheet 11 (Telemetry_Policy_Admin)"],
+      ["n", "Field Survey Sample Size", "Epistemic Safeguard", "Responses", "Count of verified field survey responses; survey-derived model values are strictly withheld whenever n < 5.", "Form responses 1 & Telemetry_Phi_Praxis"],
+      ["4W", "WHO · WHERE · WHAT · WHEN Framework", "Policy Analysis · Pillar IV", "Structured Tuple", "Deterministic governance decomposition into Responsible Actor (WHO), Geography (WHERE), Signal/Gap (WHAT), and Time Span (WHEN).", "Sheet 12 (Telemetry_Policy_4W_Diagnosis)"],
+      ["R1", "Reinforcing Loop 1 — Statutory Escalation", "System Dynamics Loop", "Loop Code", "Reinforcing cycle where rapid SIs, tax/tariff churn, curfews, or constitutional bills escalate compliance friction.", "Sheet 12 & Sheet 16"],
+      ["R2", "Reinforcing Loop 2 — Service Degradation", "System Dynamics Loop", "Loop Code", "Reinforcing operational strain across urban water/sewer, power grid, health supply, education, roads, mining, or environment.", "Sheet 12 & Sheet 16"],
+      ["D1", "Delay Loop 1 — Fiscal & Audit Blind Spot", "System Dynamics Loop", "Loop Code", "Oversight delay from unpublished Treasury devolution transfers, OAG local authority audit lags, or procurement opacity.", "Sheet 12 & Sheet 16"],
+      ["B1", "Baseline Loop 1 — Observed Admin Load", "System Dynamics Loop", "Loop Code", "Baseline administrative activity classification when empirical signals exist without thematic or anomaly escalation.", "Sheet 12 & Sheet 16"],
+      ["KPI / MoM / 3m MA", "Key Performance Indicator / Month-over-Month / 3-Month Moving Avg", "Reporting Metrics", "Scorecard / % / Index", "Headline scorecard metrics (KPI), monthly percent change (MoM), and 3-month smoothed EPU trend (3m MA).", "Sheet 1 & Sheet 10"],
+      ["SI / H.B. / S.B.", "Statutory Instrument / House Bill / Senate Bill", "Legislative Instruments", "Legal Notice / Bill", "Gazetted subordinate legislation (SI) and primary Parliamentary Bills (H.B. / S.B.) ingested from Veritas Zimbabwe.", "Sheet 11 (Telemetry_Policy_Admin)"],
+      ["RSS / SHA-256", "Really Simple Syndication / 256-Bit Hash Key", "Data Pipeline", "XML Feed / Key", "Live news syndication feeds (RSS) and deterministic SHA-256 row keys ensuring idempotent, duplicate-free Sheets sync.", "Sheet 11 & Sheet 17"],
+      ["F_treas / F_parl", "ZimTreasury Fiscal & ParlZim Oversight Scores", "Oversight Indices", "Score (0-100)", "Live portal accessibility & disclosure scores across 10 Ministry of Finance portals (F_treas) and 5 Parliament portals (F_parl).", "Telemetry_Treasury & Telemetry_Parliament"],
+      ["GDP / GNI / CPI", "Gross Domestic Product / Gross National Income / Consumer Price Index", "Macroeconomic", "Annual % / Ratio", "Core macro baselines (real GDP growth, external debt-to-GNI ratio, consumer price inflation) from World Bank / verified baselines.", "Telemetry_Macro"],
+      ["ZiG / IMTT / VAT / PAYE", "Zimbabwe Gold / Intermediated Money Transfer Tax / Value Added Tax / Pay As You Earn", "Monetary & Fiscal", "Currency / Tax", "Official structured currency (ZiG) and core statutory taxes administered by RBZ and ZIMRA.", "Sheet 15 (Codebook_Ministries_Units)"],
+      ["NDS1 / NDS2", "National Development Strategy 1 & 2", "National Policy Plan", "5-Year Blueprint", "Zimbabwe medium-term macroeconomic and public-sector development frameworks coordinated by OPC and Treasury.", "Sheet 15 (Codebook_Ministries_Units)"],
+      ["OPC", "Office of the President and Cabinet", "Executive Coordination", "Cross-Ministry", "Apex executive coordination office overseeing all 22 Cabinet ministries and cross-ministerial directives.", "Sheet 15 (Codebook_Ministries_Units)"],
+      ["OAG / PAC / PLC", "Office of the Auditor-General / Public Accounts Committee / Parliamentary Legal Committee", "Constitutional Oversight", "Audit & Parliament", "Supreme audit institution (OAG), parliamentary audit enforcement committee (PAC), and constitutional bill-scrutiny committee (PLC).", "Sheet 4, Sheet 11 & Sheet 15"],
+      ["ParlZim / PRAZ", "Parliament of Zimbabwe / Procurement Regulatory Authority of Zimbabwe", "Oversight & Procurement", "Legislature / Regulator", "National legislature (ParlZim) and statutory public procurement & tender regulator (PRAZ).", "Telemetry_Parliament & Telemetry_Audit_Oversight"],
+      ["ZIMSTAT / ZimLAC", "Zimbabwe National Statistics Agency / Zimbabwe Livelihoods Assessment Committee", "Official Statistics", "Statistical Agencies", "Official national statistics agency (ZIMSTAT) and inter-agency food security & rural livelihoods assessment body (ZimLAC).", "Telemetry_ZIMSTAT_Spatial & Sheet 15"],
+      ["RBZ / ZIMRA", "Reserve Bank of Zimbabwe / Zimbabwe Revenue Authority", "Fiscal & Monetary · Tier 3", "Central Bank / Tax", "Central monetary authority (RBZ) and national tax & customs revenue collection authority (ZIMRA).", "Sheet 15 (Codebook_Ministries_Units)"],
+      ["ZEC / ZRP / ZDF / PSC", "Electoral Commission / Republic Police / Defence Forces / Public Service Commission", "Constitutional & Security", "Commissions / Forces", "Electoral body (ZEC), national police (ZRP), armed forces (ZDF), and civil service commission (PSC).", "Sheet 15 (Codebook_Ministries_Units)"],
+      ["RDC / CBD", "Rural District Council / Central Business District", "Local Governance · Tier 5", "Council / Urban Core", "Rural local government authority (60 RDCs + 32 urban councils = 92 local authorities) and urban commercial core (CBD).", "Sheet 15 (Codebook_Ministries_Units)"],
+      ["NatPharm / ZIMSEC / ZIMCHE / HEXCO", "National Pharmaceutical Co. / School Exams / Higher Ed Council / Higher Ed Exams", "Social Services · Tier 3", "Parastatals & Regulators", "Key health supply (NatPharm) and primary/secondary/tertiary education authorities (ZIMSEC, ZIMCHE, HEXCO).", "Sheet 15 (Codebook_Ministries_Units)"],
+      ["GMB / ZINWA / MMCZ / ZMDC", "Grain Marketing Board / Water Authority / Minerals Marketing / Mining Dev. Corp.", "Resources · Tier 3", "Parastatals", "Strategic grain (GMB), bulk water (ZINWA), mineral marketing (MMCZ), and state mining operations (ZMDC) parastatals.", "Sheet 15 (Codebook_Ministries_Units)"],
+      ["ZESA / ZETDC / ZPC / ZERA / REA", "Electricity Supply / Grid Distribution / Power Co. / Energy Regulator / Rural Electrification", "Energy · Tier 3", "Utilities & Regulator", "Electricity utility group (ZESA/ZETDC/ZPC), fuel & tariff regulator (ZERA), and rural electrification agency (REA).", "Sheet 15 (Codebook_Ministries_Units)"],
+      ["ZINARA / NRZ / CAAZ", "Road Administration / National Railways / Civil Aviation Authority", "Transport · Tier 3", "Statutory & Parastatals", "Toll & road fund authority (ZINARA), national railway operator (NRZ), and civil aviation authority (CAAZ).", "Sheet 15 (Codebook_Ministries_Units)"],
+      ["NSSA / EMA / ZimParks", "National Social Security / Environmental Management Agency / Parks & Wildlife", "Social & Environment · Tier 3", "Authorities", "Mandatory pension scheme (NSSA), environmental/EIA regulator (EMA), and national parks & wildlife authority (ZimParks).", "Sheet 15 (Codebook_Ministries_Units)"],
+      ["POTRAZ / ZBC / BAZ", "Telecoms Regulator / Zimbabwe Broadcasting Corp. / Broadcasting Authority", "ICT & Media · Tier 3", "Regulators & Broadcaster", "Telecoms & postal regulator (POTRAZ), state broadcaster (ZBC), and broadcasting licensing authority (BAZ).", "Sheet 15 (Codebook_Ministries_Units)"],
+      ["ZTA / SRC / SMEDCO", "Tourism Authority / Sport & Recreation Commission / SME Development Corp.", "Economy & Social · Tier 3", "Statutory Bodies", "Tourism authority (ZTA), sport commission (SRC), and small/medium enterprise development finance parastatal (SMEDCO).", "Sheet 15 (Codebook_Ministries_Units)"],
+      ["SADC / AfCFTA / IMF / AfDB", "Southern African Dev. Community / African Continental Free Trade Area / IMF / African Dev. Bank", "Regional & Multilateral", "External Institutions", "Regional trade/diplomatic blocs (SADC, AfCFTA) and multilateral debt/macro institutions (IMF, AfDB).", "Sheet 15 (Codebook_Ministries_Units)"]
+    ];
+
+    var startRow = sheet.getLastRow() + 2; // leave 1 blank separator row below Section 3
+    var block = [
+      ["4. GLOSSARY OF ABBREVIATIONS, SYMBOLS & INSTITUTIONAL ACRONYMS", "", "", "", "", ""],
+      ["Abbreviation / Symbol", "Full Name / Expansion", "Category", "Unit / Domain", "Definition & Operational Meaning", "Primary Sheet / Source"]
+    ].concat(glossaryRows);
+
+    if (typeof sheet.getMaxRows === "function" && typeof sheet.insertRowsAfter === "function") {
+      var neededEnd = startRow + block.length - 1;
+      if (neededEnd > sheet.getMaxRows()) {
+        sheet.insertRowsAfter(sheet.getMaxRows(), neededEnd - sheet.getMaxRows());
+      }
+    }
+    sheet.getRange(startRow, 1, block.length, 6).setValues(block);
+
+    var titleRange = sheet.getRange(startRow, 1, 1, 6);
+    if (typeof titleRange.setFontWeight === "function") titleRange.setFontWeight("bold");
+    var headerRange = sheet.getRange(startRow + 1, 1, 1, 6);
+    if (typeof headerRange.setBackground === "function") headerRange.setBackground(KUVHURA_SHEET_THEME.headerBg);
+    if (typeof headerRange.setFontColor === "function") headerRange.setFontColor(KUVHURA_SHEET_THEME.headerFg);
+    if (typeof headerRange.setFontWeight === "function") headerRange.setFontWeight("bold");
+
+    added.abbreviationsAdded = glossaryRows.length;
+  }
+
   return { updated: true, added: added };
 }
 
@@ -303,7 +385,7 @@ function onOpen() {
   if (typeof SpreadsheetApp === "undefined" || typeof SpreadsheetApp.getUi !== "function") return;
   SpreadsheetApp.getUi()
     .createMenu("KUVHURA Theme")
-    .addItem("Update Executive Summary & Framework Overview (Codebook)", "updateFrameworkOverviewSheet")
+    .addItem("Update Executive Summary & Abbreviations Glossary (Sheet 1)", "updateFrameworkOverviewSheet")
     .addItem("Apply Theme to PolicyAdminMinistries", "applyThemeToSheet")
     .addItem("Apply Theme to All 24 Telemetry & Codebook Tabs", "applyThemeToAllTelemetrySheets")
     .addToUi();
@@ -538,7 +620,7 @@ function doGet() {
   var sampleValues = sampleSheet ? sampleSheet.getDataRange().getValues() : [];
   return jsonResponse({
     available: rows.length > 0,
-    bridgeVersion: "codebook_v4",
+    bridgeVersion: "codebook_v5",
     telemetryTabs: TELEMETRY_TABS,
     rows: rows,
     updatedAt: rows.length ? rows[0][0] : null,

@@ -28,7 +28,13 @@ import 'dotenv/config';
 import { requireAuth } from './src/middleware/auth.ts';
 import { formatFeedTelemetry, filterExcludedFeeds } from './src/lib/feed-telemetry.js';
 import { createEpuService } from './src/lib/epu-service.js';
-import { publishTelemetrySnapshot, TELEMETRY_SHEET_TABS } from './src/lib/sheets-telemetry.js';
+import { buildTelemetryGroups, publishTelemetrySnapshot, TELEMETRY_SHEET_TABS } from './src/lib/sheets-telemetry.js';
+import {
+  extractSpreadsheetId,
+  inspectSpreadsheet,
+  syncWorkbookDirect,
+  POLICY_AND_CODEBOOK_TABS,
+} from './src/lib/google-sheets-direct.js';
 import {
   HYPOTHESIS_TEST_CATALOG,
   normalizeSelectedHypothesisTests,
@@ -7449,6 +7455,185 @@ app.post('/api/sheets/sync', async (req, res) => {
   sheetsSyncState.lastManualAttemptMs = now;
   const result = await runTelemetrySheetsSync({ trigger: 'manual' });
   return res.status(result.ok ? 200 : 502).json(result);
+});
+
+function loadPublicFirebaseWebConfig() {
+  const cfgPath = path.join(__dirname, 'firebase-applet-config.json');
+  if (!existsSync(cfgPath)) return null;
+  try {
+    const raw = JSON.parse(readFileSync(cfgPath, 'utf8'));
+    if (!raw?.apiKey || !raw?.projectId || !raw?.authDomain) return null;
+    return {
+      apiKey: raw.apiKey,
+      authDomain: raw.authDomain,
+      projectId: raw.projectId,
+      storageBucket: raw.storageBucket || '',
+      messagingSenderId: raw.messagingSenderId || '',
+      appId: raw.appId || '',
+      scopes: ['https://www.googleapis.com/auth/spreadsheets'],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function extractBearerAccessToken(req) {
+  const header = String(req.get('authorization') || '').trim();
+  if (!/^Bearer\s+/i.test(header)) return '';
+  const token = header.replace(/^Bearer\s+/i, '').trim();
+  if (!token || token.length < 10 || /\s/.test(token)) return '';
+  return token;
+}
+
+async function gatherDirectTelemetryGroups(mode = 'full_workbook') {
+  if (mode === 'sheet1_only') {
+    return { groups: {}, failedSources: [] };
+  }
+  if (mode === 'codebook_and_policy') {
+    let policyAdmin = null;
+    const failedSources = [];
+    try {
+      policyAdmin = await getPolicyAdminSheetsSnapshot();
+    } catch {
+      failedSources.push('policyAdmin');
+    }
+    const groups = buildTelemetryGroups({ policyAdmin, includeCodebook: true });
+    return { groups, failedSources };
+  }
+
+  let inputsPromise;
+  const inputs = () => (inputsPromise ||= gatherLiveModelAndStructuralInputs());
+  const providers = {
+    model: async () => computeLiveModelParameters(await inputs()),
+    epu: async () => {
+      if (!epuService) throw new Error('EPU archive is not configured');
+      return epuService.read();
+    },
+    depth: async () => getDepthTelemetrySnapshot(),
+    zimstat: async () => getZimstatSpatialTelemetrySnapshot(),
+    spatial: async () => {
+      const gathered = await inputs();
+      return computeStructuralProvincialTelemetry({
+        ...gathered,
+        liveModelParams: computeLiveModelParameters(gathered),
+      });
+    },
+    land: async () => readLandPortalSignalsFromCache(),
+    timeseries: async () => (await inputs()).timeSeries,
+    forecast: async () => getForecastReport(),
+    social: async () => (await inputs()).socialPayload,
+    timeline: async () => getDualEngineTimelineResponse(),
+    treasury: async () => (await inputs()).treasuryTelemetry,
+    parliament: async () => (await inputs()).hansardTelemetry,
+    macro: async () => (await inputs()).layer2Macro,
+    audit: async () => fetchOagPrazAuditTelemetry(),
+    policyAdmin: async () => getPolicyAdminSheetsSnapshot(),
+  };
+
+  const entries = await Promise.all(
+    Object.entries(providers).map(async ([name, fn]) => {
+      let timer;
+      try {
+        const val = await Promise.race([
+          fn(),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error('Source timed out')), 45000);
+          }),
+        ]);
+        return [name, val];
+      } catch {
+        return [name, null];
+      } finally {
+        clearTimeout(timer);
+      }
+    })
+  );
+
+  const failedSources = entries.filter(([, val]) => val === null).map(([name]) => name);
+  const groups = buildTelemetryGroups(Object.fromEntries(entries));
+  return { groups, failedSources };
+}
+
+app.get('/api/sheets/oauth-config', (req, res) => {
+  const cfg = loadPublicFirebaseWebConfig();
+  if (!cfg) {
+    return res.status(503).json({
+      available: false,
+      error: 'Google Sheets OAuth client configuration is not available on this server.',
+    });
+  }
+  return res.json({
+    available: true,
+    firebase: cfg,
+    tabsTotal: TELEMETRY_SHEET_TABS.length,
+    policyCodebookTabs: POLICY_AND_CODEBOOK_TABS,
+  });
+});
+
+app.post('/api/sheets/direct/inspect', async (req, res) => {
+  const accessToken = extractBearerAccessToken(req);
+  if (!accessToken) {
+    return res.status(401).json({
+      ok: false,
+      needsAuth: true,
+      error: 'Please sign in with Google first to inspect your Google Sheet.',
+    });
+  }
+  try {
+    const spreadsheetId = extractSpreadsheetId(req.body?.spreadsheetUrlOrId || req.body?.spreadsheetId || '');
+    const inspection = await inspectSpreadsheet({ spreadsheetId, accessToken });
+    return res.json({ ok: true, inspection });
+  } catch (err) {
+    const status = err?.status === 401 || err?.status === 403 ? err.status : 400;
+    return res.status(status).json({
+      ok: false,
+      needsAuth: status === 401,
+      error: sanitizeSheetsError(err, accessToken),
+    });
+  }
+});
+
+app.post('/api/sheets/direct/apply', async (req, res) => {
+  const accessToken = extractBearerAccessToken(req);
+  if (!accessToken) {
+    return res.status(401).json({
+      ok: false,
+      needsAuth: true,
+      error: 'Please sign in with Google first before editing your Google Sheet.',
+    });
+  }
+  if (req.body?.confirmed !== true) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Explicit user confirmation is required before writing changes to your Google Sheet.',
+    });
+  }
+  const mode = ['full_workbook', 'codebook_and_policy', 'sheet1_only'].includes(req.body?.mode)
+    ? req.body.mode
+    : 'full_workbook';
+  const updateSheet1 = req.body?.updateSheet1 !== false;
+  try {
+    const spreadsheetId = extractSpreadsheetId(req.body?.spreadsheetUrlOrId || req.body?.spreadsheetId || '');
+    const { groups, failedSources } = await gatherDirectTelemetryGroups(mode);
+    const result = await syncWorkbookDirect({
+      spreadsheetId,
+      accessToken,
+      groups,
+      mode,
+      updateSheet1,
+    });
+    return res.json({
+      ...result,
+      failedSources,
+    });
+  } catch (err) {
+    const status = err?.status === 401 || err?.status === 403 ? err.status : 502;
+    return res.status(status).json({
+      ok: false,
+      needsAuth: status === 401,
+      error: sanitizeSheetsError(err, accessToken),
+    });
+  }
 });
 
 app.get('/api/model/live-parameters', async (req, res) => {

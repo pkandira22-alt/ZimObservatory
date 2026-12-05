@@ -286,6 +286,10 @@ test('Master Codebook tabs and Telemetry_Policy_Named_Problems define all elemen
   assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('Phi (Φ)') && r[7].includes('(E * Pr * CL) / (AL * DB)')));
   assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('Yp (praxis)') && r[7].includes('(R * A) / (P + I + C)')));
   assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('[Workbook Tab] Telemetry_Policy_Named_Problems')));
+  assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('[Abbreviation] IEFR — Informal Extraction Friction Ratio')));
+  assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('[Abbreviation] ZIMRA — Zimbabwe Revenue Authority')));
+  assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('[Abbreviation] 4W — WHO · WHERE · WHAT · WHEN Diagnostic Framework')));
+  assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('[Abbreviation] BBD — Baker, Bloom, and Davis Methodology')));
 
   // Institutional hierarchy: 22 ministries, operating units, provinces, councils
   assert.ok(groups.Codebook_Ministries_Units.some(r => r[2].includes('[Tier 2 Ministry] Finance, Economic Development')));
