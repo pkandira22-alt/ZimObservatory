@@ -12,6 +12,32 @@ function extract(source, start, end) {
   return source.slice(first, last);
 }
 
+test('hero telemetry highlights render values only when their live feeds provide data', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const code = extract(html, 'const liveTelemetryHighlights = {', 'function mergeSurveyWhistleblowerReports(');
+  const elements = new Map(
+    ['hscOagLeakage', 'hscCrisisRisk', 'hscDurability', 'hscPraxisYield', 'hscLiveStatus']
+      .map(id => [id, { textContent: '' }])
+  );
+  const update = runInNewContext(`${code}; updateLiveTelemetryHighlights`, {
+    document: { getElementById: id => elements.get(id) }
+  });
+
+  update({ oagTotalUsdM: 614, oagCount: 7 });
+  update({ socialLive: true, phi: 48.2, crisisRisk: 19.1 });
+  update({ praxisYield: 0.91, responseCount: 14 });
+  assert.equal(elements.get('hscOagLeakage').textContent, '$614.0M');
+  assert.equal(elements.get('hscCrisisRisk').textContent, '19.1%');
+  assert.equal(elements.get('hscDurability').textContent, 'Φ 48.2');
+  assert.equal(elements.get('hscPraxisYield').textContent, '0.91');
+  assert.equal(elements.get('hscLiveStatus').textContent, 'Telemetry values available: 3/3 feeds. -- means awaiting sourced data.');
+
+  update({ socialLive: false });
+  assert.equal(elements.get('hscCrisisRisk').textContent, '--');
+  assert.equal(elements.get('hscDurability').textContent, '--');
+  assert.equal(elements.get('hscLiveStatus').textContent, 'Telemetry values available: 2/3 feeds. -- means awaiting sourced data.');
+});
+
 test('trajectory covers calendar days without inventing missing readings', () => {
   const html = readFileSync(new URL('../systemic-risk.html', import.meta.url), 'utf8');
   const code = extract(html, 'function normalizeRollingTimeline(', '        function renderChart(');
