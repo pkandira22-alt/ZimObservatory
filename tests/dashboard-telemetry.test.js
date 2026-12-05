@@ -24,18 +24,58 @@ test('hero telemetry highlights render values only when their live feeds provide
   });
 
   update({ oagTotalUsdM: 614, oagCount: 7 });
-  update({ socialLive: true, phi: 48.2, crisisRisk: 19.1 });
+  update({ socialLive: true, phi: 5, crisisRisk: 19.1 });
+  update({ structuralPhi: 48.2 });
   update({ praxisYield: 0.91, responseCount: 14 });
   assert.equal(elements.get('hscOagLeakage').textContent, '$614.0M');
   assert.equal(elements.get('hscCrisisRisk').textContent, '19.1%');
   assert.equal(elements.get('hscDurability').textContent, 'Φ 48.2');
   assert.equal(elements.get('hscPraxisYield').textContent, '0.91');
-  assert.equal(elements.get('hscLiveStatus').textContent, 'Telemetry values available: 3/3 feeds. -- means awaiting sourced data.');
+  assert.equal(elements.get('hscLiveStatus').textContent, 'Telemetry values available: 4/4 highlights. -- means awaiting data.');
 
   update({ socialLive: false });
   assert.equal(elements.get('hscCrisisRisk').textContent, '--');
+  assert.equal(elements.get('hscDurability').textContent, 'Φ 48.2');
+  assert.equal(elements.get('hscLiveStatus').textContent, 'Telemetry values available: 3/4 highlights. -- means awaiting data.');
+  update({ structuralPhi: null });
   assert.equal(elements.get('hscDurability').textContent, '--');
-  assert.equal(elements.get('hscLiveStatus').textContent, 'Telemetry values available: 2/3 feeds. -- means awaiting sourced data.');
+  assert.equal(elements.get('hscLiveStatus').textContent, 'Telemetry values available: 2/4 highlights. -- means awaiting data.');
+});
+
+test('hero structural durability follows the model endpoint and clears on failure', async () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const highlightsCode = extract(html, 'const liveTelemetryHighlights = {', 'function mergeSurveyWhistleblowerReports(');
+  const fetchCode = extract(html, 'async function fetchLiveModelParameters(', 'function runPredictiveLoop(');
+  const elements = new Map(
+    ['hscOagLeakage', 'hscCrisisRisk', 'hscDurability', 'hscPraxisYield', 'hscLiveStatus']
+      .map(id => [id, { textContent: '' }])
+  );
+  let response = { available: true, parameters: {}, derived: { phi: 18.52 } };
+  const context = {
+    document: { getElementById: id => elements.get(id) },
+    fetch: async () => ({ ok: true, json: async () => response }),
+    apiEndpoint: path => path,
+    lastLiveModelSyncMs: 0,
+    applyLiveModelParametersPayload() {},
+    console: { warn() {} }
+  };
+  const { update, fetchModel } = runInNewContext(
+    `${highlightsCode}\n${fetchCode}\n({ update: updateLiveTelemetryHighlights, fetchModel: fetchLiveModelParameters })`,
+    context
+  );
+
+  update({ socialLive: true, phi: 5, crisisRisk: 40 });
+  assert.equal(elements.get('hscDurability').textContent, '--');
+  await fetchModel();
+  assert.equal(elements.get('hscDurability').textContent, 'Φ 18.5');
+  update({ socialLive: true, phi: 8.85, crisisRisk: 45 });
+  assert.equal(elements.get('hscDurability').textContent, 'Φ 18.5');
+  response = { available: false, error: 'unavailable' };
+  await fetchModel();
+  assert.equal(elements.get('hscDurability').textContent, '--');
+  response = { available: true, parameters: {}, derived: { phi: null } };
+  await fetchModel();
+  assert.equal(elements.get('hscDurability').textContent, '--');
 });
 
 test('trajectory covers calendar days without inventing missing readings', () => {

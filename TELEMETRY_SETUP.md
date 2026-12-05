@@ -47,6 +47,8 @@ The timeline's experimental Fragility State Index is calculated as `0.40 × (100
 
 The structural telemetry page's `Φ_struct` is calculated from the structural model parameters; it must not use the Bayesian timeline's `Φ_bayes` as a fallback. `Φ_bayes` is a separate posterior based on sampled social signals, and a forecast/backtest is not a current reading. If structural model inputs are unavailable, the structural page displays no score rather than substituting another metric or a static placeholder.
 
+The home page's Live Telemetry Highlights card also uses `Φ_struct` from `/api/model/live-parameters`, independently of the crisis-risk timeline and simulator what-if settings. It shows `--` if the model response is unavailable or has no numeric structural estimate. The estimate can include baseline and proxy inputs and is not a direct measurement.
+
 When `https://e-portal.parlzim.gov.zw/hansards` (or a configured `HANSARD_PORTAL_URL`) returns indexable parliamentary text (`HTTP 200`), both `stream_server.py` and `server.js` also compute a dependency-free TF-IDF cosine-similarity `hansard_friction` score (`40–100`) and switch live FSI to the 4-factor weights `0.35 × (100 − Φ) + 0.30 × projected crisis risk + 0.20 × macro stress proxy + 0.15 × hansard_friction`. If the portal returns a Cloudflare challenge (`HTTP 403`), you can run a local FlareSolverr container and set `FLARESOLVERR_URL=http://localhost:8191/v1`:
 
 ```sh
