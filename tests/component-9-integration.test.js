@@ -13,6 +13,7 @@ import {
   collectComponent9Telemetry,
   buildSystemDynamicsDiagnosis,
   buildMinistryDeepDive,
+  identifyAndNameProblems,
   VERITAS_SI_URL,
   GOOGLE_NEWS_STATUTORY_RSS_URL,
 } from '../component_9_server_integration.js';
@@ -327,5 +328,68 @@ test('collectComponent9Telemetry and buildMinistryDeepDive stay resilient when G
   assert.ok(deepDive.municipalities.some((m) => m.name === 'City of Bulawayo' && m.signalCount >= 1));
   assert.ok(deepDive.municipalities.some((m) => m.name === 'City of Harare' && m.signalCount >= 1));
 });
+
+test('identifyAndNameProblems deterministically names problems from Front (Tier 1) down to Unit (Tier 3) and Municipality (Tier 5) without fabrication', async () => {
+  const mockRss = `
+    <rss><channel>
+      <item><title>City of Harare CBD vending curfew and council by-laws dispute intensifies</title><link>https://example.org/p1</link><pubDate>Fri, 04 Dec 2026 09:00:00 GMT</pubDate></item>
+      <item><title>City of Harare faces water and sewer reticulation breakdown across suburbs</title><link>https://example.org/p2</link><pubDate>Thu, 03 Dec 2026 08:00:00 GMT</pubDate></item>
+      <item><title>Treasury Finance Bill introduces new ZIMRA customs and excise tariff schedule</title><link>https://example.org/p3</link><pubDate>Wed, 02 Dec 2026 08:00:00 GMT</pubDate></item>
+      <item><title>RBZ ZiG monetary policy and Treasury budget fiscal review</title><link>https://example.org/p4</link><pubDate>Tue, 01 Dec 2026 08:00:00 GMT</pubDate></item>
+    </channel></rss>
+  `;
+  const mockFetch = async (url) => {
+    if (url === GOOGLE_NEWS_STATUTORY_RSS_URL) {
+      return { ok: true, status: 200, text: async () => mockRss };
+    }
+    return { ok: false, status: 503, text: async () => '' };
+  };
+
+  const collected = await collectComponent9Telemetry({
+    fetchImpl: mockFetch,
+    now: '2026-12-05T12:00:00.000Z',
+  });
+
+  // Tier 1: National front-level problem naming
+  const national = await identifyAndNameProblems(collected.records, { skipLiveFetch: true });
+  assert.equal(national.method, 'deterministic_empirical_problem_naming_v1');
+  assert.equal(national.scope.level, 'national');
+  assert.ok(national.problems.length >= 3);
+  assert.ok(national.problems.some((p) => p.code === 'BLIND_SPOT_DEVOLUTION'));
+  assert.ok(national.problems.some((p) => p.code === 'FISCAL_TAX_TARIFF_CHURN'));
+  assert.ok(national.problems.some((p) => p.code === 'MUNICIPAL_BYLAW_VENDING_FRICTION'));
+  assert.ok(national.problems.every((p) => typeof p.name === 'string' && p.name.length > 5 && typeof p.diagnosis === 'string'));
+
+  // Tier 3: Operating Unit level (ZIMRA inside Finance)
+  const zimraUnit = await identifyAndNameProblems(collected.records, {
+    ministry: 'Finance, Economic Development and Investment Promotion',
+    unit: 'ZIMRA (Revenue & Customs Authority)',
+    skipLiveFetch: true,
+  });
+  assert.equal(zimraUnit.scope.level, 'unit');
+  assert.ok(zimraUnit.scope.tierLabel.includes('Tier 3'));
+  assert.ok(zimraUnit.problems.some((p) => p.code === 'FISCAL_TAX_TARIFF_CHURN' && p.name.includes('ZIMRA')));
+
+  // Tier 5: Municipality level (City of Harare)
+  const harareMuni = await identifyAndNameProblems(collected.records, {
+    ministry: 'Local Government, Public Works and National Housing',
+    province: 'Harare Metropolitan',
+    municipality: 'City of Harare',
+    skipLiveFetch: true,
+  });
+  assert.equal(harareMuni.scope.level, 'municipality');
+  assert.ok(harareMuni.scope.tierLabel.includes('Tier 5'));
+  assert.ok(harareMuni.problems.some((p) => p.name.includes('City of Harare') && p.evidenceCount >= 1));
+
+  // Honest zero-problem reporting on a quiet municipality inside a ministry with zero missing anchors
+  const quiet = await identifyAndNameProblems(collected.records, {
+    ministry: 'Tourism and Hospitality Industry',
+    municipality: 'Lupane Local Board',
+    skipLiveFetch: true,
+  });
+  assert.equal(quiet.problems.length, 0);
+  assert.ok(quiet.honestSummary.includes('0'));
+});
+
 
 

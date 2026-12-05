@@ -1740,6 +1740,667 @@ export async function buildMinistryDeepDive(records, options = {}) {
   };
 }
 
+export const PROBLEM_TAXONOMY = [
+  {
+    code: 'FISCAL_TAX_TARIFF_CHURN',
+    title: 'Tax, Customs & Fiscal Policy Churn',
+    category: 'Fiscal & Revenue Governance',
+    loopCode: 'R1',
+    loopName: 'Fiscal & Statutory Revision Loop',
+    keywords: [
+      'zimra', 'customs', 'excise', 'tariff', 'tax', 'imtt', 'paye', 'vat',
+      'budget', 'treasury', 'finance bill', 'appropriation', 'fiscal', 'revenue', 'no more money',
+    ],
+    rootCauseHint: 'Frequent statutory tax/tariff revisions or budget adjustment pressure affecting compliance and fiscal predictability.',
+  },
+  {
+    code: 'CURRENCY_MONETARY_STRESS',
+    title: 'Currency, ZiG Stability & Monetary Pressure',
+    category: 'Monetary & Debt Governance',
+    loopCode: 'R1',
+    loopName: 'Monetary & Price Instability Loop',
+    keywords: [
+      'rbz', 'reserve bank', 'zig', 'currency', 'inflation', 'exchange rate',
+      'forex', 'monetary', 'public debt', 'arrears', 'sovereign debt',
+    ],
+    rootCauseHint: 'Monetary transmission, currency valuation, or sovereign debt pressure spilling across ministry budgets.',
+  },
+  {
+    code: 'MUNICIPAL_BYLAW_VENDING_FRICTION',
+    title: 'Municipal By-Law, Vending & Urban Governance Friction',
+    category: 'Local Government & Urban Administration',
+    loopCode: 'R1',
+    loopName: 'Central–Local Administrative Friction Loop',
+    keywords: [
+      'vending', 'curfew', 'by-law', 'by-laws', 'city of harare', 'city of bulawayo',
+      'commission of inquiry', 'mayor', 'rates', 'stands', 'demolition', 'regularisation',
+      'council probe', 'local authority', 'urban council', 'municipality',
+    ],
+    rootCauseHint: 'Administrative enforcement disputes, council governance probes, or urban by-law friction between central directives and local authorities.',
+  },
+  {
+    code: 'DEVOLUTION_FISCAL_OPACITY',
+    title: 'Devolution Transfer & Intergovernmental Coordination Gap',
+    category: 'Intergovernmental Fiscal Relations',
+    loopCode: 'D1',
+    loopName: 'Fiscal & Audit Information-Delay Loop',
+    keywords: [
+      'devolution', 'intergovernmental', 'provincial council', 'grant', 'disbursement',
+      'local authorities', 'rural district council',
+    ],
+    rootCauseHint: 'Delayed or opaque devolution allocations constraining provincial and local authority capital execution.',
+  },
+  {
+    code: 'PUBLIC_PROCUREMENT_AUDIT_GAP',
+    title: 'Public Procurement, Audit & Accountability Deficit',
+    category: 'Oversight & Corporate Governance',
+    loopCode: 'D1',
+    loopName: 'Accountability & Oversight Lag Loop',
+    keywords: [
+      'auditor-general', 'auditor general', 'oag', 'praz', 'procurement', 'tender',
+      'corruption', 'misappropriation', 'audit', 'probe', 'inquiry', 'irregular', 'suspect',
+    ],
+    rootCauseHint: 'Procurement irregularities, audit qualifications, or oversight compliance gaps across public entities and councils.',
+  },
+  {
+    code: 'WATER_SEWER_SANITATION_DEFICIT',
+    title: 'Urban Water, Sewer & Municipal Sanitation Stress',
+    category: 'Basic Municipal Services',
+    loopCode: 'R2',
+    loopName: 'Municipal Infrastructure Degradation Loop',
+    keywords: [
+      'water', 'sewer', 'borehole', 'dam', 'zinwa', 'morton jaffray', 'refuse',
+      'waste', 'drainage', 'sanitation', 'cholera',
+    ],
+    rootCauseHint: 'Aging water/sewer reticulation and bulk supply constraints driving recurring municipal service shortfalls.',
+  },
+  {
+    code: 'POWER_ENERGY_SUPPLY_STRESS',
+    title: 'Electricity Grid, Generation & Fuel Supply Stress',
+    category: 'Energy & Utility Reliability',
+    loopCode: 'R2',
+    loopName: 'Power Generation & Grid Bottleneck Loop',
+    keywords: [
+      'zesa', 'zetdc', 'zpc', 'zera', 'electricity', 'power', 'load shedding',
+      'blackout', 'fuel', 'petrol', 'diesel', 'hwange', 'kariba', 'solar', 'grid',
+    ],
+    rootCauseHint: 'Generation capacity constraints, grid reliability issues, or fuel pricing/licensing adjustments.',
+  },
+  {
+    code: 'HEALTH_SUPPLY_SERVICE_STRAIN',
+    title: 'Public Health Delivery & Pharmaceutical Supply Strain',
+    category: 'Social Service Delivery',
+    loopCode: 'R2',
+    loopName: 'Health System Capacity Strain Loop',
+    keywords: [
+      'hospital', 'clinic', 'medicine', 'drug', 'natpharm', 'mohcc', 'doctor',
+      'nurse', 'health', 'malaria', 'epidemic', 'vaccine', 'maternity',
+    ],
+    rootCauseHint: 'Clinical service capacity pressure, essential medicine availability, or public health outbreak response demands.',
+  },
+  {
+    code: 'EDUCATION_EXAM_WELFARE_PRESSURE',
+    title: 'Education Delivery, Exams & Teacher Welfare Pressure',
+    category: 'Education & Human Capital',
+    loopCode: 'R2',
+    loopName: 'Education Funding & Staffing Strain Loop',
+    keywords: [
+      'school', 'schools', 'teacher', 'teachers', 'zimsec', 'tuition', 'fees',
+      'university', 'student', 'curriculum', 'exam', 'examination', 'beam',
+    ],
+    rootCauseHint: 'Tuition/funding bottlenecks, examination administration load, or educator welfare pressures.',
+  },
+  {
+    code: 'CONSTITUTIONAL_LEGISLATIVE_CONTESTATION',
+    title: 'Constitutional, Legislative & Judicial Contestation',
+    category: 'Rule of Law & Legislative Governance',
+    loopCode: 'R1',
+    loopName: 'Legislative & Constitutional Escalation Loop',
+    keywords: [
+      'constitution', 'constitutional', 'amendment', 'bill', 'parliament', 'senate',
+      'national assembly', 'high court', 'supreme court', 'judiciary', 'statutory instrument',
+      'gazette', 'electoral', 'zec', 'term', 'attorney-general',
+    ],
+    rootCauseHint: 'Concentrated legislative amendments, statutory instrument issuance, or judicial/constitutional challenges.',
+  },
+  {
+    code: 'TRANSPORT_ROAD_INFRASTRUCTURE_BACKLOG',
+    title: 'Roads, Transport & Border Infrastructure Backlog',
+    category: 'Transport & Public Works',
+    loopCode: 'R2',
+    loopName: 'Infrastructure Maintenance Backlog Loop',
+    keywords: [
+      'road', 'roads', 'pothole', 'highway', 'zinara', 'toll', 'bridge',
+      'railway', 'nrz', 'airport', 'beitbridge', 'rehabilitation', 'transport',
+    ],
+    rootCauseHint: 'Deferred road rehabilitation, rail/aviation capacity constraints, or border corridor bottlenecks.',
+  },
+  {
+    code: 'AGRI_FOOD_LAND_SECURITY_STRESS',
+    title: 'Agriculture, Food Security & Land Administration Stress',
+    category: 'Agrarian & Rural Livelihoods',
+    loopCode: 'R2',
+    loopName: 'Agrarian Supply & Food Security Loop',
+    keywords: [
+      'agriculture', 'farmer', 'grain', 'maize', 'wheat', 'gmb', 'drought',
+      'food security', 'zimlac', 'livestock', 'irrigation', 'lands', 'resettlement',
+    ],
+    rootCauseHint: 'Grain procurement/payment lags, climate-driven food security risks, or land tenure administration friction.',
+  },
+  {
+    code: 'MINING_RESOURCE_GOVERNANCE_FRICTION',
+    title: 'Mining Governance, Royalties & Reclamation Friction',
+    category: 'Extractive Resource Governance',
+    loopCode: 'R2',
+    loopName: 'Extractive Compliance & Revenue Loop',
+    keywords: [
+      'mining', 'mine', 'gold', 'lithium', 'platinum', 'mineral', 'fidelity',
+      'mmcz', 'artisanal', 'claim', 'reclamation', 'royalty',
+    ],
+    rootCauseHint: 'Extractive sector licensing, royalty compliance, artisanal safety, or environmental reclamation obligations.',
+  },
+  {
+    code: 'LABOUR_WAGE_PENSION_STRAIN',
+    title: 'Civil Service Wages, Labour & Pension Strain',
+    category: 'Public Service & Social Protection',
+    loopCode: 'R2',
+    loopName: 'Public Wage & Welfare Pressure Loop',
+    keywords: [
+      'civil service', 'civil servants', 'wage', 'wages', 'salary', 'pension',
+      'nssa', 'strike', 'labour', 'labor', 'psc', 'social welfare', 'veterans',
+    ],
+    rootCauseHint: 'Public-sector remuneration disputes, social security benefit pressure, or labour compliance friction.',
+  },
+  {
+    code: 'DIGITAL_TELECOM_AI_REGULATION',
+    title: 'Digital Governance, Telecoms & AI Regulation Shift',
+    category: 'Digital & Information Policy',
+    loopCode: 'R2',
+    loopName: 'Regulatory Modernization Compliance Loop',
+    keywords: [
+      'potraz', 'ai charter', 'ai officer', 'starlink', 'telecom', 'data costs',
+      'cyber', 'digital', 'ict', 'broadcasting', 'zbc', 'media',
+    ],
+    rootCauseHint: 'Rapidly evolving AI, telecoms, or media compliance mandates across government ministries.',
+  },
+  {
+    code: 'ENVIRONMENT_CLIMATE_ENFORCEMENT',
+    title: 'Environmental Compliance, Wetlands & Climate Stress',
+    category: 'Environmental Stewardship',
+    loopCode: 'R2',
+    loopName: 'Ecological Enforcement Pressure Loop',
+    keywords: [
+      'ema', 'pollution', 'wetland', 'wildlife', 'zimparks', 'climate',
+      'deforestation', 'trees', 'environment', 'forestry',
+    ],
+    rootCauseHint: 'Wetland encroachment, mining reclamation pressure, or environmental regulatory enforcement gaps.',
+  },
+  {
+    code: 'SECURITY_CIVIL_REGISTRY_PRESSURE',
+    title: 'Policing, Immigration & Civil Registry Bottlenecks',
+    category: 'Internal Security & Civic Documentation',
+    loopCode: 'R2',
+    loopName: 'Civil Documentation & Enforcement Load',
+    keywords: [
+      'police', 'zrp', 'passport', 'birth certificate', 'immigration',
+      'border', 'arrest', 'defence', 'defense', 'zdf', 'civil registry',
+    ],
+    rootCauseHint: 'Service queues in civil documentation, border enforcement load, or public-order policing pressures.',
+  },
+];
+
+function matchItemToProblemThemes(text) {
+  const lowered = String(text || '').toLowerCase();
+  const scored = [];
+  for (const theme of PROBLEM_TAXONOMY) {
+    let hits = 0;
+    const matchedKeywords = [];
+    for (const kw of theme.keywords) {
+      if (lowered.includes(kw)) {
+        hits += kw.includes(' ') ? 2 : 1;
+        matchedKeywords.push(kw);
+      }
+    }
+    if (hits > 0) {
+      scored.push({ theme, hits, matchedKeywords });
+    }
+  }
+  scored.sort((a, b) => b.hits - a.hits);
+  return scored.slice(0, 2);
+}
+
+/**
+ * Deterministic Empirical Problem Identification & Naming Engine.
+ * Operates consistently from Tier 1 (All Ministries / Cluster) down through
+ * Tier 2 (Ministry), Tier 3 (Operating Unit), Tier 4 (Province), and Tier 5 (Municipality).
+ * Strictly empirical: zero synthetic/LLM-invented claims; reports honest zero state when quiet.
+ */
+export async function identifyAndNameProblems(records, options = {}) {
+  const clusterFilter = options.cluster && options.cluster !== 'ALL' ? String(options.cluster) : null;
+  const ministryFilter = options.ministry && options.ministry !== 'ALL' ? String(options.ministry) : null;
+  const unitFilter = options.unit && options.unit !== 'ALL' ? String(options.unit) : null;
+  const provinceFilter = options.province && options.province !== 'ALL' ? String(options.province) : null;
+  const municipalityFilter =
+    options.municipality && options.municipality !== 'ALL' ? String(options.municipality) : null;
+  const searchFilter = options.search ? String(options.search).trim().toLowerCase() : '';
+  const zThreshold =
+    typeof options.zThreshold === 'number' && Number.isFinite(options.zThreshold)
+      ? Math.max(0.5, Math.min(4.0, options.zThreshold))
+      : 1.5;
+
+  const isDeepScope = Boolean(ministryFilter || unitFilter || provinceFilter || municipalityFilter);
+  const scopeLevel = municipalityFilter
+    ? 'municipality'
+    : provinceFilter
+      ? 'province'
+      : unitFilter
+        ? 'unit'
+        : ministryFilter
+          ? 'ministry'
+          : clusterFilter
+            ? 'cluster'
+            : 'national';
+
+  const tierLabel =
+    scopeLevel === 'municipality'
+      ? `Tier 5 · ${municipalityFilter}`
+      : scopeLevel === 'province'
+        ? `Tier 4 · ${provinceFilter} Province`
+        : scopeLevel === 'unit'
+          ? `Tier 3 · ${unitFilter}`
+          : scopeLevel === 'ministry'
+            ? `Tier 2 · ${ministryFilter}`
+            : scopeLevel === 'cluster'
+              ? `Tier 1 · ${clusterFilter} Cluster`
+              : 'Tier 1 · All Zimbabwe Ministries';
+
+  const scopePrefix =
+    municipalityFilter ||
+    unitFilter ||
+    provinceFilter ||
+    (ministryFilter ? ministryFilter.split(',')[0].trim() : null) ||
+    clusterFilter ||
+    'National';
+
+  const fullDiagnostics = buildSpatioTemporalDiagnostics(records || [], zThreshold);
+  let scopedDiagnostics = fullDiagnostics;
+  let scopedEvidenceItems = [];
+  let missingAnchors = [];
+  let primaryMinistryRecord = null;
+  let deepDiveSnapshot = null;
+
+  if (isDeepScope) {
+    const targetMinistry = ministryFilter || 'Local Government, Public Works and National Housing';
+    deepDiveSnapshot = await buildMinistryDeepDive(records || [], {
+      ministry: targetMinistry,
+      unit: unitFilter || 'ALL',
+      province: provinceFilter || 'ALL',
+      municipality: municipalityFilter || 'ALL',
+      zThreshold,
+      fetchImpl: options.fetchImpl,
+      skipLiveFetch: options.skipLiveFetch === true,
+    });
+    scopedDiagnostics = fullDiagnostics.filter((r) => r.ministry === targetMinistry);
+    primaryMinistryRecord = scopedDiagnostics.find((r) => r.unit === 'count') || scopedDiagnostics[0] || null;
+    missingAnchors = deepDiveSnapshot.missingAnchors || [];
+    scopedEvidenceItems = (deepDiveSnapshot.evidence || []).map((ev) => ({
+      title: ev.title,
+      url: ev.url || null,
+      source: ev.source || 'Empirical Policy Feed',
+      published_at: ev.published_at || null,
+      ministry: targetMinistry,
+      units: ev.units || [],
+      municipalities: ev.municipalities || [],
+      provinces: ev.provinces || [],
+    }));
+  } else {
+    scopedDiagnostics = fullDiagnostics.filter((rec) => {
+      if (clusterFilter && rec.cluster !== clusterFilter) return false;
+      if (searchFilter) {
+        const recentTitles = (rec.metadata?.recent_items || []).map((i) => i.title || '').join(' ');
+        const haystack = `${rec.ministry} ${rec.cluster} ${rec.indicator} ${rec.locality} ${rec.analytical_note} ${recentTitles}`.toLowerCase();
+        if (!haystack.includes(searchFilter)) return false;
+      }
+      return true;
+    });
+    missingAnchors = scopedDiagnostics
+      .filter((r) => r.missing_data_flag)
+      .map((r) => ({
+        ministry: r.ministry,
+        indicator: r.indicator,
+        locality: r.locality,
+        period: r.period,
+        status: r.status,
+        note: r.analytical_note,
+      }));
+
+    const seenKeys = new Set();
+    for (const rec of scopedDiagnostics) {
+      const items = Array.isArray(rec.metadata?.matched_items)
+        ? rec.metadata.matched_items
+        : Array.isArray(rec.metadata?.recent_items)
+          ? rec.metadata.recent_items
+          : [];
+      for (const item of items) {
+        const key = String(item.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        if (!key || seenKeys.has(key)) continue;
+        if (searchFilter && !`${item.title} ${rec.ministry}`.toLowerCase().includes(searchFilter)) continue;
+        seenKeys.add(key);
+        const matchedMunis = matchItemToMunicipalities(item.title);
+        scopedEvidenceItems.push({
+          title: item.title,
+          url: item.url || null,
+          source: item.source || rec.source_name || 'Empirical Policy Feed',
+          published_at: item.published_at || item.captured_at || null,
+          ministry: rec.ministry,
+          units: matchItemToUnits(item.title, rec.ministry),
+          municipalities: matchedMunis.map((m) => m.name),
+          provinces: Array.from(new Set(matchedMunis.map((m) => m.province))),
+        });
+      }
+    }
+  }
+
+  const namedProblems = [];
+
+  // 1. Structural Reporting Blind Spot Problems (strictly derived from missing statutory anchors)
+  for (const anchor of missingAnchors) {
+    const anchorMinistry = anchor.ministry || ministryFilter || 'National Governance';
+    const isDevolution = /devolution/i.test(anchor.indicator || '');
+    const isOag = /audit|oag/i.test(anchor.indicator || '');
+    const shortName = isDevolution
+      ? 'Unreported Treasury Devolution Disbursement Execution'
+      : isOag
+        ? 'Unreported OAG Local Authorities Audit Compliance Share'
+        : `Unreported Statutory Anchor: ${anchor.indicator}`;
+
+    namedProblems.push({
+      id: makeRecordId('named_blindspot', scopeLevel, anchorMinistry, anchor.indicator),
+      code: isDevolution ? 'BLIND_SPOT_DEVOLUTION' : isOag ? 'BLIND_SPOT_OAG_AUDIT' : 'BLIND_SPOT_STATUTORY',
+      name: `${scopePrefix} — ${shortName}`,
+      theme: 'Fiscal & Audit Transparency Blind Spot',
+      category: 'Reporting Blind Spot (D1)',
+      severity: 'HIGH',
+      priorityScore: 86,
+      loopCode: 'D1',
+      loopName: 'Fiscal & Audit Information-Delay Loop',
+      lineage: 'Reporting Blind Spot (Null Preserved)',
+      scopeLabel: tierLabel,
+      who: anchorMinistry,
+      where: anchor.locality || (municipalityFilter || provinceFilter || 'Provinces & 92 Local Authorities'),
+      when: anchor.period || 'Current Reporting Cycle',
+      evidenceCount: 0,
+      sharePct: 0,
+      diagnosis:
+        anchor.note ||
+        `"${anchor.indicator}" has no published empirical quantity ingested for ${anchorMinistry}, creating an accountability blind spot over public resource execution.`,
+      evidence: [],
+      drillTarget:
+        !isDeepScope && anchorMinistry
+          ? {
+              actionType: 'open_deep_dive',
+              label: `Scrutinise ${anchorMinistry.split(',')[0]}`,
+              params: { ministry: anchorMinistry },
+            }
+          : null,
+    });
+  }
+
+  // 2. Statistical Directive Surge Problems (strictly derived from z-score breaches)
+  const anomalyRecords = scopedDiagnostics.filter((r) => r.anomaly_flag && typeof r.z_score === 'number');
+  for (const anom of anomalyRecords.slice(0, 3)) {
+    const anomItems = Array.isArray(anom.metadata?.matched_items)
+      ? anom.metadata.matched_items
+      : Array.isArray(anom.metadata?.recent_items)
+        ? anom.metadata.recent_items
+        : [];
+    const topThemeMatch = anomItems.length > 0 ? matchItemToProblemThemes(anomItems.map((i) => i.title).join(' '))[0] : null;
+    const surgeTitle = topThemeMatch
+      ? `Directive Surge: ${topThemeMatch.theme.title} (${anom.ministry.split(',')[0]})`
+      : `Abnormal Policy & Statutory Surge at ${anom.ministry.split(',')[0]}`;
+
+    const absZ = Math.abs(anom.z_score);
+    namedProblems.push({
+      id: makeRecordId('named_surge', scopeLevel, anom.ministry, String(anom.z_score)),
+      code: 'STATUTORY_SURGE_ANOMALY',
+      name: surgeTitle,
+      theme: topThemeMatch ? topThemeMatch.theme.title : 'Statistical Statutory/Policy Anomaly',
+      category: 'Statistical Surge (R1)',
+      severity: absZ >= 2.5 ? 'CRITICAL' : 'HIGH',
+      priorityScore: 95 + Math.min(absZ * 4, 20),
+      loopCode: 'R1',
+      loopName: 'Statutory & Legislative Escalation Loop',
+      lineage: anom.lineage || 'Empirical Live Feed',
+      scopeLabel: tierLabel,
+      who: anom.ministry,
+      where: anom.locality || 'National / Sub-National',
+      when: `Period ${anom.period || new Date().toISOString().slice(0, 7)}`,
+      evidenceCount: typeof anom.value === 'number' ? anom.value : anomItems.length,
+      sharePct:
+        scopedEvidenceItems.length > 0
+          ? Number(((Math.min(anomItems.length, scopedEvidenceItems.length) / scopedEvidenceItems.length) * 100).toFixed(1))
+          : 0,
+      diagnosis: `${anom.ministry} registered ${anom.value} tracked signals (${anom.z_score >= 0 ? '+' : ''}${anom.z_score.toFixed(2)}σ vs peer mean ${anom.peer_mean ?? 'N/A'}), breaching the ${zThreshold}σ anomaly threshold.${topThemeMatch ? ` Primary pressure theme: ${topThemeMatch.theme.rootCauseHint}` : ''}`,
+      evidence: anomItems.slice(0, 4).map((i) => ({
+        title: i.title,
+        source: i.source || anom.source_name,
+        published_at: i.published_at || i.captured_at || null,
+        url: i.url || anom.source_url || null,
+      })),
+      drillTarget: !isDeepScope
+        ? {
+            actionType: 'open_deep_dive',
+            label: `Drill into ${anom.ministry.split(',')[0]}`,
+            params: { ministry: anom.ministry },
+          }
+        : null,
+    });
+  }
+
+  // 3. Thematic Empirical Problem Clustering from Real Ingested Headlines & Statutory Notices
+  const clusterBuckets = new Map();
+  for (const item of scopedEvidenceItems) {
+    const matches = matchItemToProblemThemes(item.title);
+    if (matches.length === 0) continue;
+    const primary = matches[0];
+    const code = primary.theme.code;
+    if (!clusterBuckets.has(code)) {
+      clusterBuckets.set(code, {
+        theme: primary.theme,
+        items: [],
+        ministries: new Map(),
+        units: new Map(),
+        municipalities: new Map(),
+        keywords: new Set(),
+      });
+    }
+    const bucket = clusterBuckets.get(code);
+    bucket.items.push(item);
+    if (item.ministry) {
+      bucket.ministries.set(item.ministry, (bucket.ministries.get(item.ministry) || 0) + 1);
+    }
+    for (const u of item.units || []) {
+      bucket.units.set(u, (bucket.units.get(u) || 0) + 1);
+    }
+    for (const m of item.municipalities || []) {
+      bucket.municipalities.set(m, (bucket.municipalities.get(m) || 0) + 1);
+    }
+    for (const kw of primary.matchedKeywords) {
+      bucket.keywords.add(kw);
+    }
+  }
+
+  const totalEvidence = scopedEvidenceItems.length;
+  const sortedBuckets = Array.from(clusterBuckets.values()).sort((a, b) => b.items.length - a.items.length);
+
+  for (const bucket of sortedBuckets.slice(0, 8)) {
+    const count = bucket.items.length;
+    const sharePct = totalEvidence > 0 ? Number(((count / totalEvidence) * 100).toFixed(1)) : 0;
+    const topMinistry =
+      Array.from(bucket.ministries.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ||
+      ministryFilter ||
+      'Cross-Ministry / Unspecified';
+    const topUnit = Array.from(bucket.units.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+    const topMunis = Array.from(bucket.municipalities.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([name]) => name);
+
+    const dates = bucket.items
+      .map((i) => (i.published_at ? new Date(i.published_at) : null))
+      .filter((d) => d && !Number.isNaN(d.getTime()))
+      .sort((a, b) => a.getTime() - b.getTime());
+    const whenSummary =
+      dates.length > 0
+        ? dates[0].toISOString().slice(0, 10) !== dates[dates.length - 1].toISOString().slice(0, 10)
+          ? `${dates[0].toISOString().slice(0, 10)} to ${dates[dates.length - 1].toISOString().slice(0, 10)}`
+          : dates[dates.length - 1].toISOString().slice(0, 10)
+        : `Window ${new Date().toISOString().slice(0, 7)}`;
+
+    const hasDirectVeritas = bucket.items.some((i) => /veritas/i.test(i.source || ''));
+    const severity =
+      count >= 10 || (primaryMinistryRecord?.anomaly_flag && sharePct >= 35)
+        ? 'CRITICAL'
+        : count >= 4 || sharePct >= 25
+          ? 'HIGH'
+          : count >= 2
+            ? 'ELEVATED'
+            : 'WATCH';
+
+    const namePrefix =
+      municipalityFilter ||
+      unitFilter ||
+      provinceFilter ||
+      (ministryFilter ? ministryFilter.split(',')[0].trim() : topMinistry.split(',')[0].trim());
+
+    let drillTarget = null;
+    if (!isDeepScope && topMinistry) {
+      drillTarget = {
+        actionType: 'open_deep_dive',
+        label: `Drill into ${topMinistry.split(',')[0]}`,
+        params: { ministry: topMinistry },
+      };
+    } else if (isDeepScope && !unitFilter && topUnit) {
+      drillTarget = {
+        actionType: 'deep_dive_unit',
+        label: `Isolate ${topUnit.split('(')[0].trim()}`,
+        params: { ministry: ministryFilter || topMinistry, unit: topUnit },
+      };
+    } else if (isDeepScope && !municipalityFilter && topMunis[0]) {
+      const muniEntry = ZIM_MUNICIPALITIES_CATALOG.find((m) => m.name === topMunis[0]);
+      drillTarget = {
+        actionType: 'deep_dive_municipality',
+        label: `Inspect ${topMunis[0]}`,
+        params: {
+          ministry: ministryFilter || topMinistry,
+          municipality: topMunis[0],
+          province: muniEntry?.province || provinceFilter || 'ALL',
+        },
+      };
+    }
+
+    namedProblems.push({
+      id: makeRecordId('named_theme', scopeLevel, namePrefix, bucket.theme.code),
+      code: bucket.theme.code,
+      name: `${namePrefix} — ${bucket.theme.title}`,
+      theme: bucket.theme.title,
+      category: bucket.theme.category,
+      severity,
+      priorityScore: 50 + Math.min(count * 4, 38) + (severity === 'CRITICAL' ? 12 : severity === 'HIGH' ? 6 : 0),
+      loopCode: bucket.theme.loopCode,
+      loopName: bucket.theme.loopName,
+      lineage: hasDirectVeritas ? 'Measured Directly + RSS Corroborated' : 'Proxy / Estimate (Live Policy RSS)',
+      scopeLabel: tierLabel,
+      who:
+        unitFilter
+          ? `${unitFilter} (${topMinistry})`
+          : topUnit && isDeepScope
+            ? `${topMinistry} · Lead unit: ${topUnit}`
+            : topMinistry,
+      where:
+        municipalityFilter ||
+        (topMunis.length > 0 ? topMunis.join(', ') : provinceFilter || 'National / Multi-Province'),
+      when: whenSummary,
+      evidenceCount: count,
+      sharePct,
+      diagnosis: `${count} empirical signal(s) (${sharePct}% of active slice) point to ${bucket.theme.title.toLowerCase()}. ${bucket.theme.rootCauseHint}`,
+      evidence: bucket.items.slice(0, 4).map((i) => ({
+        title: i.title,
+        source: i.source,
+        published_at: i.published_at || null,
+        url: i.url || null,
+      })),
+      drillTarget,
+    });
+  }
+
+  // Fallback if empirical items exist in this scope but didn't hit a specific taxonomy theme
+  if (namedProblems.length === 0 && scopedEvidenceItems.length > 0) {
+    const firstItem = scopedEvidenceItems[0];
+    namedProblems.push({
+      id: makeRecordId('named_general', scopeLevel, scopePrefix, firstItem.title),
+      code: 'GENERAL_POLICY_ACTIVITY',
+      name: `${scopePrefix} — Active Administrative & Policy Issue`,
+      theme: 'General Administrative Signal',
+      category: 'Observed Policy Activity',
+      severity: scopedEvidenceItems.length >= 4 ? 'ELEVATED' : 'WATCH',
+      priorityScore: 40 + Math.min(scopedEvidenceItems.length * 3, 20),
+      loopCode: 'B1',
+      loopName: 'Observed Administrative Load',
+      lineage: 'Proxy / Estimate (Live Policy RSS)',
+      scopeLabel: tierLabel,
+      who: unitFilter || ministryFilter || firstItem.ministry || 'Public Administration',
+      where: municipalityFilter || provinceFilter || 'National / Sub-National',
+      when: firstItem.published_at ? String(firstItem.published_at).slice(0, 10) : `Window ${new Date().toISOString().slice(0, 7)}`,
+      evidenceCount: scopedEvidenceItems.length,
+      sharePct: 100,
+      diagnosis: `${scopedEvidenceItems.length} empirical policy signal(s) recorded at ${tierLabel}. Latest tracked issue: "${firstItem.title}".`,
+      evidence: scopedEvidenceItems.slice(0, 4).map((i) => ({
+        title: i.title,
+        source: i.source,
+        published_at: i.published_at || null,
+        url: i.url || null,
+      })),
+      drillTarget: null,
+    });
+  }
+
+  const ranked = namedProblems
+    .sort((a, b) => b.priorityScore - a.priorityScore || b.evidenceCount - a.evidenceCount)
+    .slice(0, 10)
+    .map((p, idx) => ({ ...p, rank: idx + 1 }));
+
+  const honestSummary =
+    ranked.length > 0
+      ? `Identified and named ${ranked.length} empirically grounded problem(s) at ${tierLabel} from ${totalEvidence} tracked signal(s) and ${missingAnchors.length} statutory transparency anchor(s).`
+      : `No verified empirical problem signals or missing statutory anchors were detected at ${tierLabel} in the current live window (honestly reported as 0 rather than fabricated).`;
+
+  return {
+    method: 'deterministic_empirical_problem_naming_v1',
+    methodologyNote:
+      'Deterministic empirical classification grounded strictly in live statutory notices, policy RSS feeds, z-score anomalies, and unreported OAG/Treasury anchors (zero generative hallucination).',
+    scope: {
+      level: scopeLevel,
+      tierLabel,
+      cluster: clusterFilter || 'ALL',
+      ministry: ministryFilter || 'ALL',
+      unit: unitFilter || 'ALL',
+      province: provinceFilter || 'ALL',
+      municipality: municipalityFilter || 'ALL',
+      zThreshold,
+    },
+    counts: {
+      problemsNamed: ranked.length,
+      evidenceAnalyzed: totalEvidence,
+      missingAnchors: missingAnchors.length,
+      anomaliesAtThreshold: anomalyRecords.length,
+    },
+    honestSummary,
+    problems: ranked,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
 export function summarizeDiagnostics(diagnostics, timestamp) {
   const totalRecords = diagnostics.length;
   const anomalyRecords = diagnostics.filter((r) => r.anomaly_flag).length;
@@ -2378,6 +3039,43 @@ export function setupComponent9Routes(app) {
       res.status(500).json({
         status: 'error',
         message: error?.message || 'Deep-dive analysis failed',
+      });
+    }
+  });
+
+  app.get('/api/component-9/identify-problems', async (req, res) => {
+    res.set('Access-Control-Allow-Origin', '*');
+    await ensureComponent9Loaded();
+
+    const cluster = typeof req.query.cluster === 'string' ? req.query.cluster.trim().slice(0, 80) : 'ALL';
+    const ministry = typeof req.query.ministry === 'string' ? req.query.ministry.trim().slice(0, 120) : 'ALL';
+    const unit = typeof req.query.unit === 'string' ? req.query.unit.trim().slice(0, 120) : 'ALL';
+    const province = typeof req.query.province === 'string' ? req.query.province.trim().slice(0, 80) : 'ALL';
+    const municipality =
+      typeof req.query.municipality === 'string' ? req.query.municipality.trim().slice(0, 100) : 'ALL';
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
+    const rawThreshold = Number(req.query.zThreshold);
+    const zThreshold = Number.isFinite(rawThreshold) ? Math.max(0.5, Math.min(4.0, rawThreshold)) : 1.5;
+
+    try {
+      const records = COMPONENT_9_CACHE.policyIndicators?.records || [];
+      const result = await identifyAndNameProblems(records, {
+        cluster,
+        ministry,
+        unit,
+        province,
+        municipality,
+        search,
+        zThreshold,
+      });
+      res.json({
+        ...result,
+        lastUpdate: COMPONENT_9_CACHE.lastUpdateTime,
+      });
+    } catch (error) {
+      res.status(500).json({
+        status: 'error',
+        message: error?.message || 'Problem identification failed',
       });
     }
   });
