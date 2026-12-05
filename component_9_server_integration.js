@@ -88,10 +88,12 @@ async function runSpatioTemporalDiagnostics(records) {
     });
 
     pythonProcess.on('close', (code) => {
-      // Try to parse stdout regardless of exit code
-      if (stdout.trim()) {
+      // Try to extract and parse JSON from stdout
+      // The diagnostics script may output text before the JSON
+      const jsonMatch = stdout.match(/\{[\s\S]*\}$/);
+      if (jsonMatch) {
         try {
-          const result = JSON.parse(stdout);
+          const result = JSON.parse(jsonMatch[0]);
           resolve(result);
           return;
         } catch (e) {
@@ -103,7 +105,7 @@ async function runSpatioTemporalDiagnostics(records) {
         console.error('Diagnostics error (code', code, '):', stderr);
         reject(new Error(`Diagnostics failed with code ${code}`));
       } else {
-        reject(new Error('Diagnostics produced no output'));
+        reject(new Error('Diagnostics produced no valid JSON'));
       }
     });
   });
