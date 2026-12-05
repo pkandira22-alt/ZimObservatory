@@ -35,6 +35,7 @@ import {
   formatHypothesisCatalogPrompt,
   runKuvhuraCopilot,
 } from './src/lib/copilot-hypothesis.js';
+import { setupComponent9Routes, initComponent9Updates } from './component_9_server_integration.js';
 
 dns.setDefaultResultOrder('ipv4first');
 
@@ -9935,6 +9936,10 @@ if (process.argv.includes('--update-treasury-cache')) {
   } catch (err) {
     console.warn(`Could not initialize telemetry_cache.json on startup: ${err.message}`);
   }
+  // Setup Component 9 routes and periodic updates
+  setupComponent9Routes(app);
+  initComponent9Updates();
+
   server.listen(PORT, HOST, () => {
     console.log(`KUVHURA Observatory running on http://${HOST}:${PORT}`);
     if (epuService) epuService.start();
