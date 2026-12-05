@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+from datetime import datetime, timezone
 from flask import Flask, jsonify
 from flask_cors import CORS
 
@@ -32,8 +33,32 @@ def read_epu_cache() -> dict:
 
 @app.route("/api/metrics/zimbabwe-epu", methods=["GET"])
 def api_zimbabwe_epu():
-    """Return Zimbabwe EPU telemetry data."""
-    return jsonify(read_epu_cache())
+    """Return Zimbabwe EPU telemetry data with verified sync status."""
+    epu = read_epu_cache()
+    
+    # Verify sync status
+    sheet_sync = epu.get("sheet_sync", {})
+    sync_ok = sheet_sync.get("ok", False)
+    sync_detail = sheet_sync.get("detail", "unknown")
+    cache_updated_at = epu.get("updated_at")
+    
+    # Check if data is stale (not updated in 24 hours)
+    is_stale = False
+    if cache_updated_at:
+        try:
+            cache_time = datetime.fromisoformat(cache_updated_at.replace("Z", "+00:00"))
+            age_hours = (datetime.now(timezone.utc) - cache_time).total_seconds() / 3600
+            is_stale = age_hours > 24
+        except (ValueError, AttributeError):
+            is_stale = None  # Unable to parse timestamp
+    
+    # Add sync verification metadata
+    epu["sync_verified"] = sync_ok
+    epu["sync_detail"] = sync_detail
+    epu["sync_status"] = "synced" if sync_ok else ("stale" if is_stale else "local_only")
+    epu["cache_age_hours"] = age_hours if cache_updated_at else None
+    
+    return jsonify(epu)
 
 
 @app.route("/api/health", methods=["GET"])

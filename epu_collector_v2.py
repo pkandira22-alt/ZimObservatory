@@ -401,6 +401,9 @@ def compute_epu_table(df: pd.DataFrame) -> list[dict]:
         rec["z_mean"] = round(float(z_series.loc[m]), 4) if pd.notna(z_series.loc[m]) else None
         rec["epu_index"] = None if pd.isna(epu_series.loc[m]) else round(float(epu_series.loc[m]), 2)
         rec["epu_3m_ma"] = None if pd.isna(ma3_series.loc[m]) else round(float(ma3_series.loc[m]), 2)
+        # Improvement 1: Add sample_depth = count of outlets with non-zero articles
+        active_outlets = sum(1 for outlet_data in rec["outlets"].values() if outlet_data.get("total", 0) > 0)
+        rec["sample_depth"] = active_outlets
         records.append(rec)
 
     return list(reversed(records))
@@ -464,6 +467,8 @@ def run_pipeline() -> dict:
         "new_articles_ingested": len(new_arts),
         "unavailable_feeds": unavailable,
         "sheet_sync": {"ok": False, "detail": "pending"},
+        "experimental": True,
+        "calibration_status": "uncalibrated",
         "rows": table,
     }
     cache["zimbabwe_epu"] = epu_block

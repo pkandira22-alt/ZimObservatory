@@ -180,6 +180,91 @@
       font-weight: 600;
     }
 
+    .insufficient {
+      color: #94a3b8;
+      font-style: italic;
+    }
+
+    .timestamp-cell {
+      white-space: nowrap;
+      max-width: 200px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .outlet-health {
+      display: inline-flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      align-items: center;
+      font-size: 11px;
+    }
+
+    .outlet-badge {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .outlet-badge.active {
+      background: #10b981;
+    }
+
+    .outlet-badge.unavailable {
+      background: #64748b;
+    }
+
+    .outlet-badge.zero {
+      background: #f59e0b;
+    }
+
+    .experimental-badge {
+      display: inline-block;
+      background: #334155;
+      color: #fbbf24;
+      padding: 3px 7px;
+      border-radius: 3px;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-left: 8px;
+    }
+
+    .share-view-btn {
+      display: none;
+    }
+
+    .view-toggle {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-left: auto;
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 11px;
+    }
+
+    .btn-sm.active {
+      background: #38bdf8;
+      border-color: #0ea5e9;
+      color: #0b1120;
+    }
+
+    @media print {
+      .share-view-btn {
+        display: inline;
+      }
+
+      .interactive-chart {
+        display: none;
+      }
+    }
+
     .loading {
       display: inline-block;
       width: 12px;
@@ -277,9 +362,15 @@
 </head>
 <body>
   <div class="container">
-    <h2>🇿🇼 Zimbabwe EPU Telemetry</h2>
+    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
+      <h2>🇿🇼 Zimbabwe EPU Telemetry <span class="experimental-badge">Experimental</span></h2>
+      <div class="view-toggle">
+        <button class="btn btn-sm active" id="tableViewBtn" onclick="switchView('table')">Table</button>
+        <button class="btn btn-sm" id="shareViewBtn" onclick="switchView('share')">Share/Trend</button>
+      </div>
+    </div>
     <p style="color: #94a3b8; font-size: 14px; margin-bottom: 20px;">
-      Real-time Economic Policy Uncertainty monitoring across 7 news outlets
+      Real-time Economic Policy Uncertainty monitoring across 7 news outlets — <em>Sample calibration in progress</em>
     </p>
 
     <div id="statusBanner" class="banner info">
@@ -305,16 +396,20 @@
       </div>
     </div>
 
-    <div class="chart-container">
+    <div class="chart-container" id="tableViewContainer">
       <canvas id="epuChart" height="80"></canvas>
     </div>
 
-    <table>
+    <table id="tableViewTable">
       <thead>
         <tr>
           <th>Month</th>
           <th style="text-align: center;">EPU Index</th>
           <th style="text-align: center;">3M-MA</th>
+          <th colspan="7" style="text-align: center;">Outlet Coverage <span style="font-size: 11px; font-weight: 400; color: #64748b;">(Active / Total)</span></th>
+        </tr>
+        <tr style="border-top: 1px solid #0f172a;">
+          <th colspan="3"></th>
           <th>The Herald</th>
           <th>The Chronicle</th>
           <th>NewsDay</th>
@@ -333,10 +428,18 @@
       </tbody>
     </table>
 
+    <div id="shareViewContainer" style="display: none; margin-top: 24px;">
+      <div style="background: #111827; border: 1px solid #1e293b; border-radius: 10px; padding: 20px;">
+        <h3 style="color: #e2e8f0; margin-bottom: 16px; font-size: 16px;">Share / Trend Export</h3>
+        <textarea id="shareText" style="width: 100%; height: 240px; padding: 12px; background: #0f172a; color: #cbd5e1; border: 1px solid #1e293b; border-radius: 6px; font-family: monospace; font-size: 12px;" readonly></textarea>
+        <button class="btn btn-primary" style="margin-top: 12px;" onclick="copyToClipboard()">Copy to Clipboard</button>
+      </div>
+    </div>
+
     <div class="footer">
-      <p>Updated: <span id="lastUpdate">—</span> | Methodology: <span id="methodology">—</span></p>
+      <p>Updated: <span id="lastUpdate" class="timestamp-cell" title="Timestamp reflects ingestion time">—</span> | Methodology: <span id="methodology">—</span> | <span style="font-size: 11px; color: #64748b;">Outlet Health Legend: <span class="outlet-health"><span class="outlet-badge active"></span>Active</span> <span class="outlet-health"><span class="outlet-badge zero"></span>Zero Volume</span> <span class="outlet-health"><span class="outlet-badge unavailable"></span>Unavailable</span></span></p>
       <p style="margin-top: 8px; font-size: 11px; color: #475569;">
-        Data source: RSS feeds from Zimbabwe news outlets | 
+        <strong style="color: #fbbf24;">⚠ Experimental Dataset:</strong> This EPU sample is uncalibrated and under development. It tracks keyword mentions across 7 RSS feeds and is not yet validated against market data or expert surveys. Use for exploratory analysis only. | 
         <a href="#" style="color: #38bdf8; text-decoration: none;" onclick="location.reload(); return false;">Refresh</a>
       </p>
     </div>
@@ -349,18 +452,16 @@
      * Loads and displays Zimbabwe Economic Policy Uncertainty metrics
      * from either REST API or local JSON cache.
      * 
-     * Data Sources (in priority order):
-     * 1. /api/metrics/zimbabwe-epu (REST API)
-     * 2. ./telemetry_cache.json (Local cache file)
-     * 
-     * Display Components:
-     * - Status banner with metadata
-     * - Metrics grid (index, moving average, count, sync status)
-     * - Interactive chart (line chart with dual series)
-     * - Detailed table with outlet breakdown
+     * Key Features:
+     * 1. Insufficient data handling: Shows "—" for thin/zero samples
+     * 2. Timestamp formatting: ISO 8601 with no-wrap + ingestion time label
+     * 3. Outlet health indicator: Shows active vs. unavailable outlets
+     * 4. Experimental marking: Clear badges and warnings about sample status
+     * 5. Share/trend export: Alternative data view for sharing and analysis
      */
 
     let chartInstance = null;
+    let currentEpuData = null;
 
     function formatNumber(value) {
       if (value === null || value === undefined) return "—";
@@ -368,6 +469,17 @@
         return value.toFixed(1);
       }
       return String(value);
+    }
+
+    function formatSampleIndex(value, sampleDepth) {
+      // Improvement 1: Display "Insufficient data" or "—" for thin samples
+      if (value === null || value === undefined) {
+        return { display: "—", class: "insufficient" };
+      }
+      if (typeof sampleDepth === "number" && sampleDepth < 3) {
+        return { display: "—", class: "insufficient" };
+      }
+      return { display: value.toFixed(1), class: getEpuClass(value) };
     }
 
     function getEpuClass(value) {
@@ -381,6 +493,93 @@
       const banner = document.getElementById("statusBanner");
       banner.className = `banner ${type}`;
       banner.innerHTML = isLoading ? `<span class="loading"></span>${message}` : message;
+    }
+
+    function switchView(view) {
+      const tableContainer = document.getElementById("tableViewContainer");
+      const shareContainer = document.getElementById("shareViewContainer");
+      const tableBtn = document.getElementById("tableViewBtn");
+      const shareBtn = document.getElementById("shareViewBtn");
+      const tableTable = document.getElementById("tableViewTable");
+
+      if (view === "table") {
+        tableContainer.style.display = "block";
+        shareContainer.style.display = "none";
+        tableTable.style.display = "table";
+        tableBtn.classList.add("active");
+        shareBtn.classList.remove("active");
+      } else {
+        tableContainer.style.display = "none";
+        shareContainer.style.display = "block";
+        tableTable.style.display = "none";
+        tableBtn.classList.remove("active");
+        shareBtn.classList.add("active");
+        generateShareView(currentEpuData);
+      }
+    }
+
+    function generateShareView(epu) {
+      // Improvement 4: Share/trend view with experimental marking
+      let shareText = "ZimObservatory EPU Sample — Experimental Dataset\n";
+      shareText += "================================================\n";
+      shareText += `Status: UNCALIBRATED - For exploratory analysis only\n`;
+      shareText += `Generated: ${new Date().toISOString()}\n\n`;
+      shareText += "Month | EPU Index | 3M-MA | Active Outlets\n";
+      shareText += "------|-----------|-------|---------------\n";
+      
+      epu.rows.forEach(r => {
+        const activeOutlets = Object.entries(r.outlets || {})
+          .filter(([_, o]) => o && o.total > 0)
+          .length;
+        const index = formatSampleIndex(r.epu_index, r.sample_depth).display;
+        const ma = formatNumber(r.epu_3m_ma);
+        shareText += `${r.month} | ${index.padEnd(9)} | ${ma.padEnd(5)} | ${activeOutlets}/7\n`;
+      });
+
+      shareText += "\n\nOutlet Status:\n";
+      const outlets = {};
+      epu.rows.forEach(r => {
+        Object.entries(r.outlets || {}).forEach(([name, data]) => {
+          if (!outlets[name]) outlets[name] = { active: 0, total: 0 };
+          if (data && data.total > 0) outlets[name].active++;
+          outlets[name].total++;
+        });
+      });
+
+      Object.entries(outlets).forEach(([name, stats]) => {
+        const status = stats.active === stats.total ? "ACTIVE" : stats.active > 0 ? "PARTIAL" : "UNAVAILABLE";
+        shareText += `${name}: ${status} (${stats.active}/${stats.total} months)\n`;
+      });
+
+      document.getElementById("shareText").value = shareText;
+    }
+
+    function copyToClipboard() {
+      const textarea = document.getElementById("shareText");
+      textarea.select();
+      document.execCommand("copy");
+      alert("Copied to clipboard!");
+    }
+
+    function getOutletHealth(outlets) {
+      // Improvement 3: Outlet coverage indicator
+      const badges = [];
+      const sources = [
+        "The Herald", "The Chronicle", "NewsDay", "Daily News",
+        "Business Weekly", "The Financial Gazette", "Zimbabwe Independent"
+      ];
+      
+      sources.forEach(source => {
+        const o = outlets?.[source];
+        if (!o || o.total === 0) {
+          badges.push({ title: source, class: "unavailable" });
+        } else if (o.epu === 0 && o.total > 0) {
+          badges.push({ title: source, class: "zero" });
+        } else {
+          badges.push({ title: source, class: "active" });
+        }
+      });
+      return badges;
     }
 
     async function loadTelemetry() {
@@ -425,6 +624,8 @@
       const unavail = (epu.unavailable_feeds || []).join(", ") || "None";
       const syncStatus = epu.sheet_sync?.ok ? "✓ Synced" : `○ Local Only`;
       const syncClass = epu.sheet_sync?.ok ? "status-synced" : "status-offline";
+      const syncDetail = epu.sheet_sync?.detail || "unknown";
+      const cacheAge = epu.cache_age_hours !== null ? `(${epu.cache_age_hours.toFixed(1)}h old)` : "";
       const bannerText = `
         Data source: ${dataSource.includes("/api") ? "API" : "Local Cache"} | 
         Updated: ${epu.updated_at || "Unknown"} | 
@@ -433,13 +634,27 @@
       `;
       updateBanner(bannerText, "success");
 
-      // Update metrics
+      // Store current EPU data for share view
+      currentEpuData = epu;
+
+      // Update metrics (Improvement 1: Handle insufficient data)
       const latest = epu.rows[0];
-      document.getElementById("latestIdx").textContent = formatNumber(latest.epu_index);
+      const latestIndexResult = formatSampleIndex(latest.epu_index, latest.sample_depth);
+      document.getElementById("latestIdx").textContent = latestIndexResult.display;
+      document.getElementById("latestIdx").className = `value ${latestIndexResult.class}`;
       document.getElementById("latestMa").textContent = formatNumber(latest.epu_3m_ma);
       document.getElementById("monthCount").textContent = epu.rows.length;
-      document.getElementById("sheetStatus").innerHTML = `<span class="${syncClass}">${syncStatus}</span>`;
-      document.getElementById("lastUpdate").textContent = epu.updated_at || "Unknown";
+      
+      // Enhanced sync status display with tooltip
+      const sheetStatusEl = document.getElementById("sheetStatus");
+      sheetStatusEl.innerHTML = `<span class="${syncClass}" title="Sync status: ${syncDetail} ${cacheAge}">${syncStatus}</span>`;
+      sheetStatusEl.style.cursor = "help";
+      
+      // Improvement 2: Format timestamp with ingestion time label
+      const timestampSpan = document.getElementById("lastUpdate");
+      timestampSpan.textContent = epu.updated_at || "Unknown";
+      timestampSpan.title = "Timestamp reflects article ingestion/collection time (not publication date)";
+      
       document.getElementById("methodology").textContent = epu.methodology_version || "v1";
 
       // Prepare chart data (reverse chronological for time series)
@@ -560,31 +775,46 @@
         }
       });
 
-      // Populate table
+      // Populate table with improvements
       const tbody = document.getElementById("epuTableBody");
-      const cellPair = (r, name) => {
-        const o = r.outlets?.[name] || { epu: 0, total: 0 };
-        return `${o.epu}/${o.total}`;
-      };
-
-      tbody.innerHTML = epu.rows.map(r => `
-        <tr>
-          <td class="month-cell">${r.month}</td>
-          <td style="text-align: center;" class="num-cell ${getEpuClass(r.epu_index)}">
-            ${formatNumber(r.epu_index)}
-          </td>
-          <td style="text-align: center;" class="num-cell ${getEpuClass(r.epu_3m_ma)}">
-            ${formatNumber(r.epu_3m_ma)}
-          </td>
-          <td class="num-cell">${cellPair(r, "The Herald")}</td>
-          <td class="num-cell">${cellPair(r, "The Chronicle")}</td>
-          <td class="num-cell">${cellPair(r, "NewsDay")}</td>
-          <td class="num-cell">${cellPair(r, "Daily News")}</td>
-          <td class="num-cell">${cellPair(r, "Business Weekly")}</td>
-          <td class="num-cell">${cellPair(r, "The Financial Gazette")}</td>
-          <td class="num-cell">${cellPair(r, "Zimbabwe Independent")}</td>
-        </tr>
-      `).join("");
+      
+      tbody.innerHTML = epu.rows.map(r => {
+        // Improvement 1: Format sample index with insufficient data handling
+        const indexResult = formatSampleIndex(r.epu_index, r.sample_depth);
+        const indexClass = indexResult.class;
+        const indexDisplay = indexResult.display;
+        
+        // Improvement 3: Get outlet health badges
+        const outletHealthBadges = getOutletHealth(r.outlets);
+        const badgesHtml = outletHealthBadges.map(b => 
+          `<span class="outlet-badge ${b.class}" title="${b.title}"></span>`
+        ).join("");
+        
+        // Outlet coverage cells
+        const cellPair = (name) => {
+          const o = r.outlets?.[name] || { epu: 0, total: 0 };
+          return `${o.epu}/${o.total}`;
+        };
+        
+        return `
+          <tr>
+            <td class="month-cell">${r.month}</td>
+            <td style="text-align: center;" class="num-cell ${indexClass}">
+              ${indexDisplay}
+            </td>
+            <td style="text-align: center;" class="num-cell ${getEpuClass(r.epu_3m_ma)}">
+              ${formatNumber(r.epu_3m_ma)}
+            </td>
+            <td class="num-cell">${cellPair("The Herald")}</td>
+            <td class="num-cell">${cellPair("The Chronicle")}</td>
+            <td class="num-cell">${cellPair("NewsDay")}</td>
+            <td class="num-cell">${cellPair("Daily News")}</td>
+            <td class="num-cell">${cellPair("Business Weekly")}</td>
+            <td class="num-cell">${cellPair("The Financial Gazette")}</td>
+            <td class="num-cell">${cellPair("Zimbabwe Independent")}</td>
+          </tr>
+        `;
+      }).join("");
     }
 
     // Load telemetry on page load

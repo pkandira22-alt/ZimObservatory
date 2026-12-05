@@ -143,4 +143,7 @@ def compute_sample_series(rows):
         item["epu_3m_ma"] = (
             round(statistics.mean(trailing), 2) if all(value is not None for value in trailing) else None
         )
+        # Add sample_depth: count of outlets with non-zero article totals
+        active_outlets = sum(1 for src_name in SOURCES if item["counts"].get(src_name, {}).get("total", 0) > 0)
+        item["sample_depth"] = active_outlets
     return classify_regime_and_sensitivity(flag_epu_alerts(series))
