@@ -87,7 +87,8 @@
         <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
                 <h2 class="text-2xl font-bold tracking-tight text-white">Real-Time Systemic Risk Monitoring</h2>
-                <p id="telemetry-subtitle" class="text-sm text-slate-400">Dual-Engine Bayesian Telemetry, Semantic Hansard Oversight &amp; Ministry of Finance Fiscal Monitoring</p>
+                <p id="telemetry-subtitle" class="text-sm text-slate-400">Automatic updates approximately every minute; inputs may be cached, historical, or unavailable. Model estimates are not direct measurements.</p>
+                <p id="timeline-freshness" role="status" class="text-xs text-slate-400 mt-1">Waiting for timeline data.</p>
             </div>
             <div id="alert-banner" class="px-4 py-2 rounded-lg bg-warning/10 border border-warning/30 text-warning text-sm font-semibold flex items-center space-x-2">
                 <span>Warning Level:</span>
@@ -95,8 +96,14 @@
             </div>
         </div>
 
-        <!-- KPI Scorecards Grid (6 Cards including Hansard & Ministry of Finance Telemetry) -->
+        <!-- KPI Scorecards -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+            <div class="bg-cardbg/90 backdrop-blur border border-emerald-500/40 rounded-xl p-4 shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 right-0 p-3 text-emerald-400/20 font-bold text-3xl">Φ</div>
+                <p class="text-xs uppercase tracking-wider text-emerald-400 font-medium">Structural Durability (Φ<sub>struct</sub>)</p>
+                <p id="kpi-structural-phi" class="text-2xl font-extrabold text-white mt-2 font-mono tabular-nums">--</p>
+                <p id="kpi-structural-note" role="status" class="text-xs text-slate-400 mt-2">Waiting for structural model.</p>
+            </div>
             <!-- Card 1: Bayesian Posterior Durability Phi -->
             <div class="bg-cardbg/90 backdrop-blur border border-slate-800 rounded-xl p-4 shadow-lg relative overflow-hidden">
                 <div class="absolute top-0 right-0 p-3 text-accent/20 font-bold text-3xl">Φ</div>
@@ -473,6 +480,94 @@
         document.getElementById('current-date').innerText = new Date().toISOString().split('T')[0];
         let myChart = null;
 
+        let timelineRefreshTimer = null;
+        let timelineRefreshInFlight = false;
+        let timelineStaleTimer = null;
+        let monitoringActive = false;
+        let structuralStream = null;
+        let structuralStaleTimer = null;
+
+        async function refreshSystemicMonitor() {
+            if (!monitoringActive || timelineRefreshInFlight) return;
+            clearTimeout(timelineRefreshTimer);
+            timelineRefreshInFlight = true;
+            timelineStaleTimer = setTimeout(() => {
+                document.getElementById('timeline-freshness').textContent = 'Timeline refresh delayed; displayed values may be stale.';
+            }, 150000);
+            try {
+                await fetchTimelineData();
+            } catch (error) {
+                console.warn('[KUVHURA] Systemic monitor refresh failed:', error);
+                document.getElementById('backend-status').textContent = 'Timeline refresh failed';
+                document.getElementById('timeline-freshness').textContent = 'Timeline refresh failed; displayed values may be stale. Retrying.';
+            } finally {
+                clearTimeout(timelineStaleTimer);
+                timelineRefreshInFlight = false;
+                if (monitoringActive) timelineRefreshTimer = setTimeout(refreshSystemicMonitor, 60000);
+            }
+        }
+
+        function startStructuralMonitor() {
+            const note = document.getElementById('kpi-structural-note');
+            if (!window.EventSource) {
+                note.textContent = 'Structural stream unavailable in this browser.';
+                return;
+            }
+            const base = getTimelineApiCandidates()[0].replace(/\/api\/timeline$/, '');
+            let stream;
+            try {
+                stream = structuralStream = new EventSource(`${base}/api/model/highlight-stream`);
+            } catch (error) {
+                console.warn('[KUVHURA] Structural stream unavailable:', error);
+                note.textContent = 'Structural stream unavailable.';
+                return;
+            }
+            stream.addEventListener('model', event => {
+                clearTimeout(structuralStaleTimer);
+                try {
+                    const packet = JSON.parse(event.data);
+                    if (packet.status !== 'available' || !Number.isFinite(packet.phi)) {
+                        document.getElementById('kpi-structural-phi').textContent = '--';
+                        note.textContent = 'Structural model unavailable; retrying.';
+                        return;
+                    }
+                    document.getElementById('kpi-structural-phi').textContent = packet.phi.toFixed(2);
+                    const calculated = Date.parse(packet.calculatedAt);
+                    const social = Date.parse(packet.social?.updatedAt);
+                    const years = Object.entries(packet.macro?.years || {})
+                        .map(([key, year]) => `${key}: ${year}`).join(', ');
+                    note.textContent = `Model estimate · ${new URL(base).host} · Calculated ${Number.isFinite(calculated) ? new Date(calculated).toLocaleString() : 'time unknown'} · Social ${packet.social?.available && Number.isFinite(social) ? `aggregate ${new Date(social).toLocaleString()} (feeds may be cached)` : 'unavailable'} · Macro ${packet.macro?.source === 'world_bank_v2' ? `World Bank years: ${years || 'unknown'} (may be cached)` : 'baseline or unavailable'} · includes proxies. Separate from Φ_bayes.`;
+                    structuralStaleTimer = setTimeout(() => {
+                        note.textContent += ' Stream delayed; value may be stale.';
+                    }, 150000);
+                } catch (error) {
+                    console.warn('[KUVHURA] Invalid structural model stream packet:', error);
+                    document.getElementById('kpi-structural-phi').textContent = '--';
+                    note.textContent = 'Invalid structural model update; awaiting next update.';
+                }
+            });
+            stream.onerror = () => {
+                clearTimeout(structuralStaleTimer);
+                note.textContent = 'Structural stream disconnected; reconnecting. Last value may be stale.';
+            };
+        }
+
+        function startSystemicMonitor() {
+            if (monitoringActive) return;
+            monitoringActive = true;
+            refreshSystemicMonitor();
+            startStructuralMonitor();
+        }
+
+        function stopSystemicMonitor() {
+            monitoringActive = false;
+            clearTimeout(timelineRefreshTimer);
+            clearTimeout(timelineStaleTimer);
+            clearTimeout(structuralStaleTimer);
+            if (structuralStream) structuralStream.close();
+            structuralStream = null;
+        }
+
         function getTimelineApiCandidates() {
             const candidates = [];
             const configuredUrl = window.KUVHURA_API_URL || window.KUVHURA_API_BASE_URL || null;
@@ -566,7 +661,7 @@
 
         async function fetchStaticHansardFallback() {
             try {
-                const resp = await fetch('./telemetry_cache.json', { cache: 'no-store' });
+                const resp = await fetch('./telemetry_cache.json', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
                 if (!resp.ok) return null;
                 const raw = await resp.json();
                 if (raw && raw.parlzim && raw.parlzim.status === 'available') {
@@ -598,9 +693,9 @@
                 if (treasuryObj?.status === 'available' && Number.isFinite(latestTreasuryScore)) {
                     treasuryKpi.innerText = latestTreasuryScore.toFixed(1);
                     treasuryNote.innerText = treasAccessible !== null
-                        ? `${treasAccessible}/${treasTotal} ZimTreasury Portals Live`
-                        : 'ZimTreasury Fiscal NLP';
-                    treasuryLabel.innerText = `LIVE (${treasAccessible ?? 1}/${treasTotal})`;
+                        ? `${treasAccessible}/${treasTotal} ZimTreasury Portals · May be cached${treasuryObj.updatedAt ? ` · ${treasuryObj.updatedAt}` : ''}`
+                        : 'ZimTreasury Fiscal NLP · May be cached';
+                    treasuryLabel.innerText = `AVAILABLE (${treasAccessible ?? 1}/${treasTotal})`;
                     treasuryLabel.className = 'text-amber-400';
                     treasuryBar.style.width = `${Math.min(100, Math.max(8, latestTreasuryScore))}%`;
                 } else {
@@ -624,6 +719,8 @@
                 banner.className += 'bg-danger/15 border-danger/40 text-red-400';
             } else if (text.includes('accelerated') || text.includes('warning')) {
                 banner.className += 'bg-warning/15 border-warning/40 text-amber-400';
+            } else if (text.includes('awaiting') || text.includes('unknown')) {
+                banner.className += 'bg-slate-500/15 border-slate-400/40 text-slate-300';
             } else if (text.includes('latent') || text.includes('watch')) {
                 banner.className += 'bg-sky-500/15 border-sky-400/40 text-sky-300';
             } else {
@@ -641,11 +738,10 @@
             let connectedOriginUrl = null;
 
             for (const url of candidates) {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 25000);
                 try {
-                    const controller = new AbortController();
-                    const timer = setTimeout(() => controller.abort(), 25000);
                     const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
-                    clearTimeout(timer);
                     if (!response.ok) continue;
                     const parsed = await response.json();
                     if (parsed && Array.isArray(parsed.timeline) && parsed.timeline.length > 0) {
@@ -657,11 +753,14 @@
                     }
                 } catch {
                     // Try next candidate
+                } finally {
+                    clearTimeout(timer);
                 }
             }
 
             if (!data) {
                 statusEl.innerHTML = '<span class="h-2 w-2 rounded-full bg-danger mr-2"></span>Backend Unreachable';
+                document.getElementById('timeline-freshness').textContent = 'Timeline unavailable; previously displayed values may be stale. Retrying.';
                 document.getElementById('warning-label').innerText = 'Awaiting Backend';
                 document.getElementById('engine-bayesian').innerText = 'OFFLINE';
                 document.getElementById('engine-markov').innerText = 'OFFLINE';
@@ -737,7 +836,9 @@
                     ? 'Awaiting live World Bank v2 response'
                     : 'Illustrative seed baseline proxy';
 
-            const warningText = latest.warning_level || latest.state || 'Unknown';
+            const warningText = fsiAvailable
+                ? `${latest.warning_level || 'Unknown'}${isLive ? '' : Number.isFinite(latest.social_volume) ? ' (last recorded)' : ' (illustrative)'}`
+                : 'Awaiting sourced data';
             document.getElementById('warning-label').innerText = warningText;
             styleWarningBanner(warningText);
 
@@ -771,9 +872,9 @@
             if (hansard.status === 'available' && Number.isFinite(latestHansardScore)) {
                 hansardKpi.innerText = latestHansardScore.toFixed(1);
                 hansardNote.innerText = accessiblePortals !== null
-                    ? `${accessiblePortals}/${totalPortals} ParlZim Portals Live`
-                    : 'ParlZim Live TF-IDF Cosine';
-                hansardLabel.innerText = `LIVE (${accessiblePortals ?? 1}/${totalPortals})`;
+                    ? `${accessiblePortals}/${totalPortals} ParlZim Portals · May be cached${hansard.cacheUpdatedAt ? ` · ${hansard.cacheUpdatedAt}` : ''}`
+                    : 'ParlZim TF-IDF Cosine · May be cached';
+                hansardLabel.innerText = `AVAILABLE (${accessiblePortals ?? 1}/${totalPortals})`;
                 hansardLabel.className = 'text-emerald-400';
                 hansardBar.style.width = `${Math.min(100, Math.max(8, latestHansardScore))}%`;
             } else if (hansard.status === 'blocked_by_cloudflare') {
@@ -820,9 +921,13 @@
                 socialHistory.textContent = 'A comparison appears after two daily social samples are recorded.';
             }
 
-            statusEl.innerHTML = isLive
-                ? `<span class="h-2 w-2 rounded-full bg-success mr-2"></span>Live Sync Active (${connectedOrigin})`
-                : `<span class="h-2 w-2 rounded-full bg-warning mr-2"></span>Connected · Awaiting fresh sample (${connectedOrigin})`;
+            statusEl.textContent = isLive
+                ? `Timeline connected (${connectedOrigin})`
+                : `Connected · Awaiting social sample (${connectedOrigin})`;
+            const sampleTime = Date.parse(data.latestInputs?.updated_at);
+            document.getElementById('timeline-freshness').textContent = isLive
+                ? `Last social aggregate update: ${Number.isFinite(sampleTime) ? new Date(sampleTime).toLocaleString() : 'time unavailable'}. Individual feeds and macro inputs may be cached; projections are experimental.`
+                : `No current social sample. ${Number.isFinite(latest.social_volume) ? `Last recorded timeline: ${latest.date}.` : 'Timeline includes illustrative seed values.'}`;
 
             window.__latestSystemicTimeline = timeline;
             renderFilteredSystemicTimeline();
@@ -2708,8 +2813,12 @@
         document.getElementById('srTimelineDataModeSelect')?.addEventListener('change', renderFilteredSystemicTimeline);
         document.getElementById('srChartTypeSelect')?.addEventListener('change', renderFilteredSystemicTimeline);
         document.getElementById('srConnectTrajectoryToggle')?.addEventListener('change', renderFilteredSystemicTimeline);
-        document.getElementById('refreshFeedBtn').addEventListener('click', fetchTimelineData);
-        window.addEventListener('load', fetchTimelineData);
+        document.getElementById('refreshFeedBtn').addEventListener('click', refreshSystemicMonitor);
+        window.addEventListener('load', startSystemicMonitor);
+        window.addEventListener('pagehide', stopSystemicMonitor);
+        window.addEventListener('pageshow', event => {
+            if (event.persisted) startSystemicMonitor();
+        });
     </script>
 </body>
 </html>

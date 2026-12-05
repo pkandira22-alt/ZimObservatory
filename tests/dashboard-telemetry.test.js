@@ -236,6 +236,84 @@ test('survey polling retries after the initial sync fails', async () => {
   assert.equal(received[0].praxisYield, 0.9);
 });
 
+test('systemic monitor refreshes after completion, avoids overlaps, and retries failures', async () => {
+  const html = readFileSync(new URL('../systemic-risk.html', import.meta.url), 'utf8');
+  const code = extract(html, 'let timelineRefreshTimer = null;', 'function getTimelineApiCandidates()');
+  const elements = new Map(['backend-status', 'timeline-freshness', 'kpi-structural-note'].map(id => [id, { textContent: '' }]));
+  let resolveRefresh;
+  let calls = 0;
+  let timer;
+  let delay;
+  let fail = false;
+  const context = {
+    document: { getElementById: id => elements.get(id) },
+    window: {},
+    fetchTimelineData: () => {
+      calls++;
+      return fail ? Promise.reject(new Error('offline')) : new Promise(resolve => { resolveRefresh = resolve; });
+    },
+    setTimeout: (callback, ms) => { timer = callback; delay = ms; return 1; },
+    clearTimeout() {},
+    console: { warn() {} }
+  };
+  const monitor = runInNewContext(`${code}; ({ start: startSystemicMonitor, refresh: refreshSystemicMonitor, stop: stopSystemicMonitor })`, context);
+  monitor.start();
+  await monitor.refresh();
+  assert.equal(calls, 1);
+  resolveRefresh();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(delay, 60000);
+  fail = true;
+  await timer();
+  assert.equal(calls, 2);
+  assert.match(elements.get('timeline-freshness').textContent, /stale.*Retrying/);
+  assert.equal(delay, 60000);
+  monitor.stop();
+  await timer();
+  assert.equal(calls, 2);
+});
+
+test('systemic structural stream displays model estimate separately and marks stale or unavailable data', () => {
+  const html = readFileSync(new URL('../systemic-risk.html', import.meta.url), 'utf8');
+  const code = extract(html, 'let timelineRefreshTimer = null;', 'function getTimelineApiCandidates()');
+  const elements = new Map(['kpi-structural-phi', 'kpi-structural-note', 'kpi-phi'].map(id => [id, { textContent: '' }]));
+  elements.get('kpi-phi').textContent = '5.00';
+  let stream;
+  let staleCallback;
+  class EventSource {
+    constructor(url) { this.url = url; stream = this; }
+    addEventListener(_name, callback) { this.onmodel = callback; }
+    close() { this.closed = true; }
+  }
+  const context = {
+    document: { getElementById: id => elements.get(id) },
+    window: { EventSource }, EventSource, URL,
+    getTimelineApiCandidates: () => ['https://backend.example/api/timeline'],
+    setTimeout: callback => { staleCallback = callback; return 1; },
+    clearTimeout() {}, console: { warn() {} }
+  };
+  const monitor = runInNewContext(`${code}; ({ start: startStructuralMonitor, stop: stopSystemicMonitor })`, context);
+  monitor.start();
+  assert.equal(stream.url, 'https://backend.example/api/model/highlight-stream');
+  stream.onmodel({ data: JSON.stringify({
+    status: 'available', phi: 18.51, calculatedAt: '2026-12-05T09:01:00Z',
+    social: { available: true, updatedAt: '2026-12-05T09:00:00Z' },
+    macro: { source: 'world_bank_v2', years: { Inflation: '2024' } }
+  }) });
+  assert.equal(elements.get('kpi-structural-phi').textContent, '18.51');
+  assert.equal(elements.get('kpi-phi').textContent, '5.00');
+  assert.match(elements.get('kpi-structural-note').textContent, /backend\.example.*Inflation: 2024.*proxies/);
+  staleCallback();
+  assert.match(elements.get('kpi-structural-note').textContent, /stale/);
+  stream.onerror();
+  assert.match(elements.get('kpi-structural-note').textContent, /disconnected.*stale/);
+  stream.onmodel({ data: '{"status":"unavailable"}' });
+  assert.equal(elements.get('kpi-structural-phi').textContent, '--');
+  assert.match(elements.get('kpi-structural-note').textContent, /unavailable/);
+  monitor.stop();
+  assert.equal(stream.closed, true);
+});
+
 test('trajectory covers calendar days without inventing missing readings', () => {
   const html = readFileSync(new URL('../systemic-risk.html', import.meta.url), 'utf8');
   const code = extract(html, 'function normalizeRollingTimeline(', '        function renderChart(');
