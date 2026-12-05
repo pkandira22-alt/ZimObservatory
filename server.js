@@ -7176,6 +7176,85 @@ app.get('/api/model/live-parameters', async (req, res) => {
   }
 });
 
+const structuralHighlightClients = new Set();
+let structuralHighlightTimer = null;
+let structuralHighlightInFlight = null;
+let structuralHighlightLatest = null;
+
+function refreshStructuralHighlight() {
+  if (structuralHighlightInFlight) return structuralHighlightInFlight;
+  structuralHighlightInFlight = (async () => {
+    try {
+      const inputs = await gatherLiveModelAndStructuralInputs();
+      const model = computeLiveModelParameters(inputs);
+      if (!Number.isFinite(model.derived?.phi)) throw new Error('Structural durability unavailable');
+      const packet = {
+        status: 'available',
+        phi: model.derived.phi,
+        calculatedAt: model.updatedAt,
+        social: {
+          available: Boolean(inputs.socialPayload?.available),
+          updatedAt: inputs.socialPayload?.updatedAt || null
+        },
+        macro: {
+          source: model.macro.source,
+          years: inputs.layer2Macro?.years || {}
+        }
+      };
+      structuralHighlightLatest = packet;
+      return packet;
+    } finally {
+      structuralHighlightInFlight = null;
+    }
+  })();
+  return structuralHighlightInFlight;
+}
+
+async function broadcastStructuralHighlight() {
+  try {
+    const packet = await refreshStructuralHighlight();
+    for (const client of structuralHighlightClients) {
+      client.write(`event: model\ndata: ${JSON.stringify(packet)}\n\n`);
+    }
+  } catch (error) {
+    console.warn('[Structural highlight] Refresh failed:', error.message);
+    structuralHighlightLatest = null;
+    for (const client of structuralHighlightClients) {
+      client.write(`event: model\ndata: ${JSON.stringify({ status: 'unavailable' })}\n\n`);
+    }
+  } finally {
+    if (structuralHighlightClients.size) {
+      structuralHighlightTimer = setTimeout(broadcastStructuralHighlight, 60000);
+      structuralHighlightTimer.unref();
+    }
+  }
+}
+
+app.get('/api/model/highlight-stream', (req, res) => {
+  res.set({
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no'
+  });
+  res.flushHeaders();
+  structuralHighlightClients.add(res);
+  const heartbeat = setInterval(() => res.write(': keepalive\n\n'), 25000);
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    structuralHighlightClients.delete(res);
+    if (!structuralHighlightClients.size && structuralHighlightTimer) {
+      clearTimeout(structuralHighlightTimer);
+      structuralHighlightTimer = null;
+    }
+  });
+  if (structuralHighlightClients.size === 1 && !structuralHighlightInFlight) {
+    broadcastStructuralHighlight();
+  } else if (structuralHighlightLatest) {
+    res.write(`event: model\ndata: ${JSON.stringify(structuralHighlightLatest)}\n\n`);
+  }
+});
+
 app.get('/api/structural/provincial-telemetry', async (req, res) => {
   try {
     const inputs = await gatherLiveModelAndStructuralInputs();

@@ -49,6 +49,8 @@ The structural telemetry page's `Φ_struct` is calculated from the structural mo
 
 The home page's Live Telemetry Highlights card also uses `Φ_struct` from `/api/model/live-parameters`, independently of the crisis-risk timeline and simulator what-if settings. It shows `--` if the model response is unavailable or has no numeric structural estimate. The estimate can include baseline and proxy inputs and is not a direct measurement.
 
+The highlights card subscribes to `/api/model/highlight-stream`, which shares one structural model refresh across connected clients approximately every minute, after the previous refresh finishes. It reports the calculation time, social sample time, World Bank observation years where available, and stream interruptions; source caches and publication schedules still limit freshness. The existing model HTTP refresh remains a fallback. Realized Praxis comes only from valid survey responses, not the structural proxy; the browser retries the survey every minute even after an initial failure and reports when it is unavailable. A published sheet can itself lag behind submissions.
+
 When `https://e-portal.parlzim.gov.zw/hansards` (or a configured `HANSARD_PORTAL_URL`) returns indexable parliamentary text (`HTTP 200`), both `stream_server.py` and `server.js` also compute a dependency-free TF-IDF cosine-similarity `hansard_friction` score (`40–100`) and switch live FSI to the 4-factor weights `0.35 × (100 − Φ) + 0.30 × projected crisis risk + 0.20 × macro stress proxy + 0.15 × hansard_friction`. If the portal returns a Cloudflare challenge (`HTTP 403`), you can run a local FlareSolverr container and set `FLARESOLVERR_URL=http://localhost:8191/v1`:
 
 ```sh

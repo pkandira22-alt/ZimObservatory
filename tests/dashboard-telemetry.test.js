@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import express from 'express';
 
 function extract(source, start, end) {
   const first = source.indexOf(start);
@@ -56,6 +57,7 @@ test('hero structural durability follows the model endpoint and clears on failur
     fetch: async () => ({ ok: true, json: async () => response }),
     apiEndpoint: path => path,
     lastLiveModelSyncMs: 0,
+    structuralHighlightStreamConnected: false,
     applyLiveModelParametersPayload() {},
     console: { warn() {} }
   };
@@ -76,6 +78,162 @@ test('hero structural durability follows the model endpoint and clears on failur
   response = { available: true, parameters: {}, derived: { phi: null } };
   await fetchModel();
   assert.equal(elements.get('hscDurability').textContent, '--');
+});
+
+test('structural highlight stream shares refreshes and reports failures without leaking survey data', async () => {
+  const source = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  const code = extract(source, 'const structuralHighlightClients = new Set();', "app.get('/api/structural/provincial-telemetry'");
+  const packets = [];
+  let fetchCount = 0;
+  let fail = false;
+  const routes = {};
+  const context = {
+    app: { get: (path, handler) => { routes[path] = handler; } },
+    gatherLiveModelAndStructuralInputs: async () => {
+      fetchCount++;
+      if (fail) throw new Error('feed failed');
+      return {
+        socialPayload: { available: true, updatedAt: '2026-12-05T09:00:00Z' },
+        layer2Macro: { years: { Inflation: '2024' } },
+        surveyTelemetry: { whistleblowerReports: [{ narrative: 'private' }] }
+      };
+    },
+    computeLiveModelParameters: () => ({
+      derived: { phi: 18.51 },
+      updatedAt: '2026-12-05T09:01:00Z',
+      macro: { source: 'world_bank_v2' }
+    }),
+    console: { warn() {} },
+    setTimeout: () => ({ unref() {} }),
+    clearTimeout() {},
+    setInterval: () => 1,
+    clearInterval() {}
+  };
+  const helpers = runInNewContext(`${code}; ({ refreshStructuralHighlight, broadcastStructuralHighlight, structuralHighlightClients })`, context);
+  const [first, second] = await Promise.all([helpers.refreshStructuralHighlight(), helpers.refreshStructuralHighlight()]);
+  assert.equal(fetchCount, 1);
+  assert.equal(first, second);
+  assert.equal(first.phi, 18.51);
+  assert.equal(first.social.updatedAt, '2026-12-05T09:00:00Z');
+  assert.equal(first.macro.years.Inflation, '2024');
+  assert.equal(JSON.stringify(first).includes('private'), false);
+
+  helpers.structuralHighlightClients.add({ write: value => packets.push(value) });
+  await helpers.broadcastStructuralHighlight();
+  assert.match(packets.at(-1), /"status":"available"/);
+  fail = true;
+  await helpers.broadcastStructuralHighlight();
+  assert.match(packets.at(-1), /"status":"unavailable"/);
+});
+
+test('structural highlight SSE delivers the same shared refresh to connected clients', async () => {
+  const source = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  const code = extract(source, 'const structuralHighlightClients = new Set();', "app.get('/api/structural/provincial-telemetry'");
+  const app = express();
+  let fetchCount = 0;
+  let resolveInputs;
+  const pendingInputs = new Promise(resolve => { resolveInputs = resolve; });
+  const context = {
+    app,
+    gatherLiveModelAndStructuralInputs: async () => { fetchCount++; return pendingInputs; },
+    computeLiveModelParameters: () => ({ derived: { phi: 18.51 }, updatedAt: '2026-12-05T09:01:00Z', macro: { source: 'baseline' } }),
+    console, setTimeout, clearTimeout, setInterval, clearInterval
+  };
+  runInNewContext(code, context);
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const url = `http://127.0.0.1:${server.address().port}/api/model/highlight-stream`;
+  const controllers = [new AbortController(), new AbortController()];
+  try {
+    const responses = await Promise.all(controllers.map(controller => fetch(url, { signal: controller.signal })));
+    assert.equal(fetchCount, 1);
+    resolveInputs({ socialPayload: null, layer2Macro: null });
+    const chunks = await Promise.all(responses.map(async response => {
+      assert.match(response.headers.get('content-type'), /text\/event-stream/);
+      const { value } = await response.body.getReader().read();
+      return new TextDecoder().decode(value);
+    }));
+    for (const chunk of chunks) {
+      assert.match(chunk, /event: model/);
+      assert.match(chunk, /"phi":18\.51/);
+    }
+    assert.equal(fetchCount, 1);
+  } finally {
+    controllers.forEach(controller => controller.abort());
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('streamed structural estimate keeps survey-only Praxis and marks disconnection', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const code = extract(html, 'let structuralHighlightStreamConnected = false;', 'function mergeSurveyWhistleblowerReports(');
+  const elements = new Map(
+    ['hscOagLeakage', 'hscCrisisRisk', 'hscDurability', 'hscDurabilityNote', 'hscPraxisYield', 'hscPraxisNote', 'hscLiveStatus']
+      .map(id => [id, { textContent: '' }])
+  );
+  let stream;
+  class EventSource {
+    constructor() { stream = this; }
+    addEventListener(_name, callback) { this.onmodel = callback; }
+    close() {}
+  }
+  const context = {
+    window: { EventSource, addEventListener() {} }, EventSource,
+    document: { getElementById: id => elements.get(id) },
+    apiEndpoint: path => path, setTimeout: () => 1, clearTimeout() {},
+    console: { warn() {} }
+  };
+  const { init, update } = runInNewContext(`${code}; ({ init: initStructuralHighlightStream, update: updateLiveTelemetryHighlights })`, context);
+  init();
+  update({ praxisYield: null, responseCount: 0 });
+  stream.onmodel({ data: JSON.stringify({
+    status: 'available', phi: 18.51, calculatedAt: '2026-12-05T09:01:00Z',
+    social: { available: true, updatedAt: '2026-12-05T09:00:00Z' },
+    macro: { source: 'world_bank_v2', years: { Inflation: '2024' } }
+  }) });
+  assert.equal(elements.get('hscDurability').textContent, 'Φ 18.5');
+  assert.match(elements.get('hscDurabilityNote').textContent, /Inflation: 2024/);
+  assert.equal(elements.get('hscPraxisYield').textContent, '--');
+  assert.equal(elements.get('hscPraxisNote').textContent, 'Awaiting valid survey responses');
+  stream.onerror();
+  assert.match(elements.get('hscDurabilityNote').textContent, /disconnected.*stale/);
+  update({ praxisYield: null, surveyUnavailable: true });
+  assert.equal(elements.get('hscPraxisNote').textContent, 'Survey unavailable; retrying');
+});
+
+test('survey polling retries after the initial sync fails', async () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const code = extract(html, 'async function syncExternalSheet(', 'function parseSurveyCsvRowsClient(');
+  let timerCallback;
+  let available = false;
+  const patches = [];
+  const received = [];
+  const context = {
+    liveSyncTimer: null,
+    setInterval: callback => { timerCallback = callback; return 1; },
+    document: { getElementById: id => id === 'sheetUrl' ? { value: 'https://docs.google.com/sheet' } : null },
+    resolveSurveyCsvUrl: url => url,
+    localStorage: { setItem() {} },
+    DEFAULT_SURVEY_SHEET_URL: 'https://docs.google.com/sheet',
+    DEFAULT_SURVEY_PUBLISHED_KEY: 'test',
+    URLSearchParams, Date,
+    hasLocalSurveyOverride: false,
+    updateLiveTelemetryHighlights: patch => patches.push(patch),
+    apiEndpoint: path => path,
+    fetch: async url => url.startsWith('/api/')
+      ? { ok: available, json: async () => ({ connected: true, responseCount: 1, praxisYield: 0.9 }) }
+      : { ok: false, status: 503 },
+    applyParsedSurveyResult: data => received.push(data),
+    console: { warn() {} }
+  };
+  const sync = runInNewContext(`${code}; syncExternalSheet`, context);
+  await sync(true);
+  assert.equal(patches.at(-1).surveyUnavailable, true);
+  assert.equal(typeof timerCallback, 'function');
+  available = true;
+  await timerCallback();
+  assert.equal(received[0].praxisYield, 0.9);
 });
 
 test('trajectory covers calendar days without inventing missing readings', () => {
