@@ -210,7 +210,7 @@ export function buildTelemetryGroups(data, at = new Date().toISOString()) {
         period,
         status,
         diag?.lineage || 'Empirical live feed',
-        diag?.source_title || 'Policy Administration Telemetry'
+        diag?.source_name || diag?.source_title || 'Policy Administration Telemetry'
       );
       if (typeof diag?.z_score === 'number' && Number.isFinite(diag.z_score)) {
         add(
@@ -222,64 +222,95 @@ export function buildTelemetryGroups(data, at = new Date().toISOString()) {
           period,
           status,
           'Spatio-temporal z-score',
-          diag?.source_title || 'Policy Administration Telemetry'
+          diag?.source_name || diag?.source_title || 'Policy Administration Telemetry'
         );
       }
     }
     const fourW = policyAdmin.diagnosis;
     if (fourW) {
-      const counts = fourW.summary || {};
+      const counts = fourW.counts || fourW.summary || {};
+      const problemsIdentified =
+        typeof counts.problemsIdentified === 'number'
+          ? counts.problemsIdentified
+          : typeof counts.problems_identified === 'number'
+            ? counts.problems_identified
+            : (fourW.problems?.length ?? 0);
+      const generatedAt = fourW.generatedAt || fourW.generated_at || updatedAt;
       add(
         'Telemetry_Policy_4W_Diagnosis',
         ['summary', 'problems_identified'],
         'System Dynamics problems identified',
-        typeof counts.problems_identified === 'number' ? counts.problems_identified : (fourW.problems?.length ?? 0),
+        problemsIdentified,
         'problems',
-        fourW.generated_at || updatedAt,
-        fourW.status || 'ok',
+        generatedAt,
+        fourW.status || fourW.mode || 'ok',
         'System Dynamics 4W Engine',
         'Policy Administration 4W Diagnosis'
       );
-      for (const cluster of fourW.cluster_stress || []) {
+      const clusters = fourW.systemDynamics?.clusterBreakdown || fourW.cluster_stress || [];
+      for (const cluster of clusters) {
         if (!cluster?.cluster) continue;
+        const stressVal =
+          typeof cluster.stressScore === 'number' && Number.isFinite(cluster.stressScore)
+            ? cluster.stressScore
+            : typeof cluster.stress_score === 'number' && Number.isFinite(cluster.stress_score)
+              ? cluster.stress_score
+              : null;
+        const anomaliesNum = cluster.anomalyCount ?? cluster.anomalies ?? 0;
+        const blindSpotsNum = cluster.missingCount ?? cluster.blind_spots ?? 0;
         add(
           'Telemetry_Policy_4W_Diagnosis',
           ['cluster', cluster.cluster],
           `Cluster Stress — ${cluster.cluster}`,
-          typeof cluster.stress_score === 'number' && Number.isFinite(cluster.stress_score) ? cluster.stress_score : null,
+          stressVal,
           'stress_index',
-          fourW.generated_at || updatedAt,
-          cluster.severity || 'normal',
-          `${cluster.anomalies || 0} anomalies / ${cluster.blind_spots || 0} blind spots`,
+          generatedAt,
+          cluster.status || cluster.severity || 'normal',
+          `${anomaliesNum} anomalies / ${blindSpotsNum} blind spots`,
           'System Dynamics Cluster Stress'
         );
       }
       for (const problem of (fourW.problems || []).slice(0, 60)) {
         const pid = problem?.id || `${problem?.who?.ministry || 'unknown'}:${problem?.when?.period || ''}:${problem?.what?.indicator || ''}`;
+        const dyn = problem?.systemDynamics || problem?.system_dynamics || {};
+        const loopCode = dyn.loopCode || dyn.loop_id || '';
+        const loopName = dyn.loopName || dyn.loop_name || 'Policy Administration 4W Diagnosis';
+        const problemKind = problem?.what?.problem_type || problem?.category || 'signal';
         const label = [
           problem?.who?.ministry || 'Ministry',
           problem?.where?.locality || 'National',
-          problem?.what?.problem_type || 'signal',
-          problem?.system_dynamics?.loop_id || '',
+          problemKind,
+          loopCode,
         ].filter(Boolean).join(' | ');
+        const whatSummary = problem?.what?.problemStatement || problem?.what?.summary || '';
         const detail = [
           problem?.who?.summary ? `WHO: ${problem.who.summary}` : '',
           problem?.where?.summary ? `WHERE: ${problem.where.summary}` : '',
-          problem?.what?.summary ? `WHAT: ${problem.what.summary}` : '',
+          whatSummary ? `WHAT: ${whatSummary}` : '',
           problem?.when?.summary ? `WHEN: ${problem.when.summary}` : '',
         ].filter(Boolean).join(' ; ');
+        const zVal =
+          typeof problem?.what?.zScore === 'number' && Number.isFinite(problem.what.zScore)
+            ? problem.what.zScore
+            : typeof problem?.what?.z_score === 'number' && Number.isFinite(problem.what.z_score)
+              ? problem.what.z_score
+              : null;
+        const obsVal =
+          typeof problem?.what?.value === 'number' && Number.isFinite(problem.what.value)
+            ? problem.what.value
+            : typeof problem?.what?.observed_value === 'number' && Number.isFinite(problem.what.observed_value)
+              ? problem.what.observed_value
+              : null;
         add(
           'Telemetry_Policy_4W_Diagnosis',
           ['problem', pid],
           label,
-          typeof problem?.what?.z_score === 'number' && Number.isFinite(problem.what.z_score)
-            ? problem.what.z_score
-            : (typeof problem?.what?.observed_value === 'number' ? problem.what.observed_value : null),
-          typeof problem?.what?.z_score === 'number' ? 'sigma' : (problem?.what?.unit || 'count'),
+          zVal !== null ? zVal : obsVal,
+          zVal !== null ? 'sigma' : (problem?.what?.unit || 'count'),
           problem?.when?.period || '',
           problem?.severity || 'moderate',
-          detail || (problem?.system_dynamics?.loop_name || 'System Dynamics 4W'),
-          problem?.system_dynamics?.loop_name || 'Policy Administration 4W Diagnosis'
+          detail || loopName,
+          loopName
         );
       }
     }
@@ -331,7 +362,10 @@ export async function publishTelemetrySnapshot({ providers, url, token, fetchImp
   const result = await response.json();
   const expected = Object.values(groups).reduce((sum, rows) => sum + rows.length, 0);
   if (result?.status !== 'success' || result.rowsWritten !== expected) {
-    throw new Error('Telemetry Sheets bridge did not confirm the snapshot');
+    const safeMsg = typeof result?.message === 'string' && result.message.trim()
+      ? result.message.trim().slice(0, 120)
+      : `status=${String(result?.status || 'unknown')}, rowsWritten=${String(result?.rowsWritten ?? 'none')}, expected=${expected}`;
+    throw new Error(`Telemetry Sheets bridge did not confirm the snapshot (${safeMsg})`);
   }
   return { rowsWritten: expected, failedSources: entries.filter(([, value]) => value === null).map(([name]) => name) };
 }

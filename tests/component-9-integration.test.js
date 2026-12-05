@@ -276,3 +276,56 @@ test('buildMinistryDeepDive drills from Ministry to Operating Units, Provinces, 
   assert.ok(quietMuni.scoped4W.what.includes('0 direct mentions'));
 });
 
+test('classifyMinistry routes Customs and Excise Tariff SIs to Finance rather than Local Government', () => {
+  assert.equal(
+    classifyMinistry('SI 2026-159 Customs and Excise (Tariff) (Amendment) Notice, 2026 (No. 16)'),
+    'Finance, Economic Development and Investment Promotion'
+  );
+});
+
+test('collectComponent9Telemetry and buildMinistryDeepDive stay resilient when Google News returns HTTP 503', async () => {
+  const allAfricaRss = `
+    <rss><channel>
+      <item><title>Harare City Council faces Commission of Inquiry over devolution and housing</title><link>https://allafrica.com/1</link></item>
+      <item><title>Treasury adjusts 2027 Budget as Finance Bill passes Parliament</title><link>https://allafrica.com/2</link></item>
+    </channel></rss>
+  `;
+  const bingDeepDiveRss = `
+    <rss><channel>
+      <item><title>City of Bulawayo council devolution water tariff hearings open</title><link>https://bing.com/news/1</link></item>
+    </channel></rss>
+  `;
+
+  const mockFetch = async (url) => {
+    if (url.includes('news.google.com')) {
+      return { ok: false, status: 503, text: async () => 'Service Unavailable' };
+    }
+    if (url.includes('allafrica.com')) {
+      return { ok: true, status: 200, text: async () => allAfricaRss };
+    }
+    if (url.includes('bing.com/news/search') && url.includes('Local')) {
+      return { ok: true, status: 200, text: async () => bingDeepDiveRss };
+    }
+    return { ok: false, status: 503, text: async () => '' };
+  };
+
+  const collected = await collectComponent9Telemetry({
+    fetchImpl: mockFetch,
+    now: '2026-12-05T12:00:00.000Z',
+  });
+  assert.equal(collected.sources.google_news_statutory.ok, false);
+  assert.equal(collected.sources.allafrica_zim.ok, true);
+  assert.equal(collected.summary.total_tracked_instruments_and_bills, 2);
+
+  const deepDive = await buildMinistryDeepDive(collected.records, {
+    ministry: 'Local Government, Public Works and National Housing',
+    fetchImpl: mockFetch,
+  });
+  assert.equal(deepDive.targetedSource.ok, true);
+  assert.equal(deepDive.targetedSource.providers.google_news.ok, false);
+  assert.equal(deepDive.targetedSource.providers.bing_news.ok, true);
+  assert.ok(deepDive.municipalities.some((m) => m.name === 'City of Bulawayo' && m.signalCount >= 1));
+  assert.ok(deepDive.municipalities.some((m) => m.name === 'City of Harare' && m.signalCount >= 1));
+});
+
+

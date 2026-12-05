@@ -11,9 +11,10 @@
 
 import crypto from 'node:crypto';
 
-const USER_AGENT = 'Mozilla/5.0 (compatible; KUVHURA-Observatory-Telemetry/1.1; +https://kuvhura.org)';
-const VERITAS_TIMEOUT_MS = 4500;
-const FEED_TIMEOUT_MS = 10000;
+const USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+const VERITAS_TIMEOUT_MS = 8000;
+const FEED_TIMEOUT_MS = 9000;
 const MAX_HISTORY = 30;
 const EWMA_ALPHA = 0.2;
 const DEFAULT_UPDATE_INTERVAL_MS = 5 * 60 * 1000;
@@ -24,6 +25,16 @@ export const GOOGLE_NEWS_STATUTORY_RSS_URL =
   'https://news.google.com/rss/search?q=%22Statutory+Instrument%22+OR+%22Government+Gazette%22+OR+Parliament+Bill+Zimbabwe&hl=en-ZW&gl=ZW&ceid=ZW:en';
 export const GOOGLE_NEWS_MINISTRY_POLICY_RSS_URL =
   'https://news.google.com/rss/search?q=Zimbabwe+Ministry+policy+OR+%22Local+Government%22+OR+%22Auditor+General%22+OR+devolution&hl=en-ZW&gl=ZW&ceid=ZW:en';
+export const ALLAFRICA_ZIM_RSS_URL =
+  'https://allafrica.com/tools/headlines/rdf/zimbabwe/headlines.rdf';
+export const PINDULA_ZIM_RSS_URL = 'https://news.pindula.co.zw/feed/';
+export const OPENPARLY_ZIM_RSS_URL = 'https://openparly.com/feed/';
+export const CITE_ZIM_RSS_URL = 'https://cite.org.zw/feed/';
+export const CHAT263_ZIM_RSS_URL = 'https://263chat.com/feed/';
+export const BING_NEWS_MINISTRY_RSS_URL =
+  'https://www.bing.com/news/search?q=Zimbabwe+ministry+government+policy&format=rss';
+export const BING_NEWS_COUNCIL_RSS_URL =
+  'https://www.bing.com/news/search?q=Harare+Bulawayo+council+devolution+Zimbabwe&format=rss';
 
 export const MINISTRY_CATALOG = [
   [
@@ -52,13 +63,15 @@ export const MINISTRY_CATALOG = [
     [
       'local government', 'rural district council', 'urban council', 'municipality',
       'city of harare', 'city of bulawayo', 'devolution', 'by-law', 'by-laws',
-      'tariff', 'public works', 'housing', 'mlgpw', 'council', 'mayor', 'vending',
+      'council tariff', 'water tariff', 'municipal rates', 'public works', 'housing',
+      'mlgpw', 'council', 'mayor', 'vending',
     ],
   ],
   [
     'Finance, Economic Development and Investment Promotion',
     [
-      'finance', 'treasury', 'budget', 'tax', 'imtt', 'paye', 'customs', 'zimra',
+      'finance', 'finance bill', 'treasury', 'budget', 'fiscal', 'appropriation', 'revenue',
+      'tax', 'imtt', 'paye', 'customs', 'customs and excise', 'excise', 'zimra',
       'reserve bank', 'rbz', 'zig', 'monetary', 'public debt', 'procurement', 'praz',
     ],
   ],
@@ -410,6 +423,7 @@ const COMPONENT_9_CACHE = {
   diagnosticsSummary: null,
   ministryStats: [],
   anomalies: [],
+  allItems: [],
   sources: null,
   stochasticStream: null,
   lastUpdateTime: null,
@@ -549,7 +563,8 @@ async function fetchTextSafe(url, timeoutMs, fetchImpl = fetch) {
     const response = await fetchImpl(url, {
       headers: {
         'User-Agent': USER_AGENT,
-        Accept: 'text/html,application/xhtml+xml,application/xml,text/xml;q=0.9,*/*;q=0.8',
+        Accept: 'application/rss+xml, application/xml, text/xml, text/html;q=0.9, */*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
       },
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -1239,28 +1254,63 @@ async function fetchTargetedDeepDiveItems({ ministry, municipality, unit }, fetc
   const shortUnit = unit && unit !== 'ALL' ? String(unit).split('(')[0].trim() : '';
   const shortMuni = municipality && municipality !== 'ALL' ? String(municipality).trim() : '';
 
-  const queryParts = ['Zimbabwe'];
+  const googleParts = ['Zimbabwe'];
+  const bingParts = ['Zimbabwe'];
   if (shortMuni) {
-    queryParts.push(`"${shortMuni}"`);
+    googleParts.push(`"${shortMuni}"`);
+    bingParts.push(shortMuni);
     if (shortMinistry && shortMinistry !== 'Zimbabwe Cabinet') {
-      queryParts.push(`(${shortMinistry} OR council OR policy OR service OR ministry)`);
+      googleParts.push(`(${shortMinistry} OR council OR policy OR service OR ministry)`);
+      bingParts.push(shortMinistry.split(/\s+/).slice(0, 2).join(' '));
     }
   } else if (shortUnit) {
-    queryParts.push(`"${shortUnit}"`);
+    googleParts.push(`"${shortUnit}"`);
+    bingParts.push(shortUnit);
   } else if (shortMinistry) {
-    queryParts.push(`("${shortMinistry}" OR "Ministry of ${shortMinistry}")`);
+    googleParts.push(`("${shortMinistry}" OR "Ministry of ${shortMinistry}")`);
+    bingParts.push(shortMinistry, 'ministry');
   }
 
-  const query = encodeURIComponent(queryParts.join(' '));
-  const url = `https://news.google.com/rss/search?q=${query}&hl=en-ZW&gl=ZW&ceid=ZW:en`;
-  const res = await fetchTextSafe(url, FEED_TIMEOUT_MS, fetchImpl);
+  const googleUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(googleParts.join(' '))}&hl=en-ZW&gl=ZW&ceid=ZW:en`;
+  const bingUrl = `https://www.bing.com/news/search?q=${encodeURIComponent(bingParts.join(' '))}&format=rss`;
+
+  const [googleRes, bingRes] = await Promise.all([
+    fetchTextSafe(googleUrl, FEED_TIMEOUT_MS, fetchImpl),
+    fetchTextSafe(bingUrl, FEED_TIMEOUT_MS, fetchImpl),
+  ]);
   const fetchedAt = new Date().toISOString();
 
-  const items = res.ok
-    ? parseRssItems(res.text, 'targeted_deep_dive', 'Google News ZW Targeted Unit/Municipality RSS', fetchedAt)
+  const googleItems = googleRes.ok
+    ? parseRssItems(googleRes.text, 'targeted_deep_dive', 'Google News ZW Targeted RSS', fetchedAt)
+    : [];
+  const bingItems = bingRes.ok
+    ? parseRssItems(bingRes.text, 'targeted_deep_dive', 'Bing News ZW Targeted RSS', fetchedAt)
     : [];
 
-  const payload = { ok: res.ok, url, items, error: res.error, fetchedAt };
+  const mergedItems = [];
+  const seenTitles = new Set();
+  for (const item of [...googleItems, ...bingItems]) {
+    const key = String(item.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!key || seenTitles.has(key)) continue;
+    seenTitles.add(key);
+    mergedItems.push(item);
+  }
+
+  const anyOk = googleRes.ok || bingRes.ok;
+  const activeUrl = googleItems.length > 0 ? googleUrl : bingItems.length > 0 ? bingUrl : googleUrl;
+  const errorMsg = anyOk ? null : [googleRes.error, bingRes.error].filter(Boolean).join(' | ');
+
+  const payload = {
+    ok: anyOk,
+    url: activeUrl,
+    items: mergedItems,
+    error: errorMsg,
+    fetchedAt,
+    providers: {
+      google_news: { ok: googleRes.ok, count: googleItems.length, error: googleRes.error },
+      bing_news: { ok: bingRes.ok, count: bingItems.length, error: bingRes.error },
+    },
+  };
   DEEP_DIVE_FEED_CACHE.set(cacheKey, { ts: Date.now(), data: payload });
   return payload;
 }
@@ -1303,7 +1353,7 @@ export async function buildMinistryDeepDive(records, options = {}) {
     baseItems.push(...list);
   }
 
-  // Enrich with live targeted unit/municipality RSS when not disabled
+  // Enrich with live targeted unit/municipality RSS when not disabled (Google News + Bing News resilient dual fetch)
   let targetedSource = { ok: false, count: 0, error: 'skipped', url: null };
   let targetedItems = [];
   if (!skipLiveFetch) {
@@ -1317,7 +1367,23 @@ export async function buildMinistryDeepDive(records, options = {}) {
       count: targeted.items.length,
       error: targeted.error,
       url: targeted.url,
+      providers: targeted.providers,
     };
+
+    // Cross-match the broader cached empirical Zimbabwe RSS corpus for any unit/municipality items linked to this portfolio
+    const ministryEntry = MINISTRY_CATALOG.find(([name]) => name === ministryName);
+    const unitCatalogForMatch =
+      MINISTRY_OPERATING_UNITS[ministryName] || MINISTRY_OPERATING_UNITS['Cross-Ministry / Unspecified'];
+    const matchTerms = new Set([
+      ...(ministryEntry ? ministryEntry[1] : []),
+      ...unitCatalogForMatch.flatMap((u) => u.keywords || []),
+    ]);
+    for (const item of COMPONENT_9_CACHE.allItems || []) {
+      const lowered = String(item.title || '').toLowerCase();
+      if (item.ministry === ministryName || Array.from(matchTerms).some((kw) => kw.length >= 4 && lowered.includes(kw))) {
+        baseItems.push(item);
+      }
+    }
   }
 
   // Merge & deduplicate empirical items
@@ -1720,12 +1786,31 @@ export async function collectComponent9Telemetry(options = {}) {
   const oagAuditAnchor = options.oagAuditAnchor || null;
   const ministryAnchors = options.ministryAnchors || {};
 
-  // Fetch Veritas Zimbabwe (direct primary source) + live Google News ZW statutory & ministry feeds in parallel
-  const [veritasSiRes, veritasBillsRes, rssStatutoryRes, rssMinistryRes] = await Promise.all([
+  // Fetch Veritas Zimbabwe (direct primary source) + resilient multi-source Zimbabwe policy RSS network in parallel
+  const [
+    veritasSiRes,
+    veritasBillsRes,
+    rssStatutoryRes,
+    rssMinistryRes,
+    allAfricaRes,
+    pindulaRes,
+    openParlyRes,
+    citeRes,
+    chat263Res,
+    bingMinistryRes,
+    bingCouncilRes,
+  ] = await Promise.all([
     fetchTextSafe(VERITAS_SI_URL, VERITAS_TIMEOUT_MS, fetchImpl),
     fetchTextSafe(VERITAS_BILLS_URL, VERITAS_TIMEOUT_MS, fetchImpl),
     fetchTextSafe(GOOGLE_NEWS_STATUTORY_RSS_URL, FEED_TIMEOUT_MS, fetchImpl),
     fetchTextSafe(GOOGLE_NEWS_MINISTRY_POLICY_RSS_URL, FEED_TIMEOUT_MS, fetchImpl),
+    fetchTextSafe(ALLAFRICA_ZIM_RSS_URL, FEED_TIMEOUT_MS, fetchImpl),
+    fetchTextSafe(PINDULA_ZIM_RSS_URL, FEED_TIMEOUT_MS, fetchImpl),
+    fetchTextSafe(OPENPARLY_ZIM_RSS_URL, FEED_TIMEOUT_MS, fetchImpl),
+    fetchTextSafe(CITE_ZIM_RSS_URL, FEED_TIMEOUT_MS, fetchImpl),
+    fetchTextSafe(CHAT263_ZIM_RSS_URL, FEED_TIMEOUT_MS, fetchImpl),
+    fetchTextSafe(BING_NEWS_MINISTRY_RSS_URL, FEED_TIMEOUT_MS, fetchImpl),
+    fetchTextSafe(BING_NEWS_COUNCIL_RSS_URL, FEED_TIMEOUT_MS, fetchImpl),
   ]);
 
   const veritasSiItems = veritasSiRes.ok
@@ -1740,9 +1825,39 @@ export async function collectComponent9Telemetry(options = {}) {
   const rssMinistryItems = rssMinistryRes.ok
     ? parseRssItems(rssMinistryRes.text, 'ministry_policy', 'Google News ZW Ministry Policy RSS', now)
     : [];
+  const allAfricaItems = allAfricaRes.ok
+    ? parseRssItems(allAfricaRes.text, 'ministry_policy', 'AllAfrica Zimbabwe RSS', now)
+    : [];
+  const pindulaItems = pindulaRes.ok
+    ? parseRssItems(pindulaRes.text, 'ministry_policy', 'Pindula News Zimbabwe RSS', now)
+    : [];
+  const openParlyItems = openParlyRes.ok
+    ? parseRssItems(openParlyRes.text, 'statutory_news', 'OpenParlyZW Parliamentary RSS', now)
+    : [];
+  const citeItems = citeRes.ok
+    ? parseRssItems(citeRes.text, 'ministry_policy', 'CITE Zimbabwe RSS', now)
+    : [];
+  const chat263Items = chat263Res.ok
+    ? parseRssItems(chat263Res.text, 'ministry_policy', '263Chat Zimbabwe RSS', now)
+    : [];
+  const bingMinistryItems = bingMinistryRes.ok
+    ? parseRssItems(bingMinistryRes.text, 'ministry_policy', 'Bing News ZW Ministry RSS', now)
+    : [];
+  const bingCouncilItems = bingCouncilRes.ok
+    ? parseRssItems(bingCouncilRes.text, 'ministry_policy', 'Bing News ZW Local Gov RSS', now)
+    : [];
 
   const veritasReachable = veritasSiRes.ok || veritasBillsRes.ok;
-  const rssReachable = rssStatutoryRes.ok || rssMinistryRes.ok;
+  const googleRssReachable = rssStatutoryRes.ok || rssMinistryRes.ok;
+  const zimRssReachable =
+    allAfricaRes.ok ||
+    pindulaRes.ok ||
+    openParlyRes.ok ||
+    citeRes.ok ||
+    chat263Res.ok ||
+    bingMinistryRes.ok ||
+    bingCouncilRes.ok;
+  const rssReachable = googleRssReachable || zimRssReachable;
   const anyFeedReachable = veritasReachable || rssReachable;
 
   // Deduplicate combined empirical items by normalized title
@@ -1751,8 +1866,15 @@ export async function collectComponent9Telemetry(options = {}) {
   for (const item of [
     ...veritasSiItems,
     ...veritasBillItems,
+    ...openParlyItems,
     ...rssStatutoryItems,
     ...rssMinistryItems,
+    ...allAfricaItems,
+    ...pindulaItems,
+    ...citeItems,
+    ...chat263Items,
+    ...bingMinistryItems,
+    ...bingCouncilItems,
   ]) {
     const key = item.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     if (!key || seenTitles.has(key)) continue;
@@ -1774,13 +1896,19 @@ export async function collectComponent9Telemetry(options = {}) {
 
   const primarySourceName = veritasReachable
     ? rssReachable
-      ? 'Veritas Zimbabwe + Google News ZW Statutory & Ministry RSS'
+      ? 'Veritas Zimbabwe + Zimbabwe Policy RSS Network'
       : 'Veritas Zimbabwe Statutory Instruments & Bills Trackers'
     : rssReachable
-      ? 'Google News ZW Statutory Instruments, Bills & Ministry Policy RSS'
-      : 'Veritas Zimbabwe & Google News ZW Policy Feeds (Unavailable)';
+      ? zimRssReachable
+        ? 'Zimbabwe Policy RSS Network (AllAfrica, Pindula, OpenParly, CITE, Bing)'
+        : 'Google News ZW Statutory Instruments, Bills & Ministry Policy RSS'
+      : 'Veritas Zimbabwe & Zimbabwe Policy Feeds (Unavailable)';
 
-  const primarySourceUrl = veritasReachable ? VERITAS_SI_URL : GOOGLE_NEWS_STATUTORY_RSS_URL;
+  const primarySourceUrl = veritasReachable
+    ? VERITAS_SI_URL
+    : allAfricaRes.ok
+      ? ALLAFRICA_ZIM_RSS_URL
+      : GOOGLE_NEWS_STATUTORY_RSS_URL;
   const primaryLineage = veritasReachable ? 'Measured Directly' : 'Proxy / Estimate';
 
   const records = [];
@@ -1935,6 +2063,41 @@ export async function collectComponent9Telemetry(options = {}) {
       count: rssMinistryItems.length,
       error: rssMinistryRes.error,
     },
+    allafrica_zim: {
+      ok: allAfricaRes.ok,
+      count: allAfricaItems.length,
+      error: allAfricaRes.error,
+    },
+    pindula_zim: {
+      ok: pindulaRes.ok,
+      count: pindulaItems.length,
+      error: pindulaRes.error,
+    },
+    openparly_zim: {
+      ok: openParlyRes.ok,
+      count: openParlyItems.length,
+      error: openParlyRes.error,
+    },
+    cite_zim: {
+      ok: citeRes.ok,
+      count: citeItems.length,
+      error: citeRes.error,
+    },
+    chat263_zim: {
+      ok: chat263Res.ok,
+      count: chat263Items.length,
+      error: chat263Res.error,
+    },
+    bing_news_ministry: {
+      ok: bingMinistryRes.ok,
+      count: bingMinistryItems.length,
+      error: bingMinistryRes.error,
+    },
+    bing_news_council: {
+      ok: bingCouncilRes.ok,
+      count: bingCouncilItems.length,
+      error: bingCouncilRes.error,
+    },
     primary_source: primarySourceName,
     lineage: primaryLineage,
   };
@@ -1953,6 +2116,7 @@ export async function collectComponent9Telemetry(options = {}) {
     diagnosticsSummary,
     ministryStats,
     anomalies,
+    allItems: dedupedItems,
     sources,
     stochastic_stream: {
       cross_ministry_admin_friction: updatedStream,
@@ -1987,6 +2151,7 @@ export async function updateComponent9Cache(options = {}) {
       COMPONENT_9_CACHE.diagnosticsSummary = result.diagnosticsSummary;
       COMPONENT_9_CACHE.ministryStats = result.ministryStats;
       COMPONENT_9_CACHE.anomalies = result.anomalies;
+      COMPONENT_9_CACHE.allItems = Array.isArray(result.allItems) ? result.allItems : [];
       COMPONENT_9_CACHE.sources = result.sources;
       COMPONENT_9_CACHE.stochasticStream =
         result.stochastic_stream.cross_ministry_admin_friction;

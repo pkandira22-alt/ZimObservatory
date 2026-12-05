@@ -161,3 +161,61 @@ test('Policy Administration & 4W System Dynamics records populate dedicated Shee
   assert.ok(probRow[7].includes('WHO:') && probRow[7].includes('WHERE:') && probRow[7].includes('WHAT:') && probRow[7].includes('WHEN:'));
 });
 
+test('Policy Administration camelCase live 4W diagnosis output populates Telemetry_Policy_4W_Diagnosis', () => {
+  const groups = buildTelemetryGroups({
+    policyAdmin: {
+      available: true,
+      updatedAt: '2026-12-05T10:00:00Z',
+      summary: { status: 'healthy', trackedSignals: 88, activeMinistries: 18 },
+      diagnostics: [
+        {
+          space_time_key: 'Finance|National|2026-12',
+          ministry: 'Finance, Economic Development and Investment Promotion',
+          locality: 'National',
+          period: '2026-12',
+          indicator: 'Tracked Statutory Instruments, Bills & Policy Signals',
+          value: 12,
+          unit: 'count',
+          z_score: 2.1,
+          anomaly_flag: true,
+          missing_data_flag: false,
+          status: 'live',
+          lineage: 'Measured Directly',
+          source_name: 'Veritas Zimbabwe + Zimbabwe Policy RSS Network',
+        },
+      ],
+      diagnosis: {
+        mode: 'full_4w',
+        generatedAt: '2026-12-05T10:00:00Z',
+        counts: { problemsIdentified: 3 },
+        systemDynamics: {
+          clusterBreakdown: [
+            { cluster: 'Fiscal & Economic', stressScore: 68, status: 'CRITICAL', anomalyCount: 2, missingCount: 1 },
+          ],
+        },
+        problems: [
+          {
+            id: 'pol_admin_abc',
+            severity: 'CRITICAL',
+            category: 'anomaly_surge',
+            who: { ministry: 'Finance, Economic Development and Investment Promotion', summary: 'Treasury & ZIMRA' },
+            where: { locality: 'National', summary: 'Harare' },
+            what: { indicator: 'SI Count', value: 12, unit: 'count', zScore: 2.1, problemStatement: 'Statistical surge (+2.10σ)' },
+            when: { period: '2026-12', summary: '2026-12-05' },
+            systemDynamics: { loopCode: 'R1', loopName: 'Statutory & Legislative Escalation Loop' },
+          },
+        ],
+      },
+    },
+  }, '2026-12-05T10:00:00Z');
+
+  assert.equal(groups.Telemetry_Policy_4W_Diagnosis.find(r => r[2] === 'System Dynamics problems identified')[3], 3);
+  assert.equal(groups.Telemetry_Policy_4W_Diagnosis.find(r => r[2] === 'Cluster Stress — Fiscal & Economic')[3], 68);
+  const probRow = groups.Telemetry_Policy_4W_Diagnosis.find(r => r[2].includes('R1'));
+  assert.ok(probRow);
+  assert.equal(probRow[3], 2.1);
+  assert.ok(probRow[7].includes('WHAT: Statistical surge (+2.10σ)'));
+  assert.equal(groups.Telemetry_Policy_Admin.find(r => r[2].includes('Tracked Statutory'))[8], 'Veritas Zimbabwe + Zimbabwe Policy RSS Network');
+});
+
+
