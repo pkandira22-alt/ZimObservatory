@@ -6715,16 +6715,18 @@ function computeStructuralProvincialTelemetry({
   const baseAvgIefr = ZIMBABWE_PROVINCIAL_BASELINES.reduce((s, p) => s + p.baseIefr, 0) / ZIMBABWE_PROVINCIAL_BASELINES.length;
   const iefrPctDelta = round1(((avgIefr - baseAvgIefr) / baseAvgIefr) * 100);
 
-  const basePhi = Number.isFinite(Number(latestTimelineEntry?.phi))
-    ? Number(latestTimelineEntry.phi)
-    : (Number.isFinite(Number(liveModelParams?.derived?.phi)) ? Number(liveModelParams.derived.phi) : 37.4);
+  const basePhi = Number.isFinite(liveModelParams?.derived?.phi)
+    ? liveModelParams.derived.phi
+    : null;
   const praxisYieldRaw = Number.isFinite(Number(liveModelParams?.derived?.praxis))
     ? Number(liveModelParams.derived.praxis)
     : 0.89;
   const praxisYieldPct = round1(clampRange(praxisYieldRaw * 100, 5, 99.9));
   // Adjusted Regime Durability discounts base Phi by live structural extraction/securitization/coercion drag
   const structuralDrag = clampRange((avgIefr - 2.0) * 3.8 + (avgRsr - 1.5) * 3.2 + (avgClp - 0.5) * 14.0, 2.0, 22.0);
-  const adjustedPhi = round2(clampRange(basePhi - structuralDrag, 5.0, 95.0));
+  const adjustedPhi = basePhi === null
+    ? null
+    : round2(clampRange(basePhi - structuralDrag, 5.0, 95.0));
 
   return {
     available: true,
@@ -6736,9 +6738,10 @@ function computeStructuralProvincialTelemetry({
     sampledPlatforms: Array.isArray(socialPayload?.sampledPlatforms) ? socialPayload.sampledPlatforms : [],
     layer2Macro: layer2Macro || null,
     summary: {
-      basePhi: Number(basePhi.toFixed(3)),
+      basePhi: basePhi === null ? null : Number(basePhi.toFixed(3)),
+      basePhiSource: basePhi === null ? null : 'structural_model',
       praxisYieldPct,
-      adjustedPhi: Number(adjustedPhi.toFixed(3)),
+      adjustedPhi: adjustedPhi === null ? null : Number(adjustedPhi.toFixed(3)),
       iefr: {
         value: avgIefr,
         deltaPct: iefrPctDelta,

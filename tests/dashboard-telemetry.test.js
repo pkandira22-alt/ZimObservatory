@@ -313,7 +313,30 @@ test('structural provincial telemetry maps all 10 Zimbabwe provinces and respond
   assert.ok(masvingo && masvingo.landPortalMatches === 1 && masvingo.socialMentions === 1);
   assert.ok(masvingo.rsrDelta > 0);
   assert.ok(harare && harare.socialMentions === 1 && harare.iefrDelta > 0);
+  assert.equal(provincial.summary.basePhi, liveModelParams.derived.phi);
+  assert.equal(provincial.summary.basePhiSource, 'structural_model');
   assert.ok(provincial.summary.adjustedPhi < provincial.summary.basePhi);
+});
+
+test('structural durability does not substitute a Bayesian timeline value when structural inputs are missing', () => {
+  const source = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  const code = extract(
+    source,
+    'const MODEL_SIGNAL_BUCKET_REGEX =',
+    '\nasync function gatherLiveModelAndStructuralInputs()'
+  );
+  const { computeStructuralProvincialTelemetry } = runInNewContext(
+    `${code}; ({ computeStructuralProvincialTelemetry })`,
+    { Object, Array, Number, String, Math, Date }
+  );
+
+  const result = computeStructuralProvincialTelemetry({
+    latestTimelineEntry: { phi: 18.5 }
+  });
+
+  assert.equal(result.summary.basePhi, null);
+  assert.equal(result.summary.basePhiSource, null);
+  assert.equal(result.summary.adjustedPhi, null);
 });
 
 test('X feed refreshes via live public index before stale cache when X API v2 returns HTTP 402', () => {

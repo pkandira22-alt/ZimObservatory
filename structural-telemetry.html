@@ -172,18 +172,22 @@
             </div>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; text-align: center;">
                 <div style="background: #070B14; padding: 12px; border-radius: 8px; border: 1px solid var(--border-soft);">
-                    <div style="font-size: 10px; color: var(--text-muted);">Base Regime Durability (&Phi;)</div>
-                    <div id="basePhiDisplay" style="font-size: 18px; font-weight: 800; color: #f87171; margin-top: 4px;">37.400</div>
+                    <div style="font-size: 10px; color: var(--text-muted);">Structural Model Estimate (&Phi;<sub>struct</sub>)</div>
+                    <div id="basePhiDisplay" style="font-size: 18px; font-weight: 800; color: #f87171; margin-top: 4px;">--</div>
+                    <div id="basePhiNote" style="font-size: 9px; color: var(--text-muted); margin-top: 4px;">Awaiting structural model inputs</div>
                 </div>
                 <div style="background: #070B14; padding: 12px; border-radius: 8px; border: 1px solid var(--border-soft);">
                     <div style="font-size: 10px; color: var(--text-muted);">Realized Praxis Yield</div>
-                    <div id="praxisYieldDisplay" style="font-size: 18px; font-weight: 800; color: #4ade80; margin-top: 4px;">88.7%</div>
+                    <div id="praxisYieldDisplay" style="font-size: 18px; font-weight: 800; color: #4ade80; margin-top: 4px;">--</div>
                 </div>
                 <div style="background: #070B14; padding: 12px; border-radius: 8px; border: 1px solid var(--border-soft);">
-                    <div style="font-size: 10px; color: var(--text-muted);">Adjusted Durability (&Phi;<sub>adj</sub>)</div>
-                    <div id="adjustedPhiDisplay" style="font-size: 18px; font-weight: 800; color: #f59e0b; margin-top: 4px;">24.150</div>
+                    <div style="font-size: 10px; color: var(--text-muted);">Adjusted Structural Estimate (&Phi;<sub>adj</sub>)</div>
+                    <div id="adjustedPhiDisplay" style="font-size: 18px; font-weight: 800; color: #f59e0b; margin-top: 4px;">--</div>
                 </div>
             </div>
+            <p style="font-size: 10px; color: var(--text-muted); margin-top: 10px;">
+                These are distinct model outputs, not competing measurements: &Phi;<sub>struct</sub> uses structural inputs, while &Phi;<sub>bayes</sub> is the social-signal posterior shown on Systemic Risk. Forecast/backtest results are not current readings. Compare values only when the model, source, and update time match.
+            </p>
         </section>
 
         <!-- ADVANCED STRUCTURAL PREDICTORS MODULE -->
@@ -473,6 +477,16 @@
             if (Number.isFinite(s.basePhi)) {
                 const el = document.getElementById("basePhiDisplay");
                 if (el) el.textContent = Number(s.basePhi).toFixed(3);
+                const note = document.getElementById("basePhiNote");
+                if (note) {
+                    const updated = payload.updatedAt ? new Date(payload.updatedAt).toLocaleString() : "time unavailable";
+                    note.textContent = `${s.basePhiSource === "structural_model" ? "Structural model" : "Source unavailable"} · Updated ${updated}`;
+                }
+            } else {
+                const el = document.getElementById("basePhiDisplay");
+                if (el) el.textContent = "--";
+                const note = document.getElementById("basePhiNote");
+                if (note) note.textContent = "Structural model inputs unavailable";
             }
             if (Number.isFinite(s.praxisYieldPct)) {
                 const el = document.getElementById("praxisYieldDisplay");
@@ -600,7 +614,6 @@
             renderProvincialChart(provinces);
 
             updateForecastDisplay({
-                regimeDurability: s.basePhi,
                 updatedAt: payload.updatedAt,
                 layer2Macro: payload.layer2Macro,
                 telemetry: {
@@ -740,11 +753,6 @@
             const forecastCard = document.querySelector("#outOfSampleForecastPanel");
             const statusLabel = document.getElementById("streamStatusLabel");
             if (statusLabel) statusLabel.textContent = "Live Telemetry Active";
-
-            if (state.regimeDurability !== undefined && Number.isFinite(Number(state.regimeDurability))) {
-                const basePhi = document.getElementById("basePhiDisplay");
-                if (basePhi) basePhi.textContent = Number(state.regimeDurability).toFixed(3);
-            }
 
             if (forecastCard) {
                 const updatedText = state.updatedAt ? ` · Updated ${escapeHtml(new Date(state.updatedAt).toLocaleString())}` : "";
