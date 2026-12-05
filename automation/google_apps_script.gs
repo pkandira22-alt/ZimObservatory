@@ -35,9 +35,67 @@ var TELEMETRY_TABS = [
   "Telemetry_Social", "Telemetry_Dual_Engine", "Telemetry_Depth",
   "Telemetry_Spatial", "Telemetry_Treasury", "Telemetry_Audit_Oversight",
   "Telemetry_Land", "Telemetry_Time_Series", "Telemetry_Forecast",
-  "Telemetry_Parliament", "Telemetry_Macro", "Telemetry_ZIMSTAT_Spatial"
+  "Telemetry_Parliament", "Telemetry_Macro", "Telemetry_ZIMSTAT_Spatial",
+  "Telemetry_Policy_Admin", "Telemetry_Policy_4W_Diagnosis"
 ];
 var TELEMETRY_HEADERS = ["Key", "Synced At", "Metric", "Value", "Unit", "Period", "Status", "Lineage", "Source"];
+var KUVHURA_SHEET_THEME = {
+  headerBg: "#1E293B",
+  headerFg: "#F8FAFC",
+  accentGold: "#D4AF37",
+  primaryPolicyTab: "PolicyAdminMinistries"
+};
+
+function styleTelemetryHeader_(sheet, columnCount) {
+  if (!sheet) return;
+  var cols = columnCount || (typeof sheet.getLastColumn === "function" ? sheet.getLastColumn() : 0);
+  if (!cols || cols < 1) return;
+  var headerRange = sheet.getRange(1, 1, 1, cols);
+  if (typeof headerRange.setBackground === "function") {
+    headerRange.setBackground(KUVHURA_SHEET_THEME.headerBg);
+  }
+  if (typeof headerRange.setFontColor === "function") {
+    headerRange.setFontColor(KUVHURA_SHEET_THEME.headerFg);
+  }
+  if (typeof headerRange.setFontWeight === "function") {
+    headerRange.setFontWeight("bold");
+  }
+  if (typeof sheet.setFrozenRows === "function") {
+    sheet.setFrozenRows(1);
+  }
+}
+
+function applyThemeToSheet(sheetName) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var targetName = sheetName || KUVHURA_SHEET_THEME.primaryPolicyTab;
+  var sheet = ss.getSheetByName(targetName);
+  if (!sheet) return false;
+  styleTelemetryHeader_(sheet);
+  return true;
+}
+
+function applyThemeToAllTelemetrySheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var targets = [KUVHURA_SHEET_THEME.primaryPolicyTab].concat(TELEMETRY_TABS);
+  var styled = 0;
+  targets.forEach(function(name) {
+    var sheet = ss.getSheetByName(name);
+    if (sheet) {
+      styleTelemetryHeader_(sheet);
+      styled += 1;
+    }
+  });
+  return styled;
+}
+
+function onOpen() {
+  if (typeof SpreadsheetApp === "undefined" || typeof SpreadsheetApp.getUi !== "function") return;
+  SpreadsheetApp.getUi()
+    .createMenu("KUVHURA Theme")
+    .addItem("Apply Theme to PolicyAdminMinistries", "applyThemeToSheet")
+    .addItem("Apply Theme to All Telemetry Tabs", "applyThemeToAllTelemetrySheets")
+    .addToUi();
+}
 
 function prepareTelemetryWrites(groups) {
   if (!groups || typeof groups !== "object" || Array.isArray(groups)) throw new Error("Invalid telemetry groups");
@@ -51,6 +109,7 @@ function prepareTelemetryWrites(groups) {
     if (!sheet) {
       sheet = spreadsheet.insertSheet(name);
       sheet.getRange(1, 1, 1, TELEMETRY_HEADERS.length).setValues([TELEMETRY_HEADERS]);
+      styleTelemetryHeader_(sheet, TELEMETRY_HEADERS.length);
     }
     var headers = sheet.getRange(1, 1, 1, TELEMETRY_HEADERS.length).getValues()[0];
     if (headers.some(function(value, i) { return value !== TELEMETRY_HEADERS[i]; })) {
@@ -256,6 +315,7 @@ function doGet() {
   return jsonResponse({
     available: rows.length > 0,
     bridgeVersion: "epu_archive_v3",
+    telemetryTabs: TELEMETRY_TABS,
     rows: rows,
     updatedAt: rows.length ? rows[0][0] : null,
     epuSample: {

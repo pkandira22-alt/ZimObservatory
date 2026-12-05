@@ -134,7 +134,8 @@ def build_theme_config(out_path: str = "public/theme/kuvhura_crest_theme.json") 
             "author": "Privilege Kandira",
         },
         "brand_emblem": {
-            "motifs": KUVHURATheme.MOTIFS,
+            "motifs": ["falcon", "eagle", "fox"],
+            "motif_roles": KUVHURATheme.MOTIFS,
             "role": "unified_crest",
             "philosophy": "Vigilance, analytical acuity, and systematic oversight",
         },
@@ -146,15 +147,20 @@ def build_theme_config(out_path: str = "public/theme/kuvhura_crest_theme.json") 
             "style": "low_contrast_subtle",
             "text_legibility_first": True,
             "accessibility_compliant": True,
+            "crest_opacity": 0.10,
         },
+        "sheet_tab": "PolicyAdminMinistries",
         "sheets": {
             "primary_sheet": "PolicyAdminMinistries",
+            "policy_admin_tab": "Telemetry_Policy_Admin",
+            "policy_diagnosis_tab": "Telemetry_Policy_4W_Diagnosis",
             "dashboard_sheet": "Dashboard",
             "hotspot_sheet": "HotspotDiagnostics",
             "header_format": {
                 "background": KUVHURATheme.COLORS["primary_dark"],
                 "foreground": KUVHURATheme.COLORS["primary_light"],
                 "font_weight": "bold",
+                "frozen_rows": 1,
             },
         },
         "ui_principles": [

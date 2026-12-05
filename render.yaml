@@ -16,9 +16,13 @@ services:
         value: /var/data
       - key: EPU_ARCHIVE_DIR
         value: /var/data
+      - key: TELEMETRY_SHEETS_SYNC
+        value: "true"
       - key: GOOGLE_SHEETS_WEB_APP_URL
         sync: false
       - key: GOOGLE_SHEETS_WEB_APP_TOKEN
+        sync: false
+      - key: SURVEY_CSV_URL
         sync: false
       - key: GEMINI_API_KEY
         sync: false

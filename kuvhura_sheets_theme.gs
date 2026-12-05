@@ -53,6 +53,8 @@ const KUVHURA_THEME = {
   
   sheets: {
     primarySheet: "PolicyAdminMinistries",
+    policyAdminTab: "Telemetry_Policy_Admin",
+    policyDiagnosisTab: "Telemetry_Policy_4W_Diagnosis",
     dashboardSheet: "Dashboard",
     hotspotSheet: "HotspotDiagnostics",
   },
@@ -131,25 +133,27 @@ function applyHeaderFormatting(sheet) {
  * @param {Sheet} sheet - The sheet to format
  */
 function applyAlternatingRowColors(sheet) {
-  const range = sheet.getDataRange();
-  const numRows = range.getNumRows();
-  const numCols = range.getNumColumns();
-  
-  // Create alternating color pattern
+  const lastRow = sheet.getLastRow();
+  const numCols = sheet.getLastColumn();
+  if (lastRow <= 1 || numCols < 1) return;
+
+  // Apply alternating shading strictly to data rows (row 2+), preserving row 1's #1E293B header
+  const dataRowCount = lastRow - 1;
+  const dataRange = sheet.getRange(2, 1, dataRowCount, numCols);
   const backgrounds = [];
-  for (let i = 0; i < numRows; i++) {
+  for (let i = 0; i < dataRowCount; i++) {
     const row = [];
-    const color = i % 2 === 0 
+    const color = i % 2 === 0
       ? KUVHURA_THEME.colors.backgroundLight
-      : "#FFFFFF";  // Alternate white
+      : "#FFFFFF";
     for (let j = 0; j < numCols; j++) {
       row.push(color);
     }
     backgrounds.push(row);
   }
-  
-  range.setBackgrounds(backgrounds);
-  Logger.log(`🎨 Alternating row colors applied (${numRows} rows)`);
+
+  dataRange.setBackgrounds(backgrounds);
+  Logger.log(`🎨 Alternating row colors applied (${dataRowCount} data rows; header preserved)`);
 }
 
 /**

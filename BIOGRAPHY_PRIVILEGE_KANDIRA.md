@@ -138,13 +138,13 @@ Demonstrates how material survival constraints drive citizen behavior, offering 
 
 ## Key Publications & Initiatives
 
-### KUVHURA Components
+### KUVHURA Core Modules
 
-**Component 9: All-Ministries Public Policy, Administration & Local Government Telemetry**
-- 22-ministry collector engine
-- Z-score anomaly detection
-- Automated scheduling and webhook APIs
-- Live dashboards and downloadable reports
+**Policy Administration, Ministry Telemetry & Local Government Scrutiny**
+- 22-ministry collector engine across four governance clusters
+- System Dynamics & 4W Problem Diagnosis (Where, What, Who, When + causal feedback loops)
+- Five-tier interactive bureaucracy drill-down from ministries to operating units, provinces, and 26 Zimbabwean municipalities
+- Live 20-tab Google Sheets bridge, API endpoints, and downloadable diagnostic briefs
 
 **Unified Operations Platform**
 - Real-time component monitoring

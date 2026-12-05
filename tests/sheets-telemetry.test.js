@@ -96,3 +96,68 @@ test('publisher follows only the safe Apps Script response redirect without rese
     providers: {}, url: 'https://example.test', token: 'secret', fetchImpl,
   }), /Apps Script URL/);
 });
+
+test('Policy Administration & 4W System Dynamics records populate dedicated Sheets tabs', () => {
+  const groups = buildTelemetryGroups({
+    policyAdmin: {
+      available: true,
+      updatedAt: '2026-12-05T10:00:00Z',
+      summary: {
+        status: 'healthy',
+        trackedSignals: 42,
+        activeMinistries: 11,
+        ministryCount: 22,
+        anomalyCount: 2,
+        missingDataCount: 1,
+        frictionScore: 6.8,
+        frictionRegime: 'ELEVATED',
+      },
+      diagnostics: [
+        {
+          space_time_key: 'Local Government|Harare|2026-12|policy_activity',
+          ministry: 'Local Government, Public Works and National Housing',
+          locality: 'Harare',
+          period: '2026-12',
+          indicator: 'policy_activity',
+          value: 14,
+          unit: 'signals',
+          z_score: 2.35,
+          anomaly_flag: true,
+          missing_data_flag: false,
+          status: 'reported',
+          lineage: 'Proxy / Estimate',
+          source_title: 'Google News ZW RSS',
+        },
+      ],
+      diagnosis: {
+        status: 'ok',
+        generated_at: '2026-12-05T10:00:00Z',
+        summary: { problems_identified: 1 },
+        cluster_stress: [
+          { cluster: 'Social Services & Local Governance', stress_score: 7.4, severity: 'high', anomalies: 1, blind_spots: 1 },
+        ],
+        problems: [
+          {
+            id: 'prob-lg-1',
+            severity: 'high',
+            who: { ministry: 'Local Government, Public Works and National Housing', summary: 'City of Harare & Ministry' },
+            where: { locality: 'Harare', summary: 'Harare Metropolitan' },
+            what: { problem_type: 'anomaly_surge', indicator: 'policy_activity', z_score: 2.35, observed_value: 14, unit: 'signals', summary: '+2.35 sigma surge' },
+            when: { period: '2026-12', summary: '2026-12' },
+            system_dynamics: { loop_id: 'R1', loop_name: 'R1 Statutory Escalation Loop' },
+          },
+        ],
+      },
+    },
+  }, '2026-12-05T10:00:00Z');
+
+  assert.equal(groups.Telemetry_Policy_Admin.find(r => r[2] === 'Policy Admin trackedSignals')[3], 42);
+  assert.equal(groups.Telemetry_Policy_Admin.find(r => r[2].includes('z-score'))[3], 2.35);
+  assert.equal(groups.Telemetry_Policy_4W_Diagnosis.find(r => r[2] === 'System Dynamics problems identified')[3], 1);
+  assert.equal(groups.Telemetry_Policy_4W_Diagnosis.find(r => r[2].startsWith('Cluster Stress'))[3], 7.4);
+  const probRow = groups.Telemetry_Policy_4W_Diagnosis.find(r => r[2].includes('anomaly_surge'));
+  assert.ok(probRow);
+  assert.equal(probRow[3], 2.35);
+  assert.ok(probRow[7].includes('WHO:') && probRow[7].includes('WHERE:') && probRow[7].includes('WHAT:') && probRow[7].includes('WHEN:'));
+});
+

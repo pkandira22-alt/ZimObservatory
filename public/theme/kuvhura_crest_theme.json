@@ -3,11 +3,16 @@
     "name": "KUVHURA Crest Theme",
     "version": "2.0",
     "description": "Unified visual identity for KUVHURA platform",
-    "created": "2026-12-05T14:33:35.647920",
+    "created": "2026-12-05T16:47:16.793657",
     "author": "Privilege Kandira"
   },
   "brand_emblem": {
-    "motifs": {
+    "motifs": [
+      "falcon",
+      "eagle",
+      "fox"
+    ],
+    "motif_roles": {
       "primary": "falcon",
       "secondary": "eagle",
       "tertiary": "fox"
@@ -79,16 +84,21 @@
   "background": {
     "style": "low_contrast_subtle",
     "text_legibility_first": true,
-    "accessibility_compliant": true
+    "accessibility_compliant": true,
+    "crest_opacity": 0.1
   },
+  "sheet_tab": "PolicyAdminMinistries",
   "sheets": {
     "primary_sheet": "PolicyAdminMinistries",
+    "policy_admin_tab": "Telemetry_Policy_Admin",
+    "policy_diagnosis_tab": "Telemetry_Policy_4W_Diagnosis",
     "dashboard_sheet": "Dashboard",
     "hotspot_sheet": "HotspotDiagnostics",
     "header_format": {
       "background": "#1E293B",
       "foreground": "#F8FAFC",
-      "font_weight": "bold"
+      "font_weight": "bold",
+      "frozen_rows": 1
     }
   },
   "ui_principles": [

@@ -11,6 +11,8 @@ import {
   summarizeDiagnostics,
   computeCrossMinistryFrictionScore,
   collectComponent9Telemetry,
+  buildSystemDynamicsDiagnosis,
+  buildMinistryDeepDive,
   VERITAS_SI_URL,
   GOOGLE_NEWS_STATUTORY_RSS_URL,
 } from '../component_9_server_integration.js';
@@ -160,3 +162,117 @@ test('collectComponent9Telemetry never fabricates values when all feeds fail', a
     25
   );
 });
+
+test('buildSystemDynamicsDiagnosis identifies WHO, WHERE, WHAT, WHEN and causal loops across modes', async () => {
+  const mockRss = `
+    <rss><channel>
+      <item><title>Parliament passes Constitution Amendment Bill in Harare</title><link>https://example.org/1</link><pubDate>Fri, 04 Dec 2026 09:00:00 GMT</pubDate></item>
+      <item><title>High Court reviews Parliamentary Legal Committee report</title><link>https://example.org/2</link><pubDate>Thu, 03 Dec 2026 08:00:00 GMT</pubDate></item>
+      <item><title>Attorney-General gazettes judicial reform bill</title><link>https://example.org/3</link><pubDate>Wed, 02 Dec 2026 08:00:00 GMT</pubDate></item>
+      <item><title>Justice Ministry constitutional consultations open in Bulawayo</title><link>https://example.org/4</link><pubDate>Tue, 01 Dec 2026 08:00:00 GMT</pubDate></item>
+      <item><title>City of Harare urban council by-laws and devolution debate</title><link>https://example.org/5</link><pubDate>Fri, 04 Dec 2026 10:00:00 GMT</pubDate></item>
+    </channel></rss>
+  `;
+  const mockFetch = async (url) => {
+    if (url === GOOGLE_NEWS_STATUTORY_RSS_URL) {
+      return { ok: true, status: 200, text: async () => mockRss };
+    }
+    throw new Error('timeout');
+  };
+
+  const collected = await collectComponent9Telemetry({
+    fetchImpl: mockFetch,
+    now: '2026-12-05T12:00:00.000Z',
+  });
+
+  const diag = buildSystemDynamicsDiagnosis(collected.records, {
+    mode: 'full_4w',
+    zThreshold: 1.5,
+    stochasticStream: collected.stochastic_stream.cross_ministry_admin_friction,
+  });
+
+  assert.ok(diag.primaryProblem);
+  assert.equal(diag.primaryProblem.who.ministry, 'Justice, Legal and Parliamentary Affairs');
+  assert.ok(diag.primaryProblem.who.actors.length > 0);
+  assert.ok(diag.primaryProblem.where.detectedLocations.includes('Harare'));
+  assert.ok(diag.primaryProblem.what.problemStatement.includes('σ'));
+  assert.ok(diag.primaryProblem.when.summary.includes('2026-12-04'));
+  assert.equal(diag.primaryProblem.systemDynamics.loopCode, 'R1');
+  assert.equal(diag.systemDynamics.clusterBreakdown.length, 4);
+
+  // Blind spots mode isolates the 2 unreported Treasury/OAG fiscal anchors (D1 loop)
+  const blindSpots = buildSystemDynamicsDiagnosis(collected.records, {
+    mode: 'blind_spots',
+    zThreshold: 1.5,
+  });
+  assert.equal(blindSpots.problems.length, 2);
+  assert.ok(blindSpots.problems.every((p) => p.systemDynamics.loopCode === 'D1'));
+});
+
+test('buildMinistryDeepDive drills from Ministry to Operating Units, Provinces, and Municipalities with bureaucracy profile', async () => {
+  const mockRss = `
+    <rss><channel>
+      <item><title>City of Harare CBD vending by-laws enforcement intensifies</title><link>https://example.org/10</link><pubDate>Fri, 04 Dec 2026 09:00:00 GMT</pubDate></item>
+      <item><title>City of Bulawayo council devolution grant delayed for sewer works</title><link>https://example.org/11</link><pubDate>Thu, 03 Dec 2026 08:00:00 GMT</pubDate></item>
+      <item><title>Mutare housing stands regularisation under National Housing review</title><link>https://example.org/12</link><pubDate>Wed, 02 Dec 2026 08:00:00 GMT</pubDate></item>
+    </channel></rss>
+  `;
+  const mockFetch = async (url) => {
+    if (url === GOOGLE_NEWS_STATUTORY_RSS_URL) {
+      return { ok: true, status: 200, text: async () => mockRss };
+    }
+    throw new Error('timeout');
+  };
+
+  const collected = await collectComponent9Telemetry({
+    fetchImpl: mockFetch,
+    now: '2026-12-05T12:00:00.000Z',
+  });
+
+  // Tier 2: Ministry level
+  const ministryView = await buildMinistryDeepDive(collected.records, {
+    ministry: 'Local Government, Public Works and National Housing',
+    skipLiveFetch: true,
+  });
+  assert.equal(ministryView.bureaucracyProfile.scopeLevel, 'ministry');
+  assert.ok(ministryView.bureaucracyProfile.mandateChain.length >= 3);
+  assert.equal(ministryView.bureaucracyProfile.scrutinyChecks.length, 4);
+  assert.ok(ministryView.units.some((u) => u.name.includes('Urban & Rural Local Authorities') && u.signalCount >= 1));
+  assert.ok(ministryView.municipalities.some((m) => m.name === 'City of Harare' && m.signalCount === 1));
+  assert.ok(ministryView.municipalities.some((m) => m.name === 'City of Bulawayo' && m.signalCount === 1));
+  assert.equal(ministryView.missingAnchors.length, 1); // OAG Local Authorities Audit anchor
+
+  // Tier 3: Operating Unit level
+  const unitView = await buildMinistryDeepDive(collected.records, {
+    ministry: 'Local Government, Public Works and National Housing',
+    unit: 'Intergovernmental Devolution Unit',
+    skipLiveFetch: true,
+  });
+  assert.equal(unitView.bureaucracyProfile.scopeLevel, 'unit');
+  assert.ok(unitView.bureaucracyProfile.tierLabel.includes('Tier 3'));
+  assert.equal(unitView.evidence.length, 1);
+  assert.ok(unitView.evidence[0].title.includes('Bulawayo'));
+
+  // Tier 5: Municipality level (City of Harare)
+  const muniView = await buildMinistryDeepDive(collected.records, {
+    ministry: 'Local Government, Public Works and National Housing',
+    province: 'Harare Metropolitan',
+    municipality: 'City of Harare',
+    skipLiveFetch: true,
+  });
+  assert.equal(muniView.bureaucracyProfile.scopeLevel, 'municipality');
+  assert.ok(muniView.bureaucracyProfile.tierLabel.includes('Tier 5'));
+  assert.ok(muniView.scoped4W.who.includes('City of Harare'));
+  assert.ok(muniView.scoped4W.where.includes('Harare Metropolitan'));
+  assert.equal(muniView.evidence.length, 1);
+
+  // Honest zero reporting on an unmentioned municipality
+  const quietMuni = await buildMinistryDeepDive(collected.records, {
+    ministry: 'Local Government, Public Works and National Housing',
+    municipality: 'Lupane Local Board',
+    skipLiveFetch: true,
+  });
+  assert.equal(quietMuni.evidence.length, 0);
+  assert.ok(quietMuni.scoped4W.what.includes('0 direct mentions'));
+});
+

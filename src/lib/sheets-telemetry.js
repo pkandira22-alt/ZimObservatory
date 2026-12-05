@@ -11,7 +11,10 @@ const TABS = [
   'Telemetry_Depth', 'Telemetry_Spatial', 'Telemetry_Treasury',
   'Telemetry_Audit_Oversight', 'Telemetry_Land', 'Telemetry_Time_Series',
   'Telemetry_Forecast', 'Telemetry_Parliament', 'Telemetry_Macro', 'Telemetry_ZIMSTAT_Spatial',
+  'Telemetry_Policy_Admin', 'Telemetry_Policy_4W_Diagnosis',
 ];
+
+export const TELEMETRY_SHEET_TABS = Object.freeze([...TABS]);
 
 function scalar(value) {
   if (typeof value === 'string') return value.slice(0, 2000);
@@ -158,6 +161,128 @@ export function buildTelemetryGroups(data, at = new Date().toISOString()) {
   for (const [name, metric] of [['oag', 'pdfCount'], ['praz', 'noticeCount']]) {
     add('Telemetry_Audit_Oversight', [name, metric], `${name} ${metric}`, data.audit?.[name]?.[metric],
       'documents', data.audit?.updatedAt, data.audit?.[name]?.status, 'Public source count', name.toUpperCase());
+  }
+
+  const policyAdmin = data.policyAdmin;
+  if (policyAdmin) {
+    const policySummary = policyAdmin.summary || {};
+    const updatedAt = policyAdmin.updatedAt || policySummary.lastUpdate || at;
+    for (const [metric, unit] of [
+      ['trackedSignals', 'signals'],
+      ['activeMinistries', 'ministries'],
+      ['ministryCount', 'ministries'],
+      ['anomalyCount', 'anomalies'],
+      ['missingDataCount', 'blind_spots'],
+      ['frictionScore', 'score'],
+      ['frictionRegime', 'regime'],
+    ]) {
+      if (policySummary[metric] !== undefined) {
+        add(
+          'Telemetry_Policy_Admin',
+          ['summary', metric],
+          `Policy Admin ${metric}`,
+          policySummary[metric],
+          unit,
+          updatedAt,
+          policySummary.status || 'available',
+          'Empirical live feed',
+          'Policy Administration & Ministry Telemetry'
+        );
+      }
+    }
+    for (const diag of policyAdmin.diagnostics || []) {
+      const ministry = diag?.ministry || 'Unknown Ministry';
+      const indicator = diag?.indicator || 'indicator';
+      const period = diag?.period || '';
+      const locality = diag?.locality || 'National';
+      const key = diag?.space_time_key || `${ministry}|${locality}|${period}|${indicator}`;
+      const status = diag?.missing_data_flag
+        ? 'missing_data'
+        : diag?.anomaly_flag
+          ? 'anomaly'
+          : (diag?.status || 'normal');
+      add(
+        'Telemetry_Policy_Admin',
+        ['diag', key, indicator],
+        `${ministry} — ${indicator}`,
+        typeof diag?.value === 'number' && Number.isFinite(diag.value) ? diag.value : null,
+        diag?.unit || 'count',
+        period,
+        status,
+        diag?.lineage || 'Empirical live feed',
+        diag?.source_title || 'Policy Administration Telemetry'
+      );
+      if (typeof diag?.z_score === 'number' && Number.isFinite(diag.z_score)) {
+        add(
+          'Telemetry_Policy_Admin',
+          ['zscore', key, indicator],
+          `${ministry} — ${indicator} z-score`,
+          diag.z_score,
+          'sigma',
+          period,
+          status,
+          'Spatio-temporal z-score',
+          diag?.source_title || 'Policy Administration Telemetry'
+        );
+      }
+    }
+    const fourW = policyAdmin.diagnosis;
+    if (fourW) {
+      const counts = fourW.summary || {};
+      add(
+        'Telemetry_Policy_4W_Diagnosis',
+        ['summary', 'problems_identified'],
+        'System Dynamics problems identified',
+        typeof counts.problems_identified === 'number' ? counts.problems_identified : (fourW.problems?.length ?? 0),
+        'problems',
+        fourW.generated_at || updatedAt,
+        fourW.status || 'ok',
+        'System Dynamics 4W Engine',
+        'Policy Administration 4W Diagnosis'
+      );
+      for (const cluster of fourW.cluster_stress || []) {
+        if (!cluster?.cluster) continue;
+        add(
+          'Telemetry_Policy_4W_Diagnosis',
+          ['cluster', cluster.cluster],
+          `Cluster Stress — ${cluster.cluster}`,
+          typeof cluster.stress_score === 'number' && Number.isFinite(cluster.stress_score) ? cluster.stress_score : null,
+          'stress_index',
+          fourW.generated_at || updatedAt,
+          cluster.severity || 'normal',
+          `${cluster.anomalies || 0} anomalies / ${cluster.blind_spots || 0} blind spots`,
+          'System Dynamics Cluster Stress'
+        );
+      }
+      for (const problem of (fourW.problems || []).slice(0, 60)) {
+        const pid = problem?.id || `${problem?.who?.ministry || 'unknown'}:${problem?.when?.period || ''}:${problem?.what?.indicator || ''}`;
+        const label = [
+          problem?.who?.ministry || 'Ministry',
+          problem?.where?.locality || 'National',
+          problem?.what?.problem_type || 'signal',
+          problem?.system_dynamics?.loop_id || '',
+        ].filter(Boolean).join(' | ');
+        const detail = [
+          problem?.who?.summary ? `WHO: ${problem.who.summary}` : '',
+          problem?.where?.summary ? `WHERE: ${problem.where.summary}` : '',
+          problem?.what?.summary ? `WHAT: ${problem.what.summary}` : '',
+          problem?.when?.summary ? `WHEN: ${problem.when.summary}` : '',
+        ].filter(Boolean).join(' ; ');
+        add(
+          'Telemetry_Policy_4W_Diagnosis',
+          ['problem', pid],
+          label,
+          typeof problem?.what?.z_score === 'number' && Number.isFinite(problem.what.z_score)
+            ? problem.what.z_score
+            : (typeof problem?.what?.observed_value === 'number' ? problem.what.observed_value : null),
+          typeof problem?.what?.z_score === 'number' ? 'sigma' : (problem?.what?.unit || 'count'),
+          problem?.when?.period || '',
+          problem?.severity || 'moderate',
+          detail || (problem?.system_dynamics?.loop_name || 'System Dynamics 4W'),
+          problem?.system_dynamics?.loop_name || 'Policy Administration 4W Diagnosis'
+        );
+      }
+    }
   }
   return groups;
 }

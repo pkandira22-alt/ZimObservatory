@@ -1,6 +1,6 @@
 import fs from 'fs/promises';
 import path from 'path';
-import { GoogleGenAI } from '@google/genai';
+import { createGeminiClient, DEFAULT_GEMINI_MODEL } from './gemini-client.js';
 
 const DEFAULT_CACHE_PATH = path.resolve(process.cwd(), 'telemetry_cache.json');
 
@@ -186,23 +186,12 @@ export async function runKuvhuraCopilot({
   cachePath = DEFAULT_CACHE_PATH,
   systemInstructionOverride = null,
   apiKey = process.env.GEMINI_API_KEY || process.env.GEMINIKEY,
-  model = 'gemini-2.5-flash',
+  model = DEFAULT_GEMINI_MODEL,
 } = {}) {
   if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
     throw new Error('A non-empty prompt is required.');
   }
-  if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is not configured on the server.');
-  }
-
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+  const ai = createGeminiClient(apiKey);
 
   const normalizedTests = normalizeSelectedHypothesisTests(selectedTests);
   const systemInstruction = systemInstructionOverride || await buildAuditableCopilotSystemInstruction({

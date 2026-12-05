@@ -8,8 +8,13 @@ function makeBridge() {
   function makeSheet(name) {
     const sheet = {
       name, rows: [], formulas: new Map(),
+      frozenRows: 0,
+      headerStyle: { background: null, fontColor: null, fontWeight: null },
       getLastRow() { return this.rows.length; },
+      getLastColumn() { return this.rows[0]?.length || 0; },
       getMaxRows() { return 1000; },
+      getDataRange() { return { getValues: () => this.rows }; },
+      setFrozenRows(n) { this.frozenRows = n; },
       insertRowsAfter() {},
       getRange(row, col, height, width) {
         const range = {
@@ -23,6 +28,18 @@ function makeBridge() {
               sheet.rows[row + r - 1] ||= [];
               sheet.rows[row + r - 1][col + c - 1] = value;
             }));
+            return range;
+          },
+          setBackground(color) {
+            if (row === 1) sheet.headerStyle.background = color;
+            return range;
+          },
+          setFontColor(color) {
+            if (row === 1) sheet.headerStyle.fontColor = color;
+            return range;
+          },
+          setFontWeight(weight) {
+            if (row === 1) sheet.headerStyle.fontWeight = weight;
             return range;
           },
           offset(r, c, h, w) { return sheet.getRange(row + r, col + c, h, w); },
@@ -157,3 +174,76 @@ test('publisher rows match bridge schema and clear prior model values when the s
   assert.equal(sheet.rows[1][3], '');
   assert.equal(sheet.rows[1][6], 'withheld_or_unavailable');
 });
+
+test('Apps Script bridge writes Telemetry_Policy_Admin and Telemetry_Policy_4W_Diagnosis tabs safely', async () => {
+  const { buildTelemetryGroups } = await import('../src/lib/sheets-telemetry.js');
+  const { context, sheets } = makeBridge();
+  const groups = buildTelemetryGroups({
+    policyAdmin: {
+      available: true,
+      updatedAt: '2026-12-05T10:00:00Z',
+      summary: { status: 'healthy', trackedSignals: 19, anomalyCount: 1 },
+      diagnostics: [
+        {
+          space_time_key: 'Finance|Harare|2026-12|si_count',
+          ministry: 'Finance, Economic Development and Investment Promotion',
+          locality: 'Harare',
+          period: '2026-12',
+          indicator: '=cmd_inject',
+          value: 9,
+          z_score: 1.9,
+          anomaly_flag: true,
+        },
+      ],
+      diagnosis: {
+        status: 'ok',
+        generated_at: '2026-12-05T10:00:00Z',
+        summary: { problems_identified: 1 },
+        cluster_stress: [],
+        problems: [
+          {
+            id: 'p1',
+            severity: 'high',
+            who: { ministry: 'Finance', summary: 'Treasury' },
+            where: { locality: 'Harare', summary: 'Harare' },
+            what: { problem_type: 'anomaly_surge', z_score: 1.9, summary: 'Surge' },
+            when: { period: '2026-12', summary: '2026-12' },
+            system_dynamics: { loop_id: 'R1', loop_name: 'R1 Loop' },
+          },
+        ],
+      },
+    },
+  }, '2026-12-05T10:00:00Z');
+
+  const res = JSON.parse(context.doPost({
+    postData: { contents: JSON.stringify({ token: 'secret', type: 'telemetry_snapshot_v1', groups }) },
+  }).text);
+  assert.equal(res.status, 'success');
+  assert.ok(sheets.get('Telemetry_Policy_Admin').rows.length >= 4);
+  assert.ok(sheets.get('Telemetry_Policy_4W_Diagnosis').rows.length >= 3);
+  const getRes = JSON.parse(context.doGet().text);
+  assert.ok(getRes.telemetryTabs.includes('Telemetry_Policy_Admin'));
+  assert.ok(getRes.telemetryTabs.includes('Telemetry_Policy_4W_Diagnosis'));
+  assert.deepEqual(sheets.get('Telemetry_Policy_Admin').headerStyle, {
+    background: '#1E293B',
+    fontColor: '#F8FAFC',
+    fontWeight: 'bold',
+  });
+  assert.equal(sheets.get('Telemetry_Policy_Admin').frozenRows, 1);
+});
+
+test('applyThemeToSheet styles PolicyAdminMinistries and telemetry tabs with KUVHURA dark frozen header', () => {
+  const { context, makeSheet } = makeBridge();
+  const policySheet = makeSheet('PolicyAdminMinistries');
+  policySheet.rows[0] = ['Ministry', 'Indicator', 'Value', 'Z-Score'];
+  assert.equal(context.applyThemeToSheet(), true);
+  assert.deepEqual(policySheet.headerStyle, {
+    background: '#1E293B',
+    fontColor: '#F8FAFC',
+    fontWeight: 'bold',
+  });
+  assert.equal(policySheet.frozenRows, 1);
+  assert.equal(context.applyThemeToAllTelemetrySheets(), 1);
+});
+
+
