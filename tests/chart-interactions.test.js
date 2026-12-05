@@ -172,6 +172,15 @@ test('3D declines incompatible units and reports library load failure', async ()
   assert.match(mixed.status.textContent, /different value axes/);
   assert.equal(mixed.plot.hidden, true);
 
+  const structural = setup({ plotly });
+  structural.chart.isDatasetVisible = () => true;
+  structural.chart.data.datasets[0].yAxisID = 'durability';
+  structural.chart.data.datasets[1].yAxisID = 'structural';
+  structural.toolbar.children[5].click();
+  await settle();
+  assert.match(structural.status.textContent, /different value axes/);
+  assert.equal(structural.plot.hidden, true);
+
   const offline = setup({ failLoad: true });
   offline.toolbar.children[5].click();
   await settle();

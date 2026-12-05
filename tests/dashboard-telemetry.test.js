@@ -29,6 +29,152 @@ test('home timeline trends exclude illustrative seeds and require two recorded d
   assert.equal(result.risk, 2);
 });
 
+test('home trajectory includes saved macro and Treasury values in each chart mode', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const code = extract(html, 'let lastDualEngineTimeline = [];', 'async function refreshDualEngineTelemetry(');
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      checked: true, value: id === 'dualEngineChartTypeSelect' ? 'line' : '',
+      style: {}, listeners: {}, getContext: () => ({}),
+      addEventListener(type, callback) { this.listeners[type] = callback; }
+    });
+    return elements.get(id);
+  };
+  let chart;
+  class Chart {
+    constructor(_context, config) {
+      this.data = config.data;
+      this.options = config.options;
+      chart = this;
+    }
+    update() {}
+    destroy() {}
+    setDatasetVisibility(index, visible) { this.data.datasets[index].hidden = !visible; }
+  }
+  const { update, init } = runInNewContext(`${code}; ({ update: updateDualEngineChart, init: initDualEngineChartControls })`, {
+    document: { getElementById: element }, Chart, dualEngineChart: null,
+    isLiveTimelineEntry: entry => entry.data_mode === 'live',
+    getTimelineEntrySourceLabel: () => 'source',
+    highlightDualEngineLogRow() {}
+  });
+  init();
+  const entries = [
+    { date: '2026-01-01', phi: 50, markov_crisis_prob: 20, macro_volatility_proxy: 30, treasury_friction: 41 },
+    { date: '2026-01-02', phi: 45, markov_crisis_prob: 25, macro_volatility_proxy: 35, structural_phi: 145, data_mode: 'live' }
+  ];
+  update(entries);
+  assert.deepEqual(Array.from(chart.data.datasets[4].data), [30, 35]);
+  assert.deepEqual(Array.from(chart.data.datasets[5].data), [41, null]);
+  assert.deepEqual(Array.from(chart.data.datasets[6].data), [null, 145]);
+  assert.equal(chart.data.datasets[6].yAxisID, 'structural');
+  assert.equal(chart.options.scales.structural.max, undefined);
+  update([{ ...entries[1], treasury_friction: 42 }]);
+  assert.deepEqual(Array.from(chart.data.datasets[5].data), [42]);
+  element('dualEngineToggleTreasury').checked = false;
+  element('dualEngineToggleTreasury').listeners.change({ target: element('dualEngineToggleTreasury') });
+  assert.equal(chart.data.datasets[5].hidden, true);
+
+  element('dualEngineToggleTreasury').checked = true;
+  element('dualEngineChartTypeSelect').value = 'radar';
+  update(entries);
+  assert.equal(element('dualEngineToggleStructural').disabled, true);
+  assert.equal(chart.data.labels[5], 'Treasury Fiscal Risk (Ftreas)');
+  assert.equal(chart.data.datasets[0].data[5], null);
+  assert.equal(chart.data.datasets[1].data[5], 41);
+  element('dualEngineToggleMacro').checked = false;
+  element('dualEngineToggleMacro').listeners.change({ target: element('dualEngineToggleMacro') });
+  assert.equal(chart.data.labels.includes('Macro Stress Proxy'), false);
+
+  element('dualEngineChartTypeSelect').value = 'bar';
+  update(entries);
+  assert.equal(element('dualEngineToggleStructural').disabled, false);
+  assert.equal(chart.data.datasets[4].hidden, true);
+  assert.deepEqual(Array.from(chart.data.datasets[5].data), [41, null]);
+});
+
+test('home daily log shows recorded Treasury values and missing values', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const code = extract(html, 'function renderDualEngineTimelineRows()', 'function buildIndexSummaryBriefing(');
+  const node = () => ({
+    children: [], style: {}, dataset: {}, textContent: '',
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; }
+  });
+  const elements = new Map();
+  const document = {
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, node());
+      return elements.get(id);
+    },
+    createElement: node
+  };
+  const window = { __latestDualEngineTimeline: { fsiAvailable: true, timeline: [
+    { date: '2026-01-01', phi: 50, markov_crisis_prob: 20, treasury_friction: 51.25, structural_phi: 42, structural_phi_updated_at: '2026-01-01T10:00:00Z' },
+    { date: '2026-01-02', phi: 45, markov_crisis_prob: 25 }
+  ] } };
+  const render = runInNewContext(`${code}; renderDualEngineTimelineRows`, {
+    document, window, updateDualEngineChart() {}, isLiveTimelineEntry: () => false,
+    getTimelineEntrySourceLabel: () => 'seed', getDualEngineSignals: () => []
+  });
+  render();
+  const rows = elements.get('dualEngineTimeline').children;
+  assert.equal(rows[0].children[3].textContent, '—');
+  assert.equal(rows[1].children[3].textContent, '42.00');
+  assert.match(rows[1].children[3].title, /2026-01-01T10:00:00Z/);
+  assert.equal(rows[0].children[7].textContent, '—');
+  assert.equal(rows[1].children[7].textContent, '51.25');
+  assert.match(html, /<th>Treasury \(F<sub>treas<\/sub>\)<\/th>/);
+  window.__latestDualEngineTimeline.timeline = [];
+  render();
+  assert.equal(elements.get('dualEngineTimeline').children[0].children[0].colSpan, 11);
+});
+
+test('daily snapshot records structural model separately and preserves it when calculation fails', async () => {
+  const source = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  const code = extract(source, 'async function refreshDualEngineTimelineDataInternal(', "\napp.get('/api/auth/me'");
+  const mergeCode = extract(source, 'function mergeSnapshotEntryFields(', '\nfunction readRepoDailySnapshots(');
+  const today = new Date().toISOString().slice(0, 10);
+  const timeline = [{ date: today, phi: 20, markov_crisis_prob: 30 }];
+  const writes = [];
+  let fail = false;
+  let structuralPhi = 145;
+  const warnings = [];
+  const context = {
+    TELEMETRY_TIMELINE: timeline, TIMELINE_WINDOW_DAYS: 30, treasuryCache: {},
+    readVerifiedTreasuryCache: () => null,
+    fetchMinistryOfFinanceTracker: async () => ({ status: 'unavailable' }),
+    getSocialHashtagTrends: async () => ({ available: true, hashtags: [], scannedPosts: 5 }),
+    fetchLayer2MacroTelemetry: async () => null,
+    fetchSemanticHansardTelemetry: async () => null,
+    fetchOagPrazAuditTelemetry: async () => null,
+    hydratePersistedTimelineOnce: async () => {},
+    gatherLiveModelAndStructuralInputs: async () => { if (fail) throw new Error('model offline'); return {}; },
+    computeLiveModelParameters: () => ({ available: true, updatedAt: `${today}T10:00:00Z`, derived: { phi: structuralPhi } }),
+    computeBayesianPosterior: () => 10, computeMarkovPathProjection: () => 20,
+    computeMacroStressProxy: () => null, stateForPhi: () => 'state',
+    writeLocalDailySnapshotFallback: entry => { writes.push(entry); return true; },
+    getDualEngineTimelineResponse: () => ({ timeline }),
+    latestHansardStatus: null, latestTreasuryStatus: null, latestAuditOversightStatus: null,
+    latestFsiInputs: null, latestDualEngineInputs: null, timelineBaselineDate: null,
+    timelineBaseline: null, lastPersistedSnapshotSignature: null,
+    console: { warn: (...args) => warnings.push(args) }
+  };
+  const refresh = runInNewContext(`${mergeCode}\n${code}; refreshDualEngineTimelineDataInternal`, context);
+  await refresh();
+  assert.equal(writes[0].structural_phi, 145);
+  assert.equal(writes[0].phi, 10);
+  assert.equal(writes[0].structural_phi_updated_at, `${today}T10:00:00Z`);
+  structuralPhi = 146;
+  await refresh();
+  assert.equal(writes[1].structural_phi, 146);
+  fail = true;
+  await refresh();
+  assert.equal(timeline[0].structural_phi, 146);
+  assert.equal(timeline[0].structural_phi_updated_at, `${today}T10:00:00Z`);
+  assert.match(warnings[0][0], /Structural durability refresh failed/);
+});
+
 test('home timeline shows sample freshness and stops treating delayed samples as current', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const code = extract(html, 'let dualEngineFreshnessTimer = null;', 'function getTimelineEntrySourceLabel(');

@@ -2150,11 +2150,15 @@ function mergeSnapshotEntryFields(existing, incoming) {
     'macro_volatility_proxy',
     'fsi',
     'hansard_friction',
-    'treasury_friction'
+    'treasury_friction',
+    'structural_phi'
   ];
   for (const key of preserveNumericKeys) {
     if (!Number.isFinite(incoming[key]) && Number.isFinite(existing[key])) {
       merged[key] = existing[key];
+    }
+    if (!Number.isFinite(incoming.structural_phi) && Number.isFinite(existing.structural_phi)) {
+      merged.structural_phi_updated_at = existing.structural_phi_updated_at;
     }
   }
   if (!merged.warning_level && existing.warning_level) {
@@ -5461,6 +5465,20 @@ async function refreshDualEngineTimelineDataInternal({ allowPersistence = true, 
     if (treasuryTelemetry?.status === 'available' && Number.isFinite(treasuryTelemetry.score)) {
       entry.treasury_friction = treasuryTelemetry.score;
     }
+    try {
+      const inputs = await gatherLiveModelAndStructuralInputs();
+      const model = computeLiveModelParameters({
+        ...inputs, socialPayload, layer2Macro, hansardTelemetry, treasuryTelemetry
+      });
+      if (model.available && Number.isFinite(model.derived?.phi) && model.updatedAt?.slice(0, 10) === today) {
+        entry.structural_phi = model.derived.phi;
+        entry.structural_phi_updated_at = model.updatedAt;
+      } else {
+        console.warn('[Timeline] Structural durability unavailable for today; no new value recorded.');
+      }
+    } catch (error) {
+      console.warn('[Timeline] Structural durability refresh failed:', error.message);
+    }
     if (Array.isArray(hansardTelemetry?.tracked_topics) && hansardTelemetry.tracked_topics.length > 0) {
       entry.tracked_topics = hansardTelemetry.tracked_topics;
     }
@@ -5508,6 +5526,8 @@ async function refreshDualEngineTimelineDataInternal({ allowPersistence = true, 
         mergedTodayEntry.macro_volatility_proxy ?? null,
         mergedTodayEntry.hansard_friction ?? null,
         mergedTodayEntry.treasury_friction ?? null,
+        mergedTodayEntry.structural_phi ?? null,
+        mergedTodayEntry.structural_phi_updated_at ?? null,
         mergedTodayEntry.fsi ?? null,
         mergedTodayEntry.social_volume,
         mergedTodayEntry.engagement_score_proxy

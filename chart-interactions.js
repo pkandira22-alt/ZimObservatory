@@ -101,7 +101,7 @@
 
   function supports3d(chart) {
     const axes = new Set(visibleDatasets(chart).map(({ dataset }) => dataset.yAxisID || 'y'));
-    return chart.canvas.id === 'dualEngineChart' || axes.size <= 1;
+    return (chart.canvas.id === 'dualEngineChart' && !axes.has('structural')) || axes.size <= 1;
   }
 
   async function render3d(state) {
