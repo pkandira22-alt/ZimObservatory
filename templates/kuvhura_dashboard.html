@@ -466,6 +466,49 @@
                 transform: rotate(90deg);
             }
         }
+
+        :root {
+            --primary-blue: #8dd9c0;
+            --success-green: #4ade80;
+            --warning-orange: #fbbf24;
+            --danger-red: #f87171;
+            --light-gray: #111f2b;
+            --dark-gray: #e2e8f0;
+            --border-gray: #304050;
+        }
+        body {
+            color: #e2e8f0;
+            background: radial-gradient(ellipse at 75% 0%, rgba(32,73,83,.23), transparent 38%),
+                linear-gradient(rgba(119,160,173,.025) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(119,160,173,.025) 1px, transparent 1px), #050911;
+            background-size: auto, 54px 54px, 54px 54px, auto;
+        }
+        header, .status-banner, .component-card, .sync-panel, .data-flow, .modal-content {
+            color: #e2e8f0;
+            background: linear-gradient(145deg, rgba(17,31,43,.96), rgba(10,20,31,.96));
+            border: 1px solid rgba(151,185,193,.19);
+            border-radius: 10px;
+            box-shadow: none;
+        }
+        header h1 { letter-spacing: -.04em; }
+        .component-card:hover { border-color: rgba(167,219,200,.4); box-shadow: none; }
+        .component-header, .modules-list { border-color: rgba(151,185,193,.19); border-width: 1px; }
+        .component-version, .module-item, .sync-item { background: #101c28; color: #cbd5e1; }
+        .metric-label, .sync-time, .footer { color: #aab9c9; }
+        .dropdown-content { background: #101c28; border: 1px solid #304050; }
+        .dropdown-content a { color: #e2e8f0; }
+        .dropdown-menu:focus-within .dropdown-content { display: block; }
+        .btn-primary, .flow-box, .module-type { background: #226c58; color: #fff; }
+        .btn-secondary { background: #101c28; color: #e2e8f0; }
+        .btn-secondary:hover { background: #1d3040; }
+        .modal-close:hover { color: #fff; }
+        :is(button, a, input):focus-visible { outline: 2px solid #f5d879; outline-offset: 3px; }
+        .sync-item, .component-card { animation: layer-enter .4s cubic-bezier(.2,.8,.2,1) both; }
+        @keyframes layer-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+            .component-card:hover { transform: none; }
+        }
     </style>
 </head>
 <body>
@@ -480,7 +523,7 @@
         <div class="status-banner" id="statusBanner">
             <div>
                 <span class="status-indicator"></span>
-                <strong>System Status:</strong> All components operational and synchronized
+                <strong>System Status:</strong> <span id="systemStatus">Checking synchronization...</span>
             </div>
             <span id="lastUpdate" style="font-size: 0.9em; color: #666;"></span>
         </div>
@@ -739,10 +782,13 @@ Generated: ${new Date(summary.last_updated).toLocaleString()}
         async function loadSyncStatus() {
             try {
                 const response = await fetch('/api/sync/status');
+                if (!response.ok) throw new Error(`Sync status request failed (${response.status})`);
                 const data = await response.json();
                 renderSyncStatus(data);
             } catch (error) {
                 console.error('Error loading sync status:', error);
+                document.getElementById('systemStatus').textContent = 'Synchronization status unavailable; retrying';
+                document.getElementById('statusBanner').className = 'status-banner warning';
             }
         }
 
@@ -750,6 +796,8 @@ Generated: ${new Date(summary.last_updated).toLocaleString()}
         function renderSyncStatus(data) {
             const syncStatus = document.getElementById('syncStatus');
             syncStatus.innerHTML = '';
+            document.getElementById('systemStatus').textContent = `Reported status: ${data.overall_status || 'unknown'}`;
+            document.getElementById('statusBanner').className = data.overall_status === 'synchronized' ? 'status-banner' : 'status-banner warning';
 
             Object.entries(data.components).forEach(([name, status]) => {
                 const item = document.createElement('div');

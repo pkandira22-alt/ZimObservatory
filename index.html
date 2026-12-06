@@ -1704,8 +1704,10 @@
       .epu-wb-bar-row { grid-template-columns: 115px 1fr 78px; }
     }
   </style>
+  <link rel="stylesheet" href="./observatory-layers.css">
+  <script defer src="./observatory-layers.js"></script>
 </head>
-<body>
+<body class="observatory-layers">
 
   <div class="top-ribbon"></div>
 
@@ -1922,6 +1924,13 @@
 
     <!-- LIVE OBSERVATORY COMMAND DECK -->
     <div id="observatory" style="padding-top: 30px;">
+      <nav class="layer-nav" aria-label="Observatory layers">
+        <a href="#dualEngineTelemetryPanel">Dual-Core</a>
+        <a href="#component9Panel">Policy</a>
+        <a href="#epuSamplePanel">EPU</a>
+        <a href="#advancedModulesPanel">Structural</a>
+        <a href="#spatialMapPanel">Spatial</a>
+      </nav>
       <div class="deck-banner">
         <div class="deck-top">
           <div class="deck-title">

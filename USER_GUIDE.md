@@ -10,6 +10,8 @@
 
 On the main `index.html` page, switch between **Overview**, **Dual-Core / Policy**, and **Spatio-Temporal Hotspots** without leaving the landing console. The views reflect the existing telemetry, policy, timeline and map statuses; `--` indicates data is not available. The spatial view shows context rather than a live hotspot classification. Follow its links to explore the full map or policy diagnostics. The tabs also support the arrow, Home and End keys.
 
+Layer navigation above the main analytical panels and within the structural and risk monitors provides quick access to their existing sections. Telemetry updates and pending states are highlighted without changing the underlying values; animations respect the browser's reduced-motion preference. The EPU and unified component dashboards use the same visual direction.
+
 ## 🎯 Quick Start (5 minutes)
 
 ### For Policy Administrators

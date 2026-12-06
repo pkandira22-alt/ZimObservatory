@@ -360,14 +360,16 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="./observatory-layers.css">
+  <script defer src="./observatory-layers.js"></script>
 </head>
-<body>
+<body class="observatory-layers">
   <div class="container">
     <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
       <h2>🇿🇼 Zimbabwe EPU Telemetry <span class="experimental-badge">Experimental</span></h2>
       <div class="view-toggle">
-        <button class="btn btn-sm active" id="tableViewBtn" onclick="switchView('table')">Table</button>
-        <button class="btn btn-sm" id="shareViewBtn" onclick="switchView('share')">Share/Trend</button>
+        <button class="btn btn-sm active" id="tableViewBtn" aria-pressed="true" onclick="switchView('table')">Table</button>
+        <button class="btn btn-sm" id="shareViewBtn" aria-pressed="false" onclick="switchView('share')">Share/Trend</button>
       </div>
     </div>
     <p style="color: #94a3b8; font-size: 14px; margin-bottom: 20px;">
@@ -505,6 +507,8 @@
       const chartWrapper = tableContainer.parentElement?.classList.contains('kuvhura-chart-wrapper')
         ? tableContainer.parentElement : null;
 
+      tableBtn.setAttribute("aria-pressed", String(view === "table"));
+      shareBtn.setAttribute("aria-pressed", String(view === "share"));
       if (view === "table") {
         if (chartWrapper) chartWrapper.style.display = "";
         tableContainer.style.display = "block";
@@ -521,6 +525,10 @@
         shareBtn.classList.add("active");
         generateShareView(currentEpuData);
       }
+      const activeView = view === "table" ? tableContainer : shareContainer;
+      activeView.classList.remove("layer-view-enter");
+      void activeView.offsetWidth;
+      activeView.classList.add("layer-view-enter");
     }
 
     function generateShareView(epu) {

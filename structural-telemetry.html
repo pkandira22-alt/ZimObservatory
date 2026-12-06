@@ -144,8 +144,10 @@
             border-color: #38bdf8;
         }
     </style>
+    <link rel="stylesheet" href="./observatory-layers.css">
+    <script defer src="./observatory-layers.js"></script>
 </head>
-<body>
+<body class="observatory-layers">
 
     <!-- TOP NAVIGATION HEADER -->
     <header class="header">
@@ -164,8 +166,14 @@
     </header>
 
     <main>
+        <nav class="layer-nav" aria-label="Structural telemetry layers">
+            <a href="#structuralCore">Dual-Core</a>
+            <a href="#structuralPredictors">Predictors</a>
+            <a href="#structuralSpatial">Spatial</a>
+            <a href="#structuralForecast">Forecast</a>
+        </nav>
         <!-- CORE DUAL INDEX & ADJUSTED REGIME DURABILITY -->
-        <section class="card-panel" style="border-top: 4px solid var(--zim-gold);">
+        <section id="structuralCore" class="card-panel layer-target" style="border-top: 4px solid var(--zim-gold);">
             <div class="panel-hdr">
                 <span style="color: var(--zim-gold);">📊 KUVHURA Dual Core Engine &amp; Adjusted Telemetry</span>
                 <span style="font-size:10px; color:var(--text-muted);">Real-Time Structural Friction</span>
@@ -191,7 +199,7 @@
         </section>
 
         <!-- ADVANCED STRUCTURAL PREDICTORS MODULE -->
-        <section class="card-panel" style="border-top: 4px solid #38BDF8;">
+        <section id="structuralPredictors" class="card-panel layer-target" style="border-top: 4px solid #38BDF8;">
             <div class="panel-hdr">
                 <span style="color: #38BDF8;">🔍 Advanced Structural Predictors (Under-Radar Metrics)</span>
                 <span id="structuralPredictorsMeta" style="font-size:10px; color:var(--text-muted);">Syncing Deep Institutional Telemetry...</span>
@@ -238,7 +246,7 @@
         </section>
 
         <!-- ZIMBABWE SPATIAL CONTEXT MAP MODULE -->
-        <section class="card-panel" style="border-top: 4px solid #10B981;">
+        <section id="structuralSpatial" class="card-panel layer-target" style="border-top: 4px solid #10B981;">
             <div class="panel-hdr">
                 <span style="color: #10B981;">🗺️ Zimbabwe Spatial Context &amp; Structural Friction Map</span>
                 <span id="provincialMapMeta" style="font-size:10px; color:var(--text-muted);">Loading 10-Province Live Telemetry Overlay...</span>
@@ -251,7 +259,7 @@
         </section>
 
         <!-- LIVE TELEMETRY & FORECAST PANEL -->
-        <section class="card-panel" style="border-top: 4px solid #A5B4FC;">
+        <section id="structuralForecast" class="card-panel layer-target" style="border-top: 4px solid #A5B4FC;">
             <div class="panel-hdr">
                 <span style="color: #A5B4FC;">📈 Live Telemetry Stream &amp; Out-of-Sample Forecast</span>
                 <span id="streamStatusLabel" style="font-size:10px; color:var(--text-muted);">Connecting Live Telemetry...</span>
