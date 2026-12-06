@@ -296,6 +296,16 @@ writes. Charts can also be generated independently with:
 python scripts/generate_telemetry_visualizations.py
 ```
 
+To enrich archived EPU snippets from their source articles, run the bounded,
+outlet-domain-checked full-text backfill:
+
+```bash
+python scripts/backfill_epu_fulltext.py
+```
+
+The backfill retains original snippets, updates only the EPU block in the
+telemetry cache, and reports when an EPU chart cannot be generated.
+
 **Output:**
 ```json
 {
