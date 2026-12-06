@@ -286,6 +286,16 @@ This prevents:
 python scripts/kuvhura_orchestrator.py --once
 ```
 
+After the cache is written, the cycle generates the available charts in
+`data/charts/`. Set `CHARTS_OUTPUT_DIR` to change the output directory.
+Only charts with valid data are generated; stale outputs for unavailable data
+are removed. `--dry-run` skips chart generation along with all other file
+writes. Charts can also be generated independently with:
+
+```bash
+python scripts/generate_telemetry_visualizations.py
+```
+
 **Output:**
 ```json
 {
@@ -295,7 +305,8 @@ python scripts/kuvhura_orchestrator.py --once
   "new_articles": 0,
   "stochastic_streams": ["mineral_qoq_dispersion", "legislative_plc_friction", ...],
   "sheets_sync_ok": false,
-  "cache_path": "telemetry_cache.json"
+  "cache_path": "telemetry_cache.json",
+  "charts_generated": ["data/charts/epu_uncertainty_trend.png"]
 }
 ```
 
@@ -328,6 +339,7 @@ Inspects pipeline health and reports hotspots.
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `TELEMETRY_CACHE_PATH` | `telemetry_cache.json` | Cache file location |
+| `CHARTS_OUTPUT_DIR` | `data/charts` | Visualization output directory |
 | `EPU_RAW_ARCHIVE_PATH` | `data/epu_articles_archive.jsonl` | EPU article archive |
 | `TELEMETRY_AUDIT_PATH` | `data/telemetry_audit.jsonl` | Audit log |
 | `GOOGLE_SHEETS_WEB_APP_URL` | (empty) | Google Apps Script webhook |

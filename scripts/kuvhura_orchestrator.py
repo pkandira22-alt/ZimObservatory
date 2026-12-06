@@ -930,6 +930,14 @@ def run_orchestration_cycle(dry_run: bool = False) -> Dict[str, Any]:
             temp_path = tf.name
         os.replace(temp_path, CACHE_PATH)
 
+        if __package__:
+            from .generate_telemetry_visualizations import render_all_visualizations
+        else:
+            from generate_telemetry_visualizations import render_all_visualizations
+        charts_generated = render_all_visualizations(cache=cache)
+    else:
+        charts_generated = []
+
     return {
         "status": "synchronized",
         "duration_sec": duration,
@@ -938,6 +946,7 @@ def run_orchestration_cycle(dry_run: bool = False) -> Dict[str, Any]:
         "stochastic_streams": list(cache.get("stochastic_streams", {}).keys()),
         "sheets_sync_ok": sheets_ok,
         "cache_path": CACHE_PATH,
+        "charts_generated": charts_generated,
     }
 
 
