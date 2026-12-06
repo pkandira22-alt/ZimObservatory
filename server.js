@@ -11726,6 +11726,7 @@ const PUBLIC_FRONTEND_FILES = new Set([
   '/structural-telemetry.html',
   '/systemic-risk.html',
   '/api-config.js',
+  '/observatory-console.js',
   '/political-economy-timeseries.js',
   '/treasury_cache.json',
   '/telemetry_cache.json',

@@ -6,6 +6,10 @@
 
 ---
 
+### KUVHURA landing console
+
+On the main `index.html` page, switch between **Overview**, **Dual-Core / Policy**, and **Spatio-Temporal Hotspots** without leaving the landing console. The views reflect the existing telemetry, policy, timeline and map statuses; `--` indicates data is not available. The spatial view shows context rather than a live hotspot classification. Follow its links to explore the full map or policy diagnostics. The tabs also support the arrow, Home and End keys.
+
 ## 🎯 Quick Start (5 minutes)
 
 ### For Policy Administrators
