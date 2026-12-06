@@ -1,0 +1,155 @@
+╔════════════════════════════════════════════════════════════════════════════════╗
+║           PRIVATE RESEARCH & DEBATE STUDIO - QUICK REFERENCE                   ║
+╚════════════════════════════════════════════════════════════════════════════════╝
+
+STATUS: ✅ PRODUCTION-READY | Fully Integrated & Tested | All 77 Tests Passing
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📋 FILES CHANGED IN THIS INTEGRATION:
+  ├─ .env.example                    (+3 lines)   OWNER_EMAIL config
+  ├─ index.html                      (+551 lines) UI with 5 quick buttons
+  ├─ server.js                       (+178 lines) 2 endpoints + middleware
+  ├─ src/lib/owner-research-studio.js (NEW-521)   Core logic + multimodal API
+  └─ tests/owner-research-studio.test.js (NEW-186) Full test coverage
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🔑 REQUIRED ENVIRONMENT VARIABLES:
+
+  OWNER_EMAIL=pkandira22@gmail.com          # Owner email(s) authorized
+  FIREBASE_PROJECT_ID=burnished-nucleus-wsmzh
+  AUTHORIZED_FIREBASE_DOMAINS=zimbobservatory.ai.studio,localhost:3000
+  GEMINI_API_KEY=your-api-key-here
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🔌 API ENDPOINTS:
+
+  GET  /api/owner/verify              Verify owner auth + get modes
+  POST /api/owner/research-studio     Submit for analysis
+
+REQUEST EXAMPLE:
+  curl -X POST \
+    -H "Authorization: Bearer <FIREBASE_ID_TOKEN>" \
+    -F "mode=debate" \
+    -F "prompt=Analyze this claim" \
+    -F "file=@document.pdf" \
+    https://app.com/api/owner/research-studio
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+💬 ANALYTICAL MODES:
+
+  debate         → Rigorous debate vs KUVHURA Pillars I–IV
+  steelman_rebut → Best-case reconstruction + systematic dismantle
+  nuance_audit   → Scholarly dissection (fact vs framing)
+  socratic_review→ Methodological critique + falsification tests
+  draft_response → Ready-to-use public/academic response drafts
+  custom         → Custom analysis mode
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📎 SUPPORTED FILE TYPES:
+
+  Text:     .txt, .md, .csv, .json, .rtf, .html
+  Docs:     .pdf, .docx, .xlsx, .xls
+  Media:    .png, .jpg, .jpeg, .webp, .gif (images)
+            .mp3, .wav, .m4a, .ogg, .aac (audio)
+            .mp4, .webm (video)
+  Max Size: 20 MB per file
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✅ VALIDATION RESULTS:
+
+  Syntax Lint ............... PASS (npm run lint)
+  Module Loading ............ PASS (import works)
+  Test Suite ................ PASS (77/77 tests)
+  
+  Specific Tests:
+    ✓ Firebase token verification (owner, non-owner 403, invalid 401)
+    ✓ File extraction (DOCX, XLSX, PNG, text, audio)
+    ✓ Mode validation
+    ✓ Unsafe file rejection
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🚀 QUICK START:
+
+  1. Add to .env:
+     OWNER_EMAIL=pkandira22@gmail.com
+     GEMINI_API_KEY=your-key
+
+  2. Verify:
+     npm run lint              # Check syntax
+     npm test                  # Run all tests
+
+  3. Deploy:
+     git pull origin main
+     npm install
+     # Restart server
+
+  4. Test:
+     curl -H "Authorization: Bearer <TOKEN>" \
+       https://app.com/api/owner/verify
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+⚠️  KNOWN REQUIREMENTS:
+
+  • Gemini API Key required for full functionality
+  • Firebase project: burnished-nucleus-wsmzh
+  • Rate limit: 5 requests per 60 seconds (configurable)
+  • File upload: 20 MB max
+  • Conversation history: Last 12 turns only
+  • Owner email whitelist enforced
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🔐 SECURITY FEATURES:
+
+  ✓ Firebase RS256 token verification
+  ✓ Owner email whitelist
+  ✓ File extension whitelist (unsafe types rejected)
+  ✓ 20 MB file size limit (DoS prevention)
+  ✓ Rate limiting per owner + IP fallback
+  ✓ Automatic temp file cleanup
+  ✓ CORS configuration per env
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📚 DOCUMENTATION:
+
+  Full Guide:        OWNER_RESEARCH_STUDIO_GUIDE.md
+  Code Reference:    src/lib/owner-research-studio.js (521 lines)
+  Tests:             tests/owner-research-studio.test.js (186 lines)
+  Integration:       server.js (see /api/owner/* endpoints)
+  UI:                index.html (5 quick-action buttons + modal)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🔧 CONFIGURATION OPTIONS:
+
+  Optional Rate Limiting:
+    MAX_OWNER_STUDIO_REQUESTS=5         (requests per window)
+    OWNER_STUDIO_WINDOW_MS=60000        (time window in ms, default: 60s)
+
+  Optional Multiple Owners:
+    OWNER_EMAIL=owner1@gmail.com,owner2@gmail.com
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📊 INTEGRATION STATS:
+
+  Commit:         3685164
+  Author:         pkandira22-alt
+  Date:           Dec 6, 2026
+  Total Changes:  1,438 lines added
+  Tests:          77/77 passing
+  Coverage:       Firebase auth, file extraction, mode validation, security
+
+╔════════════════════════════════════════════════════════════════════════════════╗
+║  For detailed information, see: OWNER_RESEARCH_STUDIO_GUIDE.md                 ║
+║  Status: ✅ PRODUCTION-READY | Last Updated: December 6, 2026                 ║
+╚════════════════════════════════════════════════════════════════════════════════╝

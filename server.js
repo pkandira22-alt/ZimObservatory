@@ -2318,15 +2318,99 @@ const MARKOV_TRANSITION_MATRIX = [
   [0.05, 0.30, 0.65]
 ];
 
-function computeBayesianPosterior(priorPhi, socialVolume, engagementScore) {
-  const priorCrisisProb = 1.0 - priorPhi / 100.0;
-  const isHighStress = socialVolume > 80 || engagementScore > 1200;
-  const pEvidenceGivenCrisis = isHighStress ? 0.82 : 0.18;
-  const pEvidenceGivenStable = isHighStress ? 0.25 : 0.75;
-  const pEvidence = pEvidenceGivenCrisis * priorCrisisProb + pEvidenceGivenStable * (1 - priorCrisisProb);
-  const posteriorProb = (pEvidenceGivenCrisis * priorCrisisProb) / pEvidence;
-  const updatedPhi = Number(((1.0 - posteriorProb) * 100).toFixed(2));
-  return Math.max(5.0, Math.min(95.0, updatedPhi));
+/**
+ * Computes the real-time Bayesian posterior durability (Phi_bayes).
+ * 
+ * Adjusts sensitivity continuously based on live social volume and engagement scores,
+ * tracking subtle shifts while preventing the metric from permanently locking at the floor.
+ * Replaces rigid binary logic with proportional, multi-tiered updates and automatic
+ * normalization recovery factor.
+ *
+ * @param {number} priorPhi - Prior durability score (5.0 - 95.0)
+ * @param {number} socialVolume - Number of incoming social posts/mentions
+ * @param {number} engagementScore - Cumulative engagement score (likes, reposts, comments)
+ * @param {number} baselinePhi - Baseline structural durability anchor (default: 50.0)
+ * @returns {number} Updated posterior durability score clamped to [5.0, 95.0]
+ */
+function computeBayesianPosterior(priorPhi, socialVolume, engagementScore, baselinePhi = 50.0) {
+  // Ensure inputs are numeric
+  const prevPhi = typeof priorPhi === 'number' && !isNaN(priorPhi) ? priorPhi : 50.0;
+  const vol = Math.max(0, Number(socialVolume) || 0);
+  const eng = Math.max(0, Number(engagementScore) || 0);
+
+  // ---------------------------------------------------------------------------
+  // 1. Configurable Sensitivity Thresholds
+  // ---------------------------------------------------------------------------
+  // Lowered baseline triggers allow the model to detect real-time minute shifts
+  const THRESHOLDS = {
+    VOL_LOW: 25,       // Background noise threshold
+    VOL_MODERATE: 50,  // Minor friction / active discourse threshold
+    VOL_HIGH: 80,      // Major event / acute stress threshold
+    ENG_LOW: 400,
+    ENG_MODERATE: 800,
+    ENG_HIGH: 1200,
+  };
+
+  // ---------------------------------------------------------------------------
+  // 2. Continuous Likelihood Calculation
+  // ---------------------------------------------------------------------------
+  // Calculate stress signal intensity normalized between 0.0 (calm) and 1.0 (extreme)
+  const volIntensity = Math.min(1.0, vol / THRESHOLDS.VOL_HIGH);
+  const engIntensity = Math.min(1.0, eng / THRESHOLDS.ENG_HIGH);
+  const signalIntensity = Math.max(volIntensity, engIntensity);
+
+  let pEvidenceGivenCrisis;
+  let pEvidenceGivenStable;
+
+  if (signalIntensity >= 1.0) {
+    // Acute Stress Signal (Major event)
+    pEvidenceGivenCrisis = 0.85;
+    pEvidenceGivenStable = 0.20;
+  } else if (signalIntensity >= 0.5) {
+    // Moderate Friction Signal (Real-time minor movement)
+    pEvidenceGivenCrisis = 0.65;
+    pEvidenceGivenStable = 0.35;
+  } else if (signalIntensity > 0.25) {
+    // Low / Ambient Activity
+    pEvidenceGivenCrisis = 0.45;
+    pEvidenceGivenStable = 0.55;
+  } else {
+    // Calm / Quiescent State: facilitates natural mean-reversion toward baseline
+    pEvidenceGivenCrisis = 0.25;
+    pEvidenceGivenStable = 0.75;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. Bayes' Rule Updating
+  // ---------------------------------------------------------------------------
+  // Convert prior durability (Phi) to prior probability of crisis: P(Crisis)
+  // High durability corresponds to low crisis probability
+  const priorCrisisProb = Math.max(0.01, Math.min(0.99, (100.0 - prevPhi) / 100.0));
+  const priorStableProb = 1.0 - priorCrisisProb;
+
+  // Compute marginal probability of the observed evidence
+  const pEvidence =
+    (pEvidenceGivenCrisis * priorCrisisProb) +
+    (pEvidenceGivenStable * priorStableProb);
+
+  // Posterior probability of crisis
+  const posteriorCrisisProb = (pEvidenceGivenCrisis * priorCrisisProb) / pEvidence;
+
+  // Convert posterior crisis probability back to Durability scale (0 - 100)
+  let updatedPhi = (1.0 - posteriorCrisisProb) * 100.0;
+
+  // ---------------------------------------------------------------------------
+  // 4. Momentum & Grounded Clamping
+  // ---------------------------------------------------------------------------
+  // Blend with baseline momentum (10% pull) to prevent irreversible floor entrapment
+  if (signalIntensity < 0.3) {
+    updatedPhi = (0.90 * updatedPhi) + (0.10 * baselinePhi);
+  }
+
+  // Enforce the standard [5.0, 95.0] operational bounds
+  const clampedPhi = Math.max(5.0, Math.min(95.0, updatedPhi));
+
+  return parseFloat(clampedPhi.toFixed(2));
 }
 
 function computeMarkovPathProjection(lastCrisisProb) {
@@ -2348,6 +2432,76 @@ function classifyFragilityState(fsi) {
   if (fsi <= 50) return 'Latent Friction';
   if (fsi <= 75) return 'Accelerated Degradation';
   return 'Acute Systemic Crisis';
+}
+
+/**
+ * Companion classifier for real-time durability states and trajectories.
+ * Expands the primary regime with granular sub-states and velocity tracking.
+ * @param {number} phiBayes - Current Bayesian durability (0-100)
+ * @param {number} prevPhi - Previous Bayesian durability for delta calculation
+ * @param {number} volatility - Current volatility/stress level (optional)
+ * @returns {Object} Classification with regime, granular_regime, trajectory, velocity_delta
+ */
+function classifyDurabilityState(phiBayes, prevPhi = null, volatility = 0) {
+  const phi = typeof phiBayes === 'number' && Number.isFinite(phiBayes) ? phiBayes : 50.0;
+  const delta = prevPhi !== null && typeof prevPhi === 'number' && Number.isFinite(prevPhi)
+    ? parseFloat((phi - prevPhi).toFixed(2))
+    : 0.0;
+  const vol = typeof volatility === 'number' && Number.isFinite(volatility) ? volatility : 0;
+
+  // Primary regime based on Bayesian Durability
+  let primaryRegime;
+  if (phi <= 20.0) {
+    primaryRegime = 'Acute Stress';
+  } else if (phi <= 45.0) {
+    primaryRegime = 'Elevated Friction';
+  } else {
+    primaryRegime = 'Contained';
+  }
+
+  // Expanded Granular State (fine-grained sub-states)
+  let granularState;
+  if (phi <= 10.0) {
+    granularState = delta < 0 ? 'Floor Locked / Crisis Compounding' : 'Floor Rebound / Emerging Pulse';
+  } else if (phi <= 20.0) {
+    granularState = delta < 0 ? 'Acute Systemic Degradation' : 'Post-Crisis Friction Dissipation';
+  } else if (phi <= 45.0) {
+    if (delta < -1.0) {
+      granularState = 'Friction Escalating Toward Crisis';
+    } else if (delta > 1.0) {
+      granularState = 'Moderate Friction Recovery';
+    } else if (vol > 8.0) {
+      granularState = 'Choppy Contestation / Volatile Friction';
+    } else {
+      granularState = 'Persistent Institutional Friction';
+    }
+  } else if (phi < 70.0) {
+    granularState = 'Balanced Institutional Equilibrium';
+  } else {
+    granularState = 'High Structural Stability / Quiescent';
+  }
+
+  // Trajectory direction and velocity
+  let trajectory;
+  if (delta > 1.5) {
+    trajectory = 'Rapid Strengthening';
+  } else if (delta > 0.3) {
+    trajectory = 'Gradual Recovery';
+  } else if (delta < -1.5) {
+    trajectory = 'Rapid Degradation';
+  } else if (delta < -0.3) {
+    trajectory = 'Creeping Decline';
+  } else {
+    trajectory = 'Equilibrium / Steady';
+  }
+
+  return {
+    regime: primaryRegime,
+    granular_regime: granularState,
+    trajectory: trajectory,
+    velocity_delta: delta,
+    stress_severity_index: Math.min(1.0, Math.max(0.0, (phi * 0.70 + vol * 2.5 * 0.30) / 100.0))
+  };
 }
 
 function stateForPhi(phi) {
@@ -5267,14 +5421,22 @@ function getDualEngineTimelineResponse() {
     : null;
   const ytMeta = socialStatus?.youtube;
   return {
-    timeline: TELEMETRY_TIMELINE.map(entry => {
+    timeline: TELEMETRY_TIMELINE.map((entry, idx) => {
       const isLive = Number.isFinite(entry.social_volume);
+      const prevEntry = idx > 0 ? TELEMETRY_TIMELINE[idx - 1] : null;
+      const prevPhi = prevEntry?.phi || null;
+      const volatility = Number.isFinite(entry.macro_volatility_proxy) ? entry.macro_volatility_proxy : 0;
+      const classification = classifyDurabilityState(entry.phi, prevPhi, volatility);
       return {
         ...entry,
         data_mode: isLive ? 'live' : 'seeded',
         data_source: isLive
           ? (entry.telemetry_source || 'Live / Stream telemetry')
-          : 'Illustrative Seed Baseline'
+          : 'Illustrative Seed Baseline',
+        granular_regime: classification.granular_regime,
+        trajectory: classification.trajectory,
+        velocity_delta: classification.velocity_delta,
+        stress_severity_index: classification.stress_severity_index
       };
     }),
     engines: {
