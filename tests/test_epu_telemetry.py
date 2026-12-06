@@ -505,6 +505,31 @@ class EpuSampleTests(unittest.TestCase):
         self.assertTrue(entries[0]["is_rich_body"])
         self.assertTrue(epu.is_epu_article(entries[0]["text"]))
 
+    def test_lexicon_telemetry_reports_actual_matched_words_and_headlines(self):
+        rss = b"""<rss><channel><item>
+          <title>RBZ policy review sparks inflation uncertainty</title>
+          <link>https://fingaz.co.zw/2026/12/05/rbz-review/</link>
+          <pubDate>Sat, 05 Dec 2026 10:00:00 GMT</pubDate>
+          <description>ZiG liquidity pressure and Reserve Bank fiscal policy uncertainty weighed on markets.</description>
+        </item></channel></rss>"""
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"EPU_ARCHIVE_DIR": directory, "EPU_FULL_TEXT_AUTHORIZED_HOSTS": ""}):
+                with patch.object(collector, "FEEDS", {"The Financial Gazette": ("https://example.test/feed",)}), \
+                        patch.object(collector, "_read_url", return_value=rss):
+                    collector.collect_once()
+                archive, _ = collector.load_archive()
+        lex = archive["lexicon_telemetry"]
+        econ_terms = {t["term"] for t in lex["pillars"]["economy"]}
+        pol_terms = {t["term"] for t in lex["pillars"]["policy"]}
+        unc_terms = {t["term"] for t in lex["pillars"]["uncertainty"]}
+        self.assertIn("inflation", econ_terms)
+        self.assertIn("zig", econ_terms)
+        self.assertIn("rbz", pol_terms)
+        self.assertIn("uncertainty", unc_terms)
+        self.assertEqual(len(lex["sample_matches"]), 1)
+        self.assertEqual(lex["sample_matches"][0]["source"], "The Financial Gazette")
+        self.assertEqual(lex["by_period"][0]["epu_articles"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

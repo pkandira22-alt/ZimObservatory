@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 
-from epu_telemetry import ALIASES, SOURCES, compute_sample_series, is_epu_article
+from epu_telemetry import ALIASES, SOURCES, compute_sample_series, extract_epu_terms, is_epu_article
 from kuvhura_social_telemetry_pipeline import parse_feed
 
 
@@ -651,10 +651,75 @@ def load_archive():
             "SELECT text_kind, COUNT(*) FROM articles WHERE period >= ? GROUP BY text_kind",
             (min_period,),
         ).fetchall())
+        article_rows = db.execute(
+            "SELECT period, source, title, text, text_kind, is_epu, captured_at "
+            "FROM articles WHERE period >= ? ORDER BY period DESC, captured_at DESC",
+            (min_period,),
+        ).fetchall()
     try:
         authorized_hosts = sorted(_parse_authorized_hosts())
     except ValueError:
         authorized_hosts = []
+    # Compute live tripartite lexicon telemetry directly from archived articles
+    pillar_term_counts = {
+        "economy": {},
+        "policy": {},
+        "uncertainty": {},
+    }
+    outlet_term_counts = {src: {"economy": {}, "policy": {}, "uncertainty": {}} for src in SOURCES}
+    period_pillars = {}
+    sample_matches = []
+    for period, source, title, text, text_kind, is_epu, _captured_at in article_rows:
+        terms = extract_epu_terms(text)
+        epu_flag = bool(is_epu)
+        p_entry = period_pillars.setdefault(period, {
+            "period": period, "economy_articles": 0, "policy_articles": 0,
+            "uncertainty_articles": 0, "epu_articles": 0, "total_articles": 0,
+        })
+        p_entry["total_articles"] += 1
+        if terms["economy"]:
+            p_entry["economy_articles"] += 1
+        if terms["policy"]:
+            p_entry["policy_articles"] += 1
+        if terms["uncertainty"]:
+            p_entry["uncertainty_articles"] += 1
+        if epu_flag:
+            p_entry["epu_articles"] += 1
+            if len(sample_matches) < 15:
+                sample_matches.append({
+                    "period": period,
+                    "source": source,
+                    "title": (title or "")[:140],
+                    "text_kind": text_kind,
+                    "economy": terms["economy"][:6],
+                    "policy": terms["policy"][:6],
+                    "uncertainty": terms["uncertainty"][:6],
+                })
+        for pillar in ("economy", "policy", "uncertainty"):
+            for word in terms[pillar]:
+                slot = pillar_term_counts[pillar].setdefault(word, [0, 0])
+                slot[0] += 1
+                if epu_flag:
+                    slot[1] += 1
+                if source in outlet_term_counts:
+                    o_slot = outlet_term_counts[source][pillar].setdefault(word, [0, 0])
+                    o_slot[0] += 1
+                    if epu_flag:
+                        o_slot[1] += 1
+
+    def _top_terms(bucket, limit=20):
+        ranked = sorted(bucket.items(), key=lambda kv: (-kv[1][1], -kv[1][0], kv[0]))[:limit]
+        return [{"term": term, "all_articles": counts[0], "epu_articles": counts[1]} for term, counts in ranked]
+
+    lexicon_telemetry = {
+        "pillars": {p: _top_terms(pillar_term_counts[p], 20) for p in ("economy", "policy", "uncertainty")},
+        "by_outlet": {
+            src: {p: _top_terms(outlet_term_counts[src][p], 10) for p in ("economy", "policy", "uncertainty")}
+            for src in SOURCES
+        },
+        "by_period": [period_pillars[k] for k in sorted(period_pillars.keys())],
+        "sample_matches": sample_matches,
+    }
     rows = {}
     updated = {}
     for period, source, count, total, captured_at in grouped:
@@ -680,6 +745,7 @@ def load_archive():
             "full_article_count": int(kind_counts.get("full", 0)),
             "rss_only_count": int(kind_counts.get("rss", 0)),
         },
+        "lexicon_telemetry": lexicon_telemetry,
         "audit_summary": [
             {"period": period, "source": source, "scoring_scope": scope,
              "origin_type": origin, "is_epu": bool(is_epu), "count": count}

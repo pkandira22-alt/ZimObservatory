@@ -65,6 +65,18 @@ def is_epu_article(text):
                 and POLICY.search(text) and UNCERTAINTY.search(text))
 
 
+def extract_epu_terms(text):
+    """Return unique normalized Economy, Policy, and Uncertainty terms matched in text."""
+    if not isinstance(text, str) or not text:
+        return {"economy": [], "policy": [], "uncertainty": []}
+    normalize = lambda matches: sorted({re.sub(r"\s+", " ", m.group(0).strip().lower()) for m in matches})
+    return {
+        "economy": normalize(ECONOMY.finditer(text)),
+        "policy": normalize(POLICY.finditer(text)),
+        "uncertainty": normalize(UNCERTAINTY.finditer(text)),
+    }
+
+
 def flag_epu_alerts(rows, spike_threshold=120.0):
     for row in rows:
         value = row.get("epu_value")
