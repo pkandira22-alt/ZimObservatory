@@ -385,6 +385,67 @@ class EpuSampleTests(unittest.TestCase):
         self.assertNotIn("super-secret-token", result["sheet_sync"]["error"])
         self.assertNotIn("script.google.com", result["sheet_sync"]["error"])
 
+    def test_multi_host_full_text_authorization_and_backfill_rescores_archived_articles(self):
+        rss = b"""<rss><channel><item>
+          <title>Weekly update</title>
+          <link>https://zimbabwe-independent.com/article/weekly-update/</link>
+          <pubDate>Mon, 02 Nov 2026 10:00:00 GMT</pubDate>
+          <description>Short teaser without keywords.</description>
+        </item></channel></rss>"""
+        full_body = (
+            "The Reserve Bank of Zimbabwe monetary policy statement highlighted sharp inflation "
+            "and currency exchange rate uncertainty across local markets and commercial banks."
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"EPU_ARCHIVE_DIR": directory, "EPU_FULL_TEXT_AUTHORIZED_HOSTS": ""}):
+                with patch.object(collector, "FEEDS", {"Zimbabwe Independent": ("https://example.test/feed",)}), \
+                        patch.object(collector, "_read_url", return_value=rss):
+                    collector.collect_once()
+                before, _ = collector.load_archive()
+                self.assertEqual(before["series"][0]["counts"]["Zimbabwe Independent"], {"epu": 0, "total": 1})
+                self.assertFalse(before["full_text"]["enabled"])
+                self.assertEqual(before["full_text"]["rss_only_count"], 1)
+                self.assertEqual(before["full_text"]["full_article_count"], 0)
+
+            with patch.dict(os.environ, {
+                "EPU_ARCHIVE_DIR": directory,
+                "EPU_FULL_TEXT_AUTHORIZED_HOSTS": "theindependent.co.zw",
+                "EPU_FULL_TEXT_BACKFILL_LIMIT": "10",
+            }):
+                with patch.object(collector, "FEEDS", {"Zimbabwe Independent": ("https://example.test/feed",)}), \
+                        patch.object(collector, "_read_url", return_value=rss), \
+                        patch.object(collector, "fetch_authorized_body", return_value=full_body), \
+                        patch.object(collector.time, "sleep"):
+                    collector.collect_once()
+                after, _ = collector.load_archive()
+                self.assertEqual(after["series"][0]["counts"]["Zimbabwe Independent"], {"epu": 1, "total": 1})
+                self.assertTrue(after["full_text"]["enabled"])
+                self.assertEqual(after["full_text"]["full_article_count"], 1)
+                self.assertEqual(after["full_text"]["rss_only_count"], 0)
+                self.assertEqual(after["collection"]["full_text_backfilled"], 1)
+
+    def test_scraper_api_key_alias_and_unauthorized_sheet_hint(self):
+        http_403 = collector.urllib.error.HTTPError(
+            "https://www.chronicle.co.zw/feed/", 403, "Forbidden", {}, None
+        )
+        proxy_resp = MagicMock()
+        proxy_resp.__enter__.return_value.read.return_value = b"<rss><channel></channel></rss>"
+        with patch.dict(os.environ, {"SCRAPER_API_KEY": "test-scraper-key", "SCRAPERAPI_KEY": ""}):
+            with patch.object(collector.urllib.request, "urlopen", side_effect=[http_403, proxy_resp]) as mock_open:
+                data = collector._read_url("https://www.chronicle.co.zw/feed/")
+        self.assertEqual(data, b"<rss><channel></channel></rss>")
+        self.assertIn("api.scraperapi.com", mock_open.call_args_list[1].args[0].full_url)
+
+        unauth_resp = MagicMock()
+        unauth_resp.__enter__.return_value.read.return_value = b'{"status":"error","message":"Unauthorized"}'
+        with patch.dict(os.environ, {
+            "GOOGLE_SHEETS_WEB_APP_URL": "https://example.test/exec",
+            "GOOGLE_SHEETS_WEB_APP_TOKEN": "wrong-token",
+        }):
+            with patch.object(collector.urllib.request, "urlopen", return_value=unauth_resp):
+                with self.assertRaisesRegex(RuntimeError, "SYNC_TOKEN"):
+                    collector.sync_sheet([sample_row("2026-11", 1, 2)])
+
 
 if __name__ == "__main__":
     unittest.main()

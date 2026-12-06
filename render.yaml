@@ -11,17 +11,19 @@ services:
       - key: NODE_VERSION
         value: 24.22.0
       - key: ALLOWED_ORIGINS
-        value: https://pkandira22-alt.github.io,https://zimobservatory-backend.onrender.com,https://zimbobservatory.ai.studio
+        value: https://pkandira22-alt.github.io,https://zimobservatory-backend.onrender.com,https://zimobservatory.ai.studio
       - key: TIMELINE_STORAGE_DIR
         value: /var/data
       - key: EPU_ARCHIVE_DIR
         value: /var/data
+      - key: EPU_FULL_TEXT_AUTHORIZED_HOSTS
+        value: herald.co.zw,heraldonline.co.zw,chronicle.co.zw,newsday.co.zw,dailynews.co.zw,businessweekly.co.zw,ebusinessweekly.co.zw,fingaz.co.zw,theindependent.co.zw,zimbabwe-independent.com
       - key: TELEMETRY_SHEETS_SYNC
         value: "true"
       - key: FIREBASE_PROJECT_ID
         value: burnished-nucleus-wsmzh
       - key: AUTHORIZED_FIREBASE_DOMAINS
-        value: zimbobservatory.ai.studio,zimobservatory-backend.onrender.com
+        value: pkandira22-alt.github.io,zimobservatory.ai.studio,zimobservatory-backend.onrender.com
       - key: GOOGLE_SHEETS_WEB_APP_URL
         sync: false
       - key: GOOGLE_SHEETS_WEB_APP_TOKEN
@@ -29,6 +31,8 @@ services:
       - key: SURVEY_CSV_URL
         sync: false
       - key: GEMINI_API_KEY
+        sync: false
+      - key: SCRAPER_API_KEY
         sync: false
       - key: YOUTUBE_API_KEY
         sync: false

@@ -21,7 +21,7 @@ for (const scope of GOOGLE_WORKSPACE_SCOPES) {
  */
 export const AUTHORIZED_DOMAINS = [
   'pkandira22-alt.github.io',           // GitHub Pages
-  'zimbobservatory.ai.studio',          // AI Studio preview
+  'zimobservatory.ai.studio',           // AI Studio preview
   'zimobservatory-backend.onrender.com', // Production (Render)
   'localhost:3000',                     // Development only
 ];

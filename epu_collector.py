@@ -50,6 +50,19 @@ HOSTS = {
     "The Financial Gazette": "fingaz.co.zw",
     "Zimbabwe Independent": "theindependent.co.zw",
 }
+OUTLET_HOSTS = {
+    "The Herald": ("herald.co.zw", "heraldonline.co.zw"),
+    "The Chronicle": ("chronicle.co.zw",),
+    "NewsDay": ("newsday.co.zw",),
+    "Daily News": ("dailynews.co.zw",),
+    "Business Weekly": ("businessweekly.co.zw", "ebusinessweekly.co.zw"),
+    "The Financial Gazette": ("fingaz.co.zw",),
+    "Zimbabwe Independent": ("theindependent.co.zw", "zimbabwe-independent.com"),
+}
+VALID_AUTHORIZED_HOSTS = frozenset(
+    host for hosts in OUTLET_HOSTS.values() for host in hosts
+)
+DEFAULT_FULL_TEXT_BACKFILL_LIMIT = 25
 FALLBACK_QUERIES = {
     "The Herald": "site:heraldonline.co.zw OR site:herald.co.zw when:30d",
     "The Chronicle": "site:chronicle.co.zw when:30d",
@@ -124,8 +137,11 @@ def _read_url(url, limit=2_000_000):
             pass
         except (OSError, ValueError):
             pass
-        # Optional ScraperAPI failover if explicitly configured
-        scraper_key = os.environ.get("SCRAPERAPI_KEY", "").strip()
+        # Optional ScraperAPI failover if explicitly configured (supports both SCRAPER_API_KEY and SCRAPERAPI_KEY)
+        scraper_key = _clean_env_value(
+            os.environ.get("SCRAPER_API_KEY", "")
+            or os.environ.get("SCRAPERAPI_KEY", "")
+        )
         if scraper_key:
             proxy_url = "https://api.scraperapi.com/?" + urllib.parse.urlencode({
                 "api_key": scraper_key,
@@ -184,40 +200,65 @@ class _Paragraphs(HTMLParser):
 
 
 class _RestrictedRedirect(urllib.request.HTTPRedirectHandler):
-    def __init__(self, host):
-        self.host = host
+    def __init__(self, hosts):
+        self.hosts = (hosts,) if isinstance(hosts, str) else tuple(hosts)
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not _is_outlet_url(newurl, self.host):
+        if not _is_outlet_url(newurl, self.hosts):
             raise urllib.error.HTTPError(newurl, code, "Redirect outside authorized outlet", headers, fp)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _is_outlet_url(url, host):
+def _is_outlet_url(url, host_or_hosts):
     try:
         parsed = urllib.parse.urlsplit(url)
-        return (parsed.scheme == "https" and parsed.hostname in (host, "www." + host)
+        hosts = (host_or_hosts,) if isinstance(host_or_hosts, str) else tuple(host_or_hosts)
+        allowed_hostnames = set()
+        for host in hosts:
+            allowed_hostnames.add(host)
+            allowed_hostnames.add("www." + host)
+        return (parsed.scheme == "https" and parsed.hostname in allowed_hostnames
                 and not parsed.username and not parsed.password and parsed.port in (None, 443))
     except ValueError:
         return False
 
 
-def fetch_authorized_body(source, url, authorized_hosts):
+def _parse_authorized_hosts():
+    authorized = {value.strip().lower() for value in os.environ.get(
+        "EPU_FULL_TEXT_AUTHORIZED_HOSTS", "").split(",") if value.strip()}
+    unknown = authorized - VALID_AUTHORIZED_HOSTS
+    if unknown:
+        raise ValueError("EPU_FULL_TEXT_AUTHORIZED_HOSTS contains an unsupported host.")
+    return authorized
+
+
+def _source_authorized_hosts(source, authorized_hosts):
+    outlet_hosts = OUTLET_HOSTS.get(source, (HOSTS[source],))
+    if not any(host in authorized_hosts for host in outlet_hosts):
+        return ()
+    return outlet_hosts
+
+
+def fetch_authorized_body(source, url, authorized_hosts, robots_cache=None):
     """Fetch only explicitly authorized outlet URLs permitted by robots.txt."""
-    host = HOSTS[source]
-    if host not in authorized_hosts or not _is_outlet_url(url, host):
+    outlet_hosts = _source_authorized_hosts(source, authorized_hosts)
+    if not outlet_hosts or not _is_outlet_url(url, outlet_hosts):
         return None
     parsed = urllib.parse.urlsplit(url)
-    opener = urllib.request.build_opener(_RestrictedRedirect(host))
+    opener = urllib.request.build_opener(_RestrictedRedirect(outlet_hosts))
     robots_url = f"https://{parsed.hostname}/robots.txt"
     try:
-        request = urllib.request.Request(robots_url, headers={"User-Agent": USER_AGENT})
-        with opener.open(request, timeout=15) as response:
-            robots = response.read(500_001)
-        if len(robots) > 500_000:
-            raise ValueError("robots.txt exceeds the size limit")
-        rules = urllib.robotparser.RobotFileParser()
-        rules.parse(robots.decode("utf-8", errors="replace").splitlines())
+        rules = robots_cache.get(parsed.hostname) if robots_cache is not None else None
+        if rules is None:
+            request = urllib.request.Request(robots_url, headers={"User-Agent": USER_AGENT})
+            with opener.open(request, timeout=15) as response:
+                robots = response.read(500_001)
+            if len(robots) > 500_000:
+                raise ValueError("robots.txt exceeds the size limit")
+            rules = urllib.robotparser.RobotFileParser()
+            rules.parse(robots.decode("utf-8", errors="replace").splitlines())
+            if robots_cache is not None:
+                robots_cache[parsed.hostname] = rules
         if not rules.can_fetch(USER_AGENT, url):
             logging.info("EPU full text excluded by robots.txt: %s", source)
             return None
@@ -235,12 +276,57 @@ def fetch_authorized_body(source, url, authorized_hosts):
         return None
 
 
+def _full_text_backfill_limit():
+    raw = os.environ.get("EPU_FULL_TEXT_BACKFILL_LIMIT", str(DEFAULT_FULL_TEXT_BACKFILL_LIMIT)).strip()
+    try:
+        return max(0, min(200, int(raw)))
+    except ValueError:
+        return DEFAULT_FULL_TEXT_BACKFILL_LIMIT
+
+
+def _backfill_authorized_articles(db, authorized, robots_cache):
+    limit = _full_text_backfill_limit()
+    if not authorized or limit <= 0:
+        return 0
+    rows = db.execute(
+        "SELECT id, source, title, url, text FROM articles "
+        "WHERE text_kind = 'rss' ORDER BY period DESC, captured_at DESC LIMIT ?",
+        (limit * 4,),
+    ).fetchall()
+    upgraded = 0
+    attempted = 0
+    for article_id, source, title, url, existing_text in rows:
+        if attempted >= limit:
+            break
+        if source not in HOSTS:
+            continue
+        outlet_hosts = _source_authorized_hosts(source, authorized)
+        if not outlet_hosts or not _is_outlet_url(url, outlet_hosts):
+            continue
+        attempted += 1
+        body = fetch_authorized_body(source, url, authorized, robots_cache=robots_cache)
+        time.sleep(0.5)
+        if not body or len(body) < 120:
+            continue
+        full_text = f"{title}. {body}" if title else body
+        if len(full_text) <= len(existing_text or ""):
+            continue
+        is_epu = int(is_epu_article(full_text))
+        db.execute(
+            "UPDATE articles SET text = ?, text_kind = 'full', is_epu = ? WHERE id = ?",
+            (full_text, is_epu, article_id),
+        )
+        db.execute(
+            "UPDATE article_audit SET scoring_scope = 'full_article', is_epu = ? WHERE uid = ?",
+            (is_epu, article_id),
+        )
+        upgraded += 1
+    return upgraded
+
+
 def collect_once():
-    authorized = {value.strip().lower() for value in os.environ.get(
-        "EPU_FULL_TEXT_AUTHORIZED_HOSTS", "").split(",") if value.strip()}
-    unknown = authorized - set(HOSTS.values())
-    if unknown:
-        raise ValueError("EPU_FULL_TEXT_AUTHORIZED_HOSTS contains an unsupported host.")
+    authorized = _parse_authorized_hosts()
+    robots_cache = {}
     now = datetime.now(timezone.utc).isoformat()
     min_period = _min_archive_period()
     statuses = {}
@@ -287,9 +373,11 @@ def collect_once():
                     article_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
                     if db.execute("SELECT 1 FROM articles WHERE id = ?", (article_id,)).fetchone():
                         continue
-                    body = fetch_authorized_body(source, link, authorized)
-                    if HOSTS[source] in authorized:
-                        time.sleep(1)
+                    body = fetch_authorized_body(source, link, authorized, robots_cache=robots_cache)
+                    if _source_authorized_hosts(source, authorized) and _is_outlet_url(
+                        link, _source_authorized_hosts(source, authorized)
+                    ):
+                        time.sleep(0.5)
                     if body:
                         text = title + ". " + body
                     is_epu = int(is_epu_article(text))
@@ -310,8 +398,9 @@ def collect_once():
                 "available": successes > 0, "feeds_ok": successes,
                 "usable_items": usable_items, "articles_added": added,
             }
+        backfilled = _backfill_authorized_articles(db, authorized, robots_cache)
         db.execute("INSERT OR REPLACE INTO metadata VALUES ('last_collection', ?)",
-                   (json.dumps({"updated_at": now, "sources": statuses}),))
+                   (json.dumps({"updated_at": now, "sources": statuses, "full_text_backfilled": backfilled}),))
     return statuses
 
 
@@ -331,6 +420,14 @@ def load_archive():
             "FROM article_audit GROUP BY month, source, scoring_scope, origin_type, is_epu "
             "ORDER BY month, source"
         ).fetchall()
+        kind_counts = dict(db.execute(
+            "SELECT text_kind, COUNT(*) FROM articles WHERE period >= ? GROUP BY text_kind",
+            (min_period,),
+        ).fetchall())
+    try:
+        authorized_hosts = sorted(_parse_authorized_hosts())
+    except ValueError:
+        authorized_hosts = []
     rows = {}
     updated = {}
     for period, source, count, total, captured_at in grouped:
@@ -350,6 +447,12 @@ def load_archive():
         "collection": json.loads(state[0]) if state else None,
         "sheet_sync": json.loads(sheet[0]) if sheet else {"status": "not_attempted"},
         "pipeline_health": json.loads(health[0]) if health else None,
+        "full_text": {
+            "enabled": bool(authorized_hosts),
+            "authorized_hosts": authorized_hosts,
+            "full_article_count": int(kind_counts.get("full", 0)),
+            "rss_only_count": int(kind_counts.get("rss", 0)),
+        },
         "audit_summary": [
             {"period": period, "source": source, "scoring_scope": scope,
              "origin_type": origin, "is_epu": bool(is_epu), "count": count}
@@ -404,6 +507,8 @@ def sync_sheet(rows):
         bridge_msg = str(result.get("message") or "Unknown bridge error").strip()
         if "invalid telemetry rows" in bridge_msg.lower():
             bridge_msg += " (redeploy Apps Script with epu_archive_v3 support)"
+        elif "unauthorized" in bridge_msg.lower():
+            bridge_msg += " (match GOOGLE_SHEETS_WEB_APP_TOKEN to Apps Script Script Property SYNC_TOKEN)"
         raise RuntimeError(f"Sheets bridge rejected EPU update: {bridge_msg}")
     if result.get("epuRowsWritten") != len(rows):
         raise RuntimeError("The Sheets bridge did not confirm the EPU archive update.")

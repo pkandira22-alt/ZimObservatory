@@ -11,10 +11,12 @@ SOURCES = (
 ALIASES = {
     "herald": "The Herald",
     "the herald": "The Herald",
+    "the herald zimbabwe": "The Herald",
     "herald.co.zw": "The Herald",
     "heraldonline.co.zw": "The Herald",
     "the chronicle": "The Chronicle",
     "chronicle": "The Chronicle",
+    "chronicle zimbabwe": "The Chronicle",
     "chronicle.co.zw": "The Chronicle",
     "newsday": "NewsDay",
     "news day": "NewsDay",
@@ -25,6 +27,8 @@ ALIASES = {
     "dailynews": "Daily News",
     "dailynews.co.zw": "Daily News",
     "business weekly": "Business Weekly",
+    "businessweekly": "Business Weekly",
+    "zimpapers business weekly": "Business Weekly",
     "businessweekly.co.zw": "Business Weekly",
     "ebusinessweekly.co.zw": "Business Weekly",
     "the financial gazette": "The Financial Gazette",
@@ -35,6 +39,7 @@ ALIASES = {
     "zimbabwe independent": "Zimbabwe Independent",
     "the zimbabwe independent": "Zimbabwe Independent",
     "theindependent.co.zw": "Zimbabwe Independent",
+    "zimbabwe-independent.com": "Zimbabwe Independent",
 }
 
 ECONOMY = re.compile(
