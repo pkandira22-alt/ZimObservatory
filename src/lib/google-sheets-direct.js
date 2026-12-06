@@ -10,11 +10,36 @@
  * directly from the app without Apps Script.
  */
 
-import { TELEMETRY_SHEET_TABS } from './sheets-telemetry.js';
-
 export const SHEETS_API_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 export const TELEMETRY_HEADERS = Object.freeze([
   'Key', 'Synced At', 'Metric', 'Value', 'Unit', 'Period', 'Status', 'Lineage', 'Source',
+]);
+
+export const TELEMETRY_SHEET_TABS = Object.freeze([
+  'Telemetry_Executive_Summary',
+  'Telemetry_Regime_Durability',
+  'Telemetry_Phi_Praxis',
+  'Telemetry_EPU_Sample',
+  'Telemetry_Audit_Log',
+  'Telemetry_Pipeline_Health',
+  'Telemetry_Social',
+  'Telemetry_Dual_Engine',
+  'Telemetry_Depth',
+  'Telemetry_Spatial',
+  'Telemetry_Treasury',
+  'Telemetry_Audit_Oversight',
+  'Telemetry_Land',
+  'Telemetry_Time_Series',
+  'Telemetry_Forecast',
+  'Telemetry_Parliament',
+  'Telemetry_Macro',
+  'Telemetry_ZIMSTAT_Spatial',
+  'Telemetry_Policy_Admin',
+  'Telemetry_Policy_4W_Diagnosis',
+  'Telemetry_Policy_Named_Problems',
+  'Codebook_Elements_Units',
+  'Codebook_Ministries_Units',
+  'Codebook_Problem_Taxonomy',
 ]);
 
 export const POLICY_AND_CODEBOOK_TABS = Object.freeze([
@@ -554,9 +579,9 @@ export async function syncWorkbookDirect({
 
   let targetTabs = [];
   if (mode === 'full_workbook') {
-    targetTabs = TELEMETRY_SHEET_TABS.filter((tab) => Array.isArray(groups[tab]));
+    targetTabs = [...TELEMETRY_SHEET_TABS];
   } else if (mode === 'codebook_and_policy') {
-    targetTabs = POLICY_AND_CODEBOOK_TABS.filter((tab) => Array.isArray(groups[tab]));
+    targetTabs = [...POLICY_AND_CODEBOOK_TABS];
   } else if (mode === 'sheet1_only') {
     targetTabs = [];
   } else {

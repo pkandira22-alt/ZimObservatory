@@ -378,6 +378,19 @@ function updateFrameworkOverviewSheet() {
     added.abbreviationsAdded = glossaryRows.length;
   }
 
+  // 5. Ensure all actual sheet tabs listed in Sheets 11–17 exist with dark frozen headers
+  var tabsCreated = 0;
+  for (var t = 0; t < TELEMETRY_TABS.length; t++) {
+    var tabName = TELEMETRY_TABS[t];
+    if (!ss.getSheetByName(tabName) && typeof ss.insertSheet === "function") {
+      var newSheet = ss.insertSheet(tabName);
+      newSheet.getRange(1, 1, 1, TELEMETRY_HEADERS.length).setValues([TELEMETRY_HEADERS]);
+      styleTelemetryHeader_(newSheet, TELEMETRY_HEADERS.length);
+      tabsCreated++;
+    }
+  }
+  added.tabsCreated = tabsCreated;
+
   return { updated: true, added: added };
 }
 

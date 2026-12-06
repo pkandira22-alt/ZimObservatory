@@ -1086,7 +1086,7 @@ test('data-lineage auditor enforces honesty downgrade, OCR bounds, URL validatio
   assert.match(partitioned.proxy_and_buckets[0].explanation, /\[Conceptual \/ Analytical Bucket\]/);
 });
 
-test('buildExportNarrativeSections formats 5-page technical and layman briefings cleanly', () => {
+test('buildExportNarrativeSections formats Pillars I-IV technical and layman briefings cleanly with scope and n>=5 gate', () => {
   const serverSrc = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
   const auditFn = extract(
     serverSrc,
@@ -1101,11 +1101,11 @@ test('buildExportNarrativeSections formats 5-page technical and layman briefings
 
   const { buildExportNarrativeSections, formatExportRecordText } = runInNewContext(
     `${auditFn}\n${narrativeFn}\n({ buildExportNarrativeSections, formatExportRecordText })`,
-    { Set, Map, URL, Object, Array, Number, String, Date, Boolean }
+    { Set, Map, URL, Object, Array, Number, String, Date, Boolean, Math }
   );
 
   const mockSnapshot = {
-    updatedAt: '2026-11-26T00:00:00Z',
+    updatedAt: '2026-12-06T00:00:00Z',
     depth_records: [
       {
         id: 'gold-q1',
@@ -1155,28 +1155,267 @@ test('buildExportNarrativeSections formats 5-page technical and layman briefings
         status: 'online',
       },
     },
+    coreModel: {
+      parameters: {
+        E: { value: 7.4, source: 'Live Empirical', drivers: ['Treasury F_treas 80.0'] },
+        Pr: { value: 6.2, source: 'Live Empirical', drivers: ['CPI 15.2%'] },
+        CL: { value: 7.8, source: 'Live Empirical', drivers: ['ParlZim F_parl 60.0'] },
+        AL: { value: 3.1, source: 'Live Empirical', drivers: ['Service delivery stress'] },
+        DB: { value: 5.5, source: 'Live Empirical', drivers: ['WB Remittances $1,850M'] },
+      },
+      frictionVector: {
+        P: { value: 7.5, label: 'Political & Institutional Friction' },
+        I: { value: 6.8, label: 'Inflation & Informal-Economic Friction' },
+        C: { value: 7.2, label: 'Coercive & Civic-Space Friction' },
+      },
+      praxisInputs: { R: 6.4, A: 4.1, source: 'field_survey' },
+      survey: { connected: true, responseCount: 3 },
+      derived: { phi: 21.02, praxis: 0.41, regimeState: 'Hyper-Durability' },
+      macro: { GDP_Growth: 3.2, Inflation: 15.2, Debt_GNI: 64.5, source: 'world_bank_v2' },
+    },
+    spatial: {
+      geoMatchedSignals: 42,
+      summary: {
+        basePhi: 21.02,
+        adjustedPhi: 14.85,
+        praxisYieldPct: 41.0,
+        iefr: { value: 2.75, label: '+4.2% vs baseline' },
+        rsr: { value: 1.95, label: 'Active Concession Belt' },
+        clp: { value: 0.71, label: 'Security Embedded' },
+      },
+      provinces: [
+        { name: 'Harare Metropolitan', iefr: 3.18, rsr: 1.25, clp: 0.86, signalCount: 15, status: 'Acute Friction', profile: 'Urban Core' },
+      ],
+    },
+    oversight: {
+      treasury: { score: 80, status: 'available', accessibleSources: 8, totalSources: 10 },
+      parliament: { score: 60, status: 'available', accessibleSources: 3, totalSources: 5 },
+      audit: {
+        oag: { status: 'available', pdfCount: 44, sourceUrl: 'https://auditorgeneral.gov.zw/document-library/' },
+        praz: { status: 'available', noticeCount: 18, sourceUrl: 'https://www.praz.org.zw/' },
+      },
+    },
+    policyAdmin: {
+      available: true,
+      updatedAt: '2026-12-06T00:00:00Z',
+      summary: {
+        trackedSignals: 95,
+        ministryCount: 22,
+        activeMinistries: 16,
+        anomalyCount: 2,
+        missingDataCount: 2,
+        frictionScore: 6.8,
+        frictionRegime: 'ELEVATED',
+      },
+      diagnostics: [
+        {
+          ministry: 'Finance, Economic Development and Investment Promotion',
+          sector_cluster: 'Fiscal & Economic',
+          indicator: 'Statutory Directives',
+          value: 19,
+          unit: 'signals',
+          z_score: 2.15,
+          anomaly_flag: true,
+          missing_data_flag: false,
+          status: 'observed',
+        },
+        {
+          ministry: 'Local Government, Public Works and National Housing',
+          sector_cluster: 'Governance, Law & Security',
+          indicator: 'OAG Local Authorities Audit Compliance Share',
+          value: null,
+          unit: 'pct',
+          z_score: null,
+          anomaly_flag: false,
+          missing_data_flag: true,
+          status: 'unreported',
+        },
+      ],
+      diagnosis: {
+        filters: { zThreshold: 1.5 },
+        systemDynamics: {
+          clusterBreakdown: [
+            { cluster: 'Fiscal & Economic', stressScore: 74.2, signalCount: 31, anomalyCount: 1, missingCount: 1, status: 'elevated' },
+          ],
+        },
+        problems: [
+          {
+            id: 'p1',
+            severity: 'HIGH',
+            systemDynamics: { loopCode: 'R1', loopName: 'Statutory Escalation' },
+            who: { summary: 'Ministry of Finance' },
+            where: { summary: 'National' },
+            what: { problemStatement: 'Tax & tariff statutory surge', zScore: 2.15 },
+            when: { summary: '2026-12' },
+          },
+        ],
+      },
+      namedProblems: {
+        national: {
+          method: 'deterministic_empirical_problem_naming_v1',
+          honestSummary: '1 empirical problem identified.',
+          problems: [
+            {
+              rank: 1,
+              code: 'TAX_TARIFF_CHURN',
+              name: 'Tax, IMTT & Statutory Tariff Churn',
+              severity: 'HIGH',
+              loopCode: 'R1',
+              priorityScore: 92,
+              evidenceCount: 8,
+              sharePct: 26.7,
+              who: 'Finance Ministry / ZIMRA',
+              where: 'National',
+              when: '2026-12',
+              diagnosis: 'Corroborated tax and tariff directives.',
+              evidence: [{ title: '=SI 2026-114 Customs Tariff Amendment' }],
+              lineage: 'Deterministic Empirical Problem Naming v1',
+            },
+          ],
+        },
+        byMinistry: [],
+      },
+    },
+    codebook: {
+      version: 'codebook_v2026_12_05',
+      pillars: [{ code: 'PILLAR I', designation: 'Regime Durability Model (Φ)', framework: 'Cohesion', equation: 'Φ = (E * Pr * CL) / (AL * DB)', purpose: 'Regime durability' }],
+      abbreviations: [{ abbr: 'IEFR', fullName: 'Informal Extraction Friction Ratio', category: 'Structural Predictor', unit: 'Ratio', definition: 'Informal extraction friction', source: 'Sheet 1' }],
+      problemTaxonomy: [{ code: 'STATUTORY_SURGE_ANOMALY', title: 'Directive Surge', category: 'Surge', loopCode: 'R1', keywords: ['|z|>=1.5'], rootCauseHint: 'Surge' }],
+    },
   };
 
-  const tech = buildExportNarrativeSections(mockSnapshot, 'technical');
-  assert.match(tech.title, /5-Page Technical Telemetry/);
+  const tech = buildExportNarrativeSections(mockSnapshot, 'technical', { scope: 'full' });
+  assert.match(tech.title, /Complete Technical Briefing \(Pillars I–IV/);
   assert.equal(tech.audience, 'technical');
+  assert.equal(tech.scope, 'full');
   assert.equal(tech.is_tech, true);
   assert.equal(tech.page1.paragraphs.length, 3);
+  assert.equal(tech.page1.pillarScorecard.length, 6);
   assert.equal(tech.page2.items.length, 1);
-  assert.equal(tech.page3.items.length, 1);
-  assert.equal(tech.page4.items.length, 1);
+  assert.equal(tech.page2.praxisWithheld, true);
+  const ypRow = tech.page2.coreModelRows.find(r => r.code === 'Yp');
+  assert.equal(ypRow.value, null);
+  assert.match(ypRow.lineage, /Reporting Blind Spot/);
+  assert.equal(tech.page3.provincialRows.length, 1);
+  assert.equal(tech.page4.oversightRows.length, 4);
   assert.equal(tech.page5.streams.length, 1);
   assert.equal(tech.page5.all_records.length, 3);
+  assert.equal(tech.page6.clusterStress.length, 1);
+  assert.equal(tech.page6.namedProblems.length, 1);
+  assert.equal(tech.page6.blindSpots.length, 1);
+  assert.equal(tech.page7.abbreviations.length, 1);
   assert.match(formatExportRecordText(tech.page2.items[0], true), /QoQ: -2\.5%, YoY: \+12\.4%/);
 
-  const layman = buildExportNarrativeSections(mockSnapshot, 'layman');
-  assert.match(layman.title, /5-Page Executive Briefing/);
+  const layman = buildExportNarrativeSections(mockSnapshot, 'layman', { scope: 'policy_admin' });
+  assert.match(layman.title, /Policy Administration, 4W Dynamics/);
   assert.equal(layman.audience, 'layman');
-  assert.equal(layman.is_tech, false);
-  assert.match(layman.page1.paragraphs[1], /Different Sectors Are Moving in Opposite Directions/);
+  assert.equal(layman.scope, 'policy_admin');
+  assert.deepEqual(Array.from(layman.includedPages), ['page1', 'page6', 'page4', 'page7']);
 
-  const fallback = buildExportNarrativeSections(mockSnapshot, 'invalid_mode');
+  const fallback = buildExportNarrativeSections(mockSnapshot, 'invalid_mode', { scope: 'bogus' });
   assert.equal(fallback.audience, 'layman');
+  assert.equal(fallback.scope, 'full');
+});
+
+test('export generators produce valid PDF, DOCX, and 8-tab Excel workbooks with formula-injection protection', async () => {
+  const [{ default: PDFDocument }, docxMod, { default: ExcelJS }] = await Promise.all([
+    import('pdfkit'),
+    import('docx'),
+    import('exceljs'),
+  ]);
+  const serverSrc = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  const auditFn = extract(serverSrc, 'const AUDIT_VALID_LINEAGES =', "\napp.get('/api/audit/records',");
+  const exportFns = extract(serverSrc, 'function formatExportRecordText(', '\nasync function buildFullExportSnapshot(');
+
+  const factory = new Function(
+    'PDFDocument',
+    'DocxDocument',
+    'DocxPacker',
+    'DocxParagraph',
+    'DocxHeadingLevel',
+    'DocxTextRun',
+    'DocxTable',
+    'DocxTableRow',
+    'DocxTableCell',
+    'DocxWidthType',
+    'DocxShadingType',
+    'ExcelJS',
+    `${auditFn}\n${exportFns}\nreturn { buildExportNarrativeSections, generateExportPdfBuffer, generateExportDocxBuffer, generateExportXlsxBuffer };`
+  );
+  const {
+    buildExportNarrativeSections,
+    generateExportPdfBuffer,
+    generateExportDocxBuffer,
+    generateExportXlsxBuffer,
+  } = factory(
+    PDFDocument,
+    docxMod.Document,
+    docxMod.Packer,
+    docxMod.Paragraph,
+    docxMod.HeadingLevel,
+    docxMod.TextRun,
+    docxMod.Table,
+    docxMod.TableRow,
+    docxMod.TableCell,
+    docxMod.WidthType,
+    docxMod.ShadingType,
+    ExcelJS
+  );
+
+  const briefing = buildExportNarrativeSections({
+    updatedAt: '2026-12-06T00:00:00Z',
+    depth_records: [
+      { id: 'r1', domain: 'extraction', label: '=SUM(A1:A2) Gold', value: 100, unit: 'kg', period: 'Q1 2026', lineage: 'Measured Directly', source_title: 'ZIMSTAT' },
+    ],
+    stochastic_streams: {
+      mineral_qoq_dispersion: { latest_raw: -1.5, smoothed_value: -1.2, volatility_std_10: 0.4, regime: 'Contained', status: 'online' },
+    },
+    policyAdmin: {
+      available: true,
+      summary: { trackedSignals: 12, ministryCount: 22, activeMinistries: 5, anomalyCount: 1, missingDataCount: 1, frictionScore: 5.1, frictionRegime: 'MODERATE' },
+      diagnostics: [{ ministry: 'Finance', sector_cluster: 'Fiscal', indicator: 'Devolution', value: null, missing_data_flag: true }],
+      diagnosis: { systemDynamics: { clusterBreakdown: [{ cluster: 'Fiscal', stressScore: 55, signalCount: 6, anomalyCount: 1, missingCount: 1, status: 'moderate' }] }, problems: [] },
+      namedProblems: { national: { method: 'deterministic_empirical_problem_naming_v1', honestSummary: '0 named problems.', problems: [] }, byMinistry: [] },
+    },
+    codebook: {
+      version: 'codebook_v2026_12_05',
+      pillars: [{ code: 'PILLAR I', designation: 'Phi', framework: 'Regime', equation: 'Φ=(E*Pr*CL)/(AL*DB)', purpose: 'Durability' }],
+      abbreviations: [{ abbr: 'OAG', fullName: 'Office of the Auditor-General', category: 'Oversight', unit: 'Audit', definition: 'Supreme audit institution', source: 'Sheet 4' }],
+      problemTaxonomy: [],
+    },
+  }, 'technical', { scope: 'full' });
+
+  const [pdfBuf, docxBuf, xlsxBuf] = await Promise.all([
+    generateExportPdfBuffer(briefing),
+    generateExportDocxBuffer(briefing),
+    generateExportXlsxBuffer(briefing, 'all'),
+  ]);
+
+  assert.equal(pdfBuf.subarray(0, 5).toString('utf8'), '%PDF-');
+  assert.ok(pdfBuf.length > 1500);
+  assert.equal(docxBuf.subarray(0, 2).toString('utf8'), 'PK');
+  assert.ok(docxBuf.length > 2000);
+  assert.equal(xlsxBuf.subarray(0, 2).toString('utf8'), 'PK');
+
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(xlsxBuf);
+  assert.deepEqual(
+    wb.worksheets.map(w => w.name),
+    [
+      'Period_Selector',
+      'Recorded_Telemetry',
+      'Policy_Admin_Ministries',
+      'Policy_4W_System_Dynamics',
+      'Named_Empirical_Problems',
+      'Core_Models_Spatial',
+      'Stochastic_Streams',
+      'Codebook_Abbreviations',
+    ]
+  );
+  // Formula injection neutralized on Recorded_Telemetry label cell
+  assert.equal(wb.getWorksheet('Recorded_Telemetry').getRow(2).getCell(3).value, "'=SUM(A1:A2) Gold");
+  // Abbreviations populated in Codebook_Abbreviations
+  assert.equal(wb.getWorksheet('Codebook_Abbreviations').getRow(3).getCell(2).value, 'OAG');
 });
 
 test('filterExportRecordsByPeriod handles all-periods and substring period filtering', () => {
@@ -1364,10 +1603,13 @@ test('Google Form responses CSV parser handles Form responses 1 headers, A-04 re
 
 test('copilot-hypothesis module formats statistical catalog, filters invalid test IDs, and builds grounded system instructions', async () => {
   const mod = await import(new URL('../src/lib/copilot-hypothesis.js', import.meta.url));
-  assert.equal(Object.keys(mod.HYPOTHESIS_TEST_CATALOG).length, 6);
+  assert.equal(Object.keys(mod.HYPOTHESIS_TEST_CATALOG).length, 9);
+  assert.ok(mod.HYPOTHESIS_TEST_CATALOG.ministry_zscore_surge);
+  assert.ok(mod.HYPOTHESIS_TEST_CATALOG.ewma_regime_shift);
+  assert.ok(mod.HYPOTHESIS_TEST_CATALOG.blind_spot_completeness);
   assert.deepEqual(
-    mod.normalizeSelectedHypothesisTests(['two_sample_t_test', 'invalid_test', 'mann_whitney_u', 'two_sample_t_test']),
-    ['two_sample_t_test', 'mann_whitney_u']
+    mod.normalizeSelectedHypothesisTests(['two_sample_t_test', 'invalid_test', 'ministry_zscore_surge', 'two_sample_t_test']),
+    ['two_sample_t_test', 'ministry_zscore_surge']
   );
   assert.equal(mod.normalizeSelectedHypothesisTests(['not_real']), null);
 
@@ -1396,12 +1638,26 @@ test('copilot-hypothesis module formats statistical catalog, filters invalid tes
     }));
     const instruction = await mod.buildAuditableCopilotSystemInstruction({
       cachePath: cacheFile,
-      selectedTests: ['variance_f_or_levene']
+      selectedTests: ['variance_f_or_levene'],
+      policyAdminSnapshot: {
+        available: true,
+        updatedAt: '2026-12-06T00:00:00Z',
+        summary: { trackedSignals: 88, ministriesCovered: 22, anomaliesDetected: 2, missingDataCount: 3 },
+        diagnostics: [
+          { ministry: 'Finance, Economic Development and Investment Promotion', indicator: 'Devolution Transfer', missing_data_flag: true, z_score: null },
+          { ministry: 'Local Government, Public Works and National Housing', indicator: 'Statutory Notices', value: 14, is_anomaly: true, z_score: 2.4 },
+        ],
+        diagnosis: { counts: { problemsIdentified: 2 }, problems: [{ who: { ministry: 'Local Government' }, what: { summary: 'R1 statutory surge' }, systemLoop: 'R1' }] },
+        namedProblems: { national: { counts: { problemsNamed: 1 }, problems: [{ code: 'NP-01', problemName: 'Fiscal Devolution Blind Spot', severity: 'Critical' }] } },
+      },
     });
+    assert.match(instruction, /KUVHURA 4-PILLAR MODEL ARCHITECTURE/);
     assert.match(instruction, /AUDIT & STATISTICAL RIGOR RULES/);
     assert.match(instruction, /Treat every value and legislative status .* hard fact about the recorded KUVHURA state/);
     assert.match(instruction, /\[ZIM-01\] Gold output index: 112\.4 index \(2026-Q2\) \| Source: ZIMSTAT IMP \| Lineage: Measured Directly \| Status: cached/);
     assert.match(instruction, /\[Module: hansard_friction\] raw=50\.8, smoothed=51\.2, std10=3\.1, regime=Elevated, status=live, updated_at=2026-12-01/);
+    assert.match(instruction, /\[Reporting Blind Spot \(Null Preserved\)\]/);
+    assert.match(instruction, /Fiscal Devolution Blind Spot/);
     assert.match(instruction, /no numeric value is recorded in the source/);
     assert.match(instruction, /Levene \/ Variance Ratio Check \[variance_f_or_levene\]/);
     assert.doesNotMatch(instruction, /Chi-Square Test/);

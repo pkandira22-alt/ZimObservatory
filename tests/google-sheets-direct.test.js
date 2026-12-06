@@ -5,8 +5,12 @@ import {
   inspectSpreadsheet,
   syncWorkbookDirect,
   POLICY_AND_CODEBOOK_TABS,
+  TELEMETRY_SHEET_TABS as DIRECT_TELEMETRY_SHEET_TABS,
 } from '../src/lib/google-sheets-direct.js';
-import { buildTelemetryGroups } from '../src/lib/sheets-telemetry.js';
+import {
+  buildTelemetryGroups,
+  TELEMETRY_SHEET_TABS as TELEMETRY_MODULE_TABS,
+} from '../src/lib/sheets-telemetry.js';
 
 function createMockSheetsApi(initialSheets = []) {
   const sheets = new Map();
@@ -289,3 +293,45 @@ test('syncWorkbookDirect creates missing tabs, writes codebook & policy data, pr
   assert.equal(second.sheet1Added.abbreviationsAdded, 0);
   assert.equal(sheets.get('Executive Summary & Framework Overview').rows.length, sheet1CountAfterFirst);
 });
+
+test('syncWorkbookDirect full_workbook creates all 24 missing sheet tabs even when optional feeds are empty', async () => {
+  const { sheets, fetchImpl } = createMockSheetsApi([
+    {
+      sheetId: 0,
+      title: 'Executive Summary & Framework Overview',
+      rows: [
+        ['PILLAR III', 'Audit'],
+        ['Adjusted Regime Durability Index (Φ_adj)', '24.15'],
+        ['Sheet 10', 'Zimbabwe EPU Index'],
+      ],
+    },
+  ]);
+
+  const groups = buildTelemetryGroups({ includeCodebook: true }, '2026-12-06T00:00:00Z');
+  const res = await syncWorkbookDirect({
+    spreadsheetId: '1AbCdEfGhIjKlMnOpQrStUvWxYz123456',
+    accessToken: 'test-oauth-token-123456',
+    groups,
+    mode: 'full_workbook',
+    updateSheet1: true,
+    fetchImpl,
+  });
+
+  assert.equal(res.ok, true);
+  assert.equal(res.tabsCreated.length, 24);
+  assert.ok(sheets.has('Telemetry_Policy_Admin'));
+  assert.ok(sheets.has('Telemetry_Policy_4W_Diagnosis'));
+  assert.ok(sheets.has('Telemetry_Policy_Named_Problems'));
+  assert.ok(sheets.has('Codebook_Elements_Units'));
+  assert.ok(sheets.has('Codebook_Ministries_Units'));
+  assert.ok(sheets.has('Codebook_Problem_Taxonomy'));
+  assert.ok(sheets.has('Telemetry_EPU_Sample'));
+  assert.equal(sheets.get('Telemetry_EPU_Sample').rows[0][0], 'Key');
+});
+
+test('browser-safe google-sheets-direct TELEMETRY_SHEET_TABS matches sheets-telemetry.js identically', () => {
+  assert.deepEqual([...DIRECT_TELEMETRY_SHEET_TABS], [...TELEMETRY_MODULE_TABS]);
+  assert.equal(DIRECT_TELEMETRY_SHEET_TABS.length, 24);
+});
+
+
