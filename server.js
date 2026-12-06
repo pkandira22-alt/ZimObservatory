@@ -63,6 +63,13 @@ import {
   getPolicyAdminStatusSnapshot,
   PROBLEM_TAXONOMY,
 } from './component_9_server_integration.js';
+import {
+  STUDIO_MODES,
+  ALLOWED_STUDIO_EXTENSIONS,
+  verifyFirebaseOwnerIdToken,
+  prepareStudioAttachment,
+  runOwnerResearchStudio,
+} from './src/lib/owner-research-studio.js';
 
 dns.setDefaultResultOrder('ipv4first');
 
@@ -292,6 +299,7 @@ app.use((req, res, next) => {
   const isAllowed = allowedDashboardOrigins.size === 0
     || allowedDashboardOrigins.has(normalized)
     || normalized.endsWith('.github.io')
+    || normalized.endsWith('.ai.studio')
     || normalized.includes('localhost')
     || normalized.includes('127.0.0.1')
     || normalized.includes('.google.com')
@@ -301,7 +309,7 @@ app.use((req, res, next) => {
     res.set({
       'Access-Control-Allow-Origin': origin,
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Firebase-Id-Token, X-Google-Access-Token',
       'Access-Control-Max-Age': '600',
       Vary: 'Origin'
     });
@@ -11356,6 +11364,174 @@ app.post('/api/ai/query/stream', async (req, res) => {
   }
   res.write(`data: ${JSON.stringify({ error: lastErrorMessage, done: true })}\n\n`);
   return res.end();
+});
+
+// =========================================================================
+// PRIVATE OWNER-ONLY RESEARCH & DEBATE STUDIO (Strictly Verified Owner Only)
+// =========================================================================
+const OWNER_STUDIO_MAX_FILE_BYTES = 20 * 1024 * 1024; // 20 MB ephemeral limit
+const ownerStudioRequests = new Map();
+const OWNER_STUDIO_WINDOW_MS = 10 * 60 * 1000;
+const MAX_OWNER_STUDIO_REQUESTS = 30;
+
+const ownerStudioStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, tmpdir()),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(String(file?.originalname || '')).toLowerCase();
+    const safeExt = ALLOWED_STUDIO_EXTENSIONS.has(ext) ? ext : '.bin';
+    cb(null, `kuvhura-owner-studio-${randomUUID()}${safeExt}`);
+  },
+});
+
+const ownerStudioUpload = multer({
+  storage: ownerStudioStorage,
+  limits: {
+    fileSize: OWNER_STUDIO_MAX_FILE_BYTES,
+    files: 1,
+    fields: 12,
+    fieldSize: 256 * 1024,
+  },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(String(file?.originalname || '')).toLowerCase();
+    if (!ALLOWED_STUDIO_EXTENSIONS.has(ext)) {
+      return cb(new Error(`Unsupported file format "${ext || 'unknown'}". Upload PDF, Word (.docx), Excel (.xlsx/.csv), text/Markdown/JSON, PNG/JPG/WEBP screenshots, or audio/video clips.`));
+    }
+    cb(null, true);
+  },
+});
+
+function extractFirebaseOwnerIdToken(req) {
+  const custom = String(req.get('x-firebase-id-token') || '').trim();
+  if (custom) return custom;
+  const authHeader = String(req.get('authorization') || '').trim();
+  if (/^Bearer\s+/i.test(authHeader)) {
+    return authHeader.replace(/^Bearer\s+/i, '').trim();
+  }
+  return '';
+}
+
+async function requireVerifiedOwner(req, res, next) {
+  res.setHeader('Cache-Control', 'no-store');
+  const fbCfg = loadPublicFirebaseWebConfig();
+  if (!fbCfg?.projectId) {
+    return res.status(503).json({
+      ok: false,
+      error: 'Owner authentication is not configured on this server.',
+    });
+  }
+  const idToken = extractFirebaseOwnerIdToken(req);
+  try {
+    req.verifiedOwner = await verifyFirebaseOwnerIdToken({
+      idToken,
+      projectId: fbCfg.projectId,
+    });
+    return next();
+  } catch (err) {
+    const status = Number(err?.status) === 403 ? 403 : 401;
+    return res.status(status).json({
+      ok: false,
+      error: err?.message || 'Owner verification failed.',
+    });
+  }
+}
+
+app.get('/api/owner/verify', requireVerifiedOwner, (req, res) => {
+  return res.json({
+    ok: true,
+    owner: {
+      email: req.verifiedOwner.email,
+      name: req.verifiedOwner.name,
+    },
+    modes: Object.values(STUDIO_MODES).map((m) => ({ id: m.id, label: m.label })),
+  });
+});
+
+app.post('/api/owner/research-studio', requireVerifiedOwner, (req, res, next) => {
+  const now = Date.now();
+  const key = req.verifiedOwner.email || req.ip;
+  const recent = (ownerStudioRequests.get(key) || []).filter((ts) => now - ts < OWNER_STUDIO_WINDOW_MS);
+  if (recent.length >= MAX_OWNER_STUDIO_REQUESTS) {
+    return res.status(429).json({ ok: false, error: 'Too many Private Studio requests. Please wait a few minutes.' });
+  }
+  recent.push(now);
+  ownerStudioRequests.set(key, recent);
+
+  ownerStudioUpload.single('file')(req, res, (err) => {
+    if (!err) return next();
+    const status = err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    return res.status(status).json({
+      ok: false,
+      error: status === 413 ? 'Uploaded file exceeds the 20 MB Private Studio limit.' : err.message,
+    });
+  });
+}, async (req, res) => {
+  const uploadedFile = req.file || null;
+  try {
+    const apiKey = getGeminiApiKey();
+    if (!apiKey) {
+      return res.status(503).json({ ok: false, error: 'Gemini is not configured on this app host.' });
+    }
+
+    const mode = typeof req.body?.mode === 'string' ? req.body.mode.trim() : 'debate';
+    const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+    const sourceText = typeof req.body?.sourceText === 'string' ? req.body.sourceText.trim() : '';
+    const sourceLabel = typeof req.body?.sourceLabel === 'string' ? req.body.sourceLabel.trim() : '';
+    const dashboardContext = typeof req.body?.dashboardContext === 'string' ? req.body.dashboardContext.trim() : '';
+
+    let history = [];
+    if (typeof req.body?.history === 'string' && req.body.history.trim()) {
+      try {
+        const parsed = JSON.parse(req.body.history);
+        if (Array.isArray(parsed)) history = parsed.slice(-12);
+      } catch {}
+    } else if (Array.isArray(req.body?.history)) {
+      history = req.body.history.slice(-12);
+    }
+
+    let attachment = null;
+    if (uploadedFile) {
+      const resolvedTemp = path.resolve(uploadedFile.path);
+      const safeTmpDir = path.resolve(tmpdir());
+      if (!resolvedTemp.startsWith(safeTmpDir + path.sep)) {
+        return res.status(400).json({ ok: false, error: 'Invalid upload storage path.' });
+      }
+      attachment = await prepareStudioAttachment({
+        filePath: resolvedTemp,
+        originalName: uploadedFile.originalname,
+        mimeType: uploadedFile.mimetype,
+        size: uploadedFile.size,
+      });
+    }
+
+    const baseSystemInstruction = await getAuditableCopilotContext(null);
+    const result = await runOwnerResearchStudio({
+      apiKey,
+      models: [...new Set([GEMINI_MODEL, ...FALLBACK_GEMINI_MODELS])],
+      baseSystemInstruction,
+      mode,
+      prompt,
+      sourceText,
+      sourceLabel,
+      attachment,
+      history,
+      dashboardContext,
+    });
+
+    return res.json(result);
+  } catch (err) {
+    const status = Number(err?.status) >= 400 && Number(err?.status) < 600 ? Number(err.status) : 502;
+    console.error('[Owner Research Studio] Request failed:', err?.message || err);
+    return res.status(status).json({
+      ok: false,
+      error: err?.message || 'Private Research & Debate Studio request failed.',
+    });
+  } finally {
+    if (uploadedFile?.path) {
+      try {
+        await unlink(uploadedFile.path);
+      } catch {}
+    }
+  }
 });
 
 app.use((error, req, res, next) => {
