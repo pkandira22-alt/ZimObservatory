@@ -31,15 +31,28 @@ FEEDS = {
         "https://www.herald.co.zw/feed/",
         "https://www.herald.co.zw/category/business/feed/",
     ),
-    "The Chronicle": ("https://www.chronicle.co.zw/feed/", "https://www.chronicle.co.zw/category/business/feed/"),
+    "The Chronicle": (
+        "https://www.chronicle.co.zw/feed/",
+        "https://www.chronicle.co.zw/category/business/feed/",
+        "https://www.heraldonline.co.zw/category/chronicle/feed/",
+        "https://www.heraldonline.co.zw/tag/chronicle/feed/",
+    ),
     "NewsDay": ("https://www.newsday.co.zw/feed/",),
     "Daily News": ("https://dailynews.co.zw/feed/",),
     "Business Weekly": (
         "https://www.businessweekly.co.zw/feed/",
         "https://www.ebusinessweekly.co.zw/feed/",
+        "https://www.heraldonline.co.zw/tag/businessweekly/feed/",
+        "https://www.heraldonline.co.zw/category/business-weekly/feed/",
     ),
     "The Financial Gazette": ("https://fingaz.co.zw/feed/",),
     "Zimbabwe Independent": ("https://theindependent.co.zw/feed/",),
+}
+WP_JSON_FEEDS = {
+    "NewsDay": "https://www.newsday.co.zw/wp-json/wp/v2/posts?per_page=30&_fields=date_gmt,link,title,content,excerpt",
+    "Daily News": "https://dailynews.co.zw/wp-json/wp/v2/posts?per_page=30&_fields=date_gmt,link,title,content,excerpt",
+    "The Financial Gazette": "https://fingaz.co.zw/wp-json/wp/v2/posts?per_page=30&_fields=date_gmt,link,title,content,excerpt",
+    "Zimbabwe Independent": "https://zimbabwe-independent.com/wp-json/wp/v2/posts?per_page=30&_fields=date_gmt,link,title,content,excerpt",
 }
 HOSTS = {
     "The Herald": "herald.co.zw",
@@ -52,10 +65,10 @@ HOSTS = {
 }
 OUTLET_HOSTS = {
     "The Herald": ("herald.co.zw", "heraldonline.co.zw"),
-    "The Chronicle": ("chronicle.co.zw",),
+    "The Chronicle": ("chronicle.co.zw", "heraldonline.co.zw"),
     "NewsDay": ("newsday.co.zw",),
     "Daily News": ("dailynews.co.zw",),
-    "Business Weekly": ("businessweekly.co.zw", "ebusinessweekly.co.zw"),
+    "Business Weekly": ("businessweekly.co.zw", "ebusinessweekly.co.zw", "heraldonline.co.zw"),
     "The Financial Gazette": ("fingaz.co.zw",),
     "Zimbabwe Independent": ("theindependent.co.zw", "zimbabwe-independent.com"),
 }
@@ -202,6 +215,57 @@ def _parse_outlet_feed(content):
     return parse_feed(content)
 
 
+def _strip_html_text(raw_html):
+    if not isinstance(raw_html, str) or not raw_html:
+        return ""
+    parser = _Paragraphs()
+    parser.feed(raw_html)
+    extracted = re.sub(r"\s+", " ", " ".join(parser.parts)).strip()
+    if extracted:
+        return extracted
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", raw_html)).strip()
+
+
+def _is_js_wall_text(text):
+    lowered = (text or "").strip().lower()
+    if not lowered:
+        return True
+    return (
+        "requires javascript" in lowered
+        or "enable javascript" in lowered
+        or "just a moment" in lowered
+    )
+
+
+def _parse_wp_json_feed(content):
+    posts = json.loads(content.decode("utf-8", errors="replace"))
+    if not isinstance(posts, list):
+        raise ValueError("Response is not a WordPress post list")
+    entries = []
+    for post in posts:
+        if not isinstance(post, dict):
+            continue
+        title = _strip_html_text((post.get("title") or {}).get("rendered", ""))
+        body = _strip_html_text((post.get("content") or {}).get("rendered", ""))
+        excerpt = _strip_html_text((post.get("excerpt") or {}).get("rendered", ""))
+        chosen_body = body if len(body) >= len(excerpt) else excerpt
+        link = str(post.get("link") or "").strip()
+        published = str(post.get("date_gmt") or post.get("date") or "").strip()
+        if published and not published.endswith("Z") and "+" not in published:
+            published += "Z"
+        text = f"{title}. {chosen_body}".strip() if chosen_body else title
+        if title and text and link and published:
+            entries.append({
+                "title": title,
+                "text": text,
+                "published": published,
+                "source": "",
+                "link": link,
+                "is_rich_body": len(chosen_body) >= 400 and not _is_js_wall_text(chosen_body),
+            })
+    return entries
+
+
 def count_sitemap_urls(sitemap_url, month_prefix):
     """Count URL entries containing YYYY-MM; sitemap indexes are not article lists."""
     if not isinstance(month_prefix, str) or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month_prefix):
@@ -310,7 +374,27 @@ def fetch_authorized_body(source, url, authorized_hosts, robots_cache=None):
         parser = _Paragraphs()
         parser.feed(content.decode("utf-8", errors="replace"))
         body = re.sub(r"\s+", " ", " ".join(parser.parts)).strip()
-        return body or None
+        if body and not _is_js_wall_text(body):
+            return body
+        # Fallback for JS-rendered WordPress outlets (e.g. zimbabwe-independent.com) via same-host wp-json
+        slug = parsed.path.rstrip("/").rsplit("/", 1)[-1]
+        if slug and re.fullmatch(r"[A-Za-z0-9_-]{3,160}", slug):
+            wp_url = f"https://{parsed.hostname}/wp-json/wp/v2/posts?" + urllib.parse.urlencode({
+                "slug": slug,
+                "_fields": "content,excerpt",
+            })
+            if rules.can_fetch(USER_AGENT, wp_url):
+                wp_req = urllib.request.Request(wp_url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+                with opener.open(wp_req, timeout=15) as wp_resp:
+                    wp_raw = wp_resp.read(1_000_001)
+                if len(wp_raw) <= 1_000_000:
+                    wp_posts = json.loads(wp_raw.decode("utf-8", errors="replace"))
+                    if isinstance(wp_posts, list) and wp_posts:
+                        rendered = (wp_posts[0].get("content") or {}).get("rendered", "")
+                        wp_body = _strip_html_text(rendered)
+                        if wp_body and not _is_js_wall_text(wp_body):
+                            return wp_body
+        return None
     except (OSError, ValueError, UnicodeError) as error:
         logging.warning("EPU full text unavailable for %s: %s", source, error)
         return None
@@ -436,6 +520,58 @@ def collect_once():
                          is_epu),
                     )
                     added += 1
+            wp_json_url = WP_JSON_FEEDS.get(source)
+            if wp_json_url and usable_items < 25:
+                try:
+                    wp_entries = _parse_wp_json_feed(_read_url(wp_json_url))
+                    if wp_entries:
+                        successes += 1
+                    for entry in wp_entries:
+                        text = entry.get("text", "").strip()
+                        link = entry.get("link", "").strip()
+                        published = entry.get("published", "")
+                        title = entry.get("title", "").strip()
+                        if not text or not link or not published or not title:
+                            continue
+                        try:
+                            date = datetime.fromisoformat(published.replace("Z", "+00:00"))
+                        except ValueError:
+                            continue
+                        period = date.strftime("%Y-%m")
+                        if period < min_period:
+                            continue
+                        usable_items += 1
+                        identity = f"{source}|{date.strftime('%Y-%m-%d')}|{title.strip().lower()}"
+                        article_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+                        existing = db.execute("SELECT text_kind, LENGTH(text) FROM articles WHERE id = ?", (article_id,)).fetchone()
+                        if existing:
+                            if existing[0] == "rss" and entry.get("is_rich_body") and len(text) > int(existing[1] or 0):
+                                is_epu = int(is_epu_article(text))
+                                db.execute(
+                                    "UPDATE articles SET text = ?, text_kind = 'full', is_epu = ? WHERE id = ?",
+                                    (text, is_epu, article_id),
+                                )
+                                db.execute(
+                                    "UPDATE article_audit SET scoring_scope = 'full_article', is_epu = ? WHERE uid = ?",
+                                    (is_epu, article_id),
+                                )
+                            continue
+                        is_rich = bool(entry.get("is_rich_body"))
+                        is_epu = int(is_epu_article(text))
+                        db.execute(
+                            "INSERT INTO articles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            (article_id, source, period, title, link, text,
+                             "full" if is_rich else "rss", is_epu, now),
+                        )
+                        db.execute(
+                            "INSERT INTO article_audit VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            (article_id, now, source, period,
+                             "full_article" if is_rich else "title_and_snippet",
+                             "direct_wp_json", is_epu),
+                        )
+                        added += 1
+                except (OSError, ValueError) as error:
+                    logging.warning("EPU WP-JSON feed unavailable for %s: %s", source, error)
             if successes == 0 and bing_url:
                 try:
                     bing_entries = _parse_outlet_feed(_read_url(bing_url))

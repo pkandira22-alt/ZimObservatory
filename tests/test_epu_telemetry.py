@@ -469,6 +469,42 @@ class EpuSampleTests(unittest.TestCase):
         self.assertEqual(result["sheet_sync"]["status"], "disabled")
         self.assertEqual(result["audit_summary"][0]["origin_type"], "bing_news_rss")
 
+    def test_js_wall_falls_back_to_same_host_wp_json(self):
+        robots = MagicMock()
+        robots.__enter__.return_value.read.return_value = b"User-agent: *\nAllow: /\n"
+        js_stub = MagicMock()
+        js_stub.__enter__.return_value.read.return_value = (
+            b"<html><body><p>Zimbabwe Independent requires JavaScript. Please enable it.</p></body></html>"
+        )
+        wp_resp = MagicMock()
+        wp_resp.__enter__.return_value.read.return_value = json.dumps([{
+            "content": {"rendered": "<p>Reserve Bank monetary policy uncertainty weighed on currency markets.</p>"}
+        }]).encode("utf-8")
+        opener = MagicMock()
+        opener.open.side_effect = [robots, js_stub, wp_resp]
+        with patch.object(collector.urllib.request, "build_opener", return_value=opener):
+            body = collector.fetch_authorized_body(
+                "Zimbabwe Independent",
+                "https://zimbabwe-independent.com/article/rbz-policy-brief/",
+                {"theindependent.co.zw"},
+            )
+        self.assertIn("Reserve Bank monetary policy uncertainty", body)
+        self.assertNotIn("requires JavaScript", body)
+        self.assertEqual(opener.open.call_count, 3)
+
+    def test_wp_json_feed_parser_extracts_rich_articles(self):
+        payload = json.dumps([{
+            "date_gmt": "2026-12-05T10:00:00",
+            "link": "https://fingaz.co.zw/2026/12/05/rbz-liquidity-review/",
+            "title": {"rendered": "RBZ liquidity review"},
+            "content": {"rendered": "<p>" + ("Reserve Bank monetary policy inflation uncertainty across markets. " * 10) + "</p>"},
+            "excerpt": {"rendered": "<p>Short teaser.</p>"},
+        }]).encode("utf-8")
+        entries = collector._parse_wp_json_feed(payload)
+        self.assertEqual(len(entries), 1)
+        self.assertTrue(entries[0]["is_rich_body"])
+        self.assertTrue(epu.is_epu_article(entries[0]["text"]))
+
 
 if __name__ == "__main__":
     unittest.main()
