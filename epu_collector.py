@@ -62,7 +62,7 @@ OUTLET_HOSTS = {
 VALID_AUTHORIZED_HOSTS = frozenset(
     host for hosts in OUTLET_HOSTS.values() for host in hosts
 )
-DEFAULT_FULL_TEXT_BACKFILL_LIMIT = 25
+DEFAULT_FULL_TEXT_BACKFILL_LIMIT = 60
 FALLBACK_QUERIES = {
     "The Herald": "site:heraldonline.co.zw OR site:herald.co.zw when:30d",
     "The Chronicle": "site:chronicle.co.zw when:30d",
@@ -78,6 +78,22 @@ FALLBACK_FEEDS = {
         "hl": "en-ZW", "gl": "ZW", "ceid": "ZW:en"
     })
     for source, host in HOSTS.items()
+}
+BING_FALLBACK_QUERIES = {
+    "The Herald": "site:herald.co.zw OR site:heraldonline.co.zw",
+    "The Chronicle": "site:chronicle.co.zw",
+    "NewsDay": "site:newsday.co.zw",
+    "Daily News": "site:dailynews.co.zw",
+    "Business Weekly": "site:businessweekly.co.zw OR site:ebusinessweekly.co.zw",
+    "The Financial Gazette": "site:fingaz.co.zw",
+    "Zimbabwe Independent": "site:theindependent.co.zw OR site:zimbabwe-independent.com",
+}
+BING_FALLBACK_FEEDS = {
+    source: "https://www.bing.com/news/search?" + urllib.parse.urlencode({
+        "q": BING_FALLBACK_QUERIES[source],
+        "format": "rss",
+    })
+    for source in HOSTS
 }
 
 
@@ -137,6 +153,30 @@ def _read_url(url, limit=2_000_000):
             pass
         except (OSError, ValueError):
             pass
+        # Optional FlareSolverr failover if explicitly configured for Cloudflare-protected feeds
+        flaresolverr_url = _clean_env_value(os.environ.get("FLARESOLVERR_URL", ""))
+        if flaresolverr_url:
+            try:
+                fs_payload = json.dumps({
+                    "cmd": "request.get",
+                    "url": url,
+                    "maxTimeout": 25000,
+                }).encode("utf-8")
+                fs_req = urllib.request.Request(
+                    flaresolverr_url,
+                    data=fs_payload,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(fs_req, timeout=30) as response:
+                    fs_data = json.loads(response.read(limit + 1).decode("utf-8", errors="replace"))
+                solved = (fs_data.get("solution") or {}).get("response")
+                if isinstance(solved, str) and solved.strip():
+                    encoded = solved.encode("utf-8")
+                    if len(encoded) <= limit:
+                        return encoded
+            except (OSError, ValueError):
+                pass
         # Optional ScraperAPI failover if explicitly configured (supports both SCRAPER_API_KEY and SCRAPERAPI_KEY)
         scraper_key = _clean_env_value(
             os.environ.get("SCRAPER_API_KEY", "")
@@ -305,7 +345,7 @@ def _backfill_authorized_articles(db, authorized, robots_cache):
             continue
         attempted += 1
         body = fetch_authorized_body(source, url, authorized, robots_cache=robots_cache)
-        time.sleep(0.5)
+        time.sleep(0.35)
         if not body or len(body) < 120:
             continue
         full_text = f"{title}. {body}" if title else body
@@ -335,7 +375,9 @@ def collect_once():
             successes = 0
             added = 0
             usable_items = 0
-            for url in (*urls, FALLBACK_FEEDS[source]):
+            feed_urls = list(urls) + [FALLBACK_FEEDS[source]]
+            bing_url = BING_FALLBACK_FEEDS.get(source)
+            for url in feed_urls:
                 if url == FALLBACK_FEEDS[source] and usable_items >= 20:
                     continue
                 try:
@@ -377,7 +419,7 @@ def collect_once():
                     if _source_authorized_hosts(source, authorized) and _is_outlet_url(
                         link, _source_authorized_hosts(source, authorized)
                     ):
-                        time.sleep(0.5)
+                        time.sleep(0.35)
                     if body:
                         text = title + ". " + body
                     is_epu = int(is_epu_article(text))
@@ -394,6 +436,55 @@ def collect_once():
                          is_epu),
                     )
                     added += 1
+            if successes == 0 and bing_url:
+                try:
+                    bing_entries = _parse_outlet_feed(_read_url(bing_url))
+                    successes += 1
+                    outlet_hosts = OUTLET_HOSTS.get(source, (HOSTS[source],))
+                    for entry in bing_entries:
+                        text = entry.get("text", "").strip()
+                        link = entry.get("link", "").strip()
+                        published = entry.get("published", "")
+                        src_tag = str(entry.get("source") or "").strip().lower()
+                        link_lc = link.lower()
+                        host_match = any(h in link_lc for h in outlet_hosts)
+                        alias_match = ALIASES.get(src_tag) == source
+                        if not (host_match or alias_match):
+                            continue
+                        if not text or not link or not published:
+                            continue
+                        try:
+                            date = parsedate_to_datetime(published)
+                        except (TypeError, ValueError, OverflowError):
+                            try:
+                                date = datetime.fromisoformat(published.replace("Z", "+00:00"))
+                            except ValueError:
+                                continue
+                        if date is None:
+                            continue
+                        period = date.strftime("%Y-%m")
+                        if period < min_period:
+                            continue
+                        title = entry.get("title", "").strip()
+                        if not title:
+                            continue
+                        usable_items += 1
+                        identity = f"{source}|{date.strftime('%Y-%m-%d')}|{title.strip().lower()}"
+                        article_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+                        if db.execute("SELECT 1 FROM articles WHERE id = ?", (article_id,)).fetchone():
+                            continue
+                        is_epu = int(is_epu_article(text))
+                        db.execute(
+                            "INSERT INTO articles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            (article_id, source, period, title, link, text, "rss", is_epu, now),
+                        )
+                        db.execute(
+                            "INSERT INTO article_audit VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            (article_id, now, source, period, "title_and_snippet", "bing_news_rss", is_epu),
+                        )
+                        added += 1
+                except (OSError, ValueError, ET.ParseError) as error:
+                    logging.warning("EPU Bing fallback unavailable for %s: %s", source, error)
             statuses[source] = {
                 "available": successes > 0, "feeds_ok": successes,
                 "usable_items": usable_items, "articles_added": added,
@@ -523,13 +614,17 @@ def collect_and_sync():
         os.environ.get("GOOGLE_SHEETS_WEB_APP_TOKEN", "")
         or os.environ.get("SYNC_TOKEN", "")
     )
-    try:
-        sync_sheet(rows)
-        sheet_status = {"status": "ok", "updated_at": now}
-    except (OSError, ValueError, RuntimeError) as error:
-        safe_reason = _sanitize_sync_error(error, token=token)
-        logging.warning("EPU sample collected but Sheets sync failed: %s", safe_reason)
-        sheet_status = {"status": "error", "error": safe_reason, "updated_at": now}
+    apps_script_flag = _clean_env_value(os.environ.get("EPU_APPS_SCRIPT_SYNC", "")).lower()
+    if apps_script_flag == "false":
+        sheet_status = {"status": "disabled", "updated_at": now}
+    else:
+        try:
+            sync_sheet(rows)
+            sheet_status = {"status": "ok", "updated_at": now}
+        except (OSError, ValueError, RuntimeError) as error:
+            safe_reason = _sanitize_sync_error(error, token=token)
+            logging.warning("EPU sample collected but Sheets sync failed: %s", safe_reason)
+            sheet_status = {"status": "error", "error": safe_reason, "updated_at": now}
     unavailable = [source for source, status in statuses.items() if not status["available"]]
     health = {
         "last_run_at": datetime.now(timezone.utc).isoformat(),

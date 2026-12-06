@@ -520,7 +520,9 @@ function upsertEpuSamples(rows, sheetName, methodology, headers) {
 }
 
 function doPost(e) {
-  var expectedToken = PropertiesService.getScriptProperties().getProperty("SYNC_TOKEN");
+  var props = PropertiesService.getScriptProperties();
+  var rawExpected = props.getProperty("SYNC_TOKEN") || props.getProperty("GOOGLE_SHEETS_WEB_APP_TOKEN") || "";
+  var expectedToken = String(rawExpected).trim().replace(/^["']|["']$/g, "");
   if (!expectedToken) {
     return jsonResponse({status: "error", message: "SYNC_TOKEN is not configured"});
   }
@@ -532,7 +534,8 @@ function doPost(e) {
     return jsonResponse({status: "error", message: "Invalid JSON payload"});
   }
 
-  if (data.token !== expectedToken) {
+  var incomingToken = String(data.token || "").trim().replace(/^["']|["']$/g, "");
+  if (!incomingToken || incomingToken !== expectedToken) {
     return jsonResponse({status: "error", message: "Unauthorized"});
   }
   if (data.type === "telemetry_snapshot_v1") {

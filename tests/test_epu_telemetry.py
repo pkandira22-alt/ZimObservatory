@@ -446,6 +446,29 @@ class EpuSampleTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "SYNC_TOKEN"):
                     collector.sync_sheet([sample_row("2026-11", 1, 2)])
 
+    def test_bing_news_fallback_and_apps_script_disable_toggle(self):
+        bing_rss = b"""<rss><channel><item>
+          <title>RBZ inflation policy uncertainty rises</title>
+          <link>https://www.herald.co.zw/rbz-policy-uncertainty/</link>
+          <pubDate>Mon, 02 Nov 2026 10:00:00 GMT</pubDate>
+          <description>Market uncertainty over monetary policy.</description>
+        </item></channel></rss>"""
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {
+                "EPU_ARCHIVE_DIR": directory,
+                "EPU_FULL_TEXT_AUTHORIZED_HOSTS": "",
+                "EPU_APPS_SCRIPT_SYNC": "false",
+            }):
+                with patch.object(collector, "FEEDS", {"The Herald": ("https://example.test/blocked",)}), \
+                        patch.object(collector, "_read_url", side_effect=[OSError("403"), OSError("429"), bing_rss]), \
+                        patch.object(collector, "sync_sheet") as sync_mock:
+                    collector.collect_and_sync()
+                sync_mock.assert_not_called()
+                result, rows = collector.load_archive()
+        self.assertEqual(rows, [sample_row("2026-11", 1, 1)])
+        self.assertEqual(result["sheet_sync"]["status"], "disabled")
+        self.assertEqual(result["audit_summary"][0]["origin_type"], "bing_news_rss")
+
 
 if __name__ == "__main__":
     unittest.main()

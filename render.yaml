@@ -18,6 +18,8 @@ services:
         value: /var/data
       - key: EPU_FULL_TEXT_AUTHORIZED_HOSTS
         value: herald.co.zw,heraldonline.co.zw,chronicle.co.zw,newsday.co.zw,dailynews.co.zw,businessweekly.co.zw,ebusinessweekly.co.zw,fingaz.co.zw,theindependent.co.zw,zimbabwe-independent.com
+      - key: EPU_FULL_TEXT_BACKFILL_LIMIT
+        value: "60"
       - key: TELEMETRY_SHEETS_SYNC
         value: "true"
       - key: FIREBASE_PROJECT_ID
@@ -33,6 +35,8 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: SCRAPER_API_KEY
+        sync: false
+      - key: FLARESOLVERR_URL
         sync: false
       - key: YOUTUBE_API_KEY
         sync: false
