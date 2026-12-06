@@ -11608,6 +11608,24 @@ app.get('/api/owner/verify', requireVerifiedOwner, (req, res) => {
   });
 });
 
+app.post('/api/epu-sample/backfill', requireVerifiedOwner, (req, res) => {
+  if (!epuService) {
+    return res.status(503).json({ ok: false, error: 'EPU_ARCHIVE_DIR is not configured on this server.' });
+  }
+  const { start, end, pages } = req.body || {};
+  try {
+    const outcome = epuService.startBackfill({ start, end, pages });
+    return res.status(outcome.alreadyRunning ? 200 : 202).json({
+      ok: true,
+      started: outcome.started,
+      already_running: outcome.alreadyRunning,
+      backfill_job: outcome.state,
+    });
+  } catch (error) {
+    return res.status(400).json({ ok: false, error: error.message || 'Invalid backfill parameters.' });
+  }
+});
+
 app.post('/api/owner/research-studio', requireVerifiedOwner, (req, res, next) => {
   const now = Date.now();
   const key = req.verifiedOwner.email || req.ip;

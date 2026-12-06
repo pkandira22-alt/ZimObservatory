@@ -6,12 +6,22 @@ export function createEpuService({ directory, scriptPath, python = process.platf
   let cachedResult = null;
   let cachedExpiresAt = 0;
 
-  function run(action, timeout) {
+  let backfilling = null;
+  let backfillState = {
+    running: false,
+    started_at: null,
+    finished_at: null,
+    params: null,
+    last_result: null,
+    last_error: null,
+  };
+
+  function run(action, timeout, extraArgs = []) {
     return new Promise((resolve, reject) => {
-      execFile(python, [scriptPath, action], {
+      execFile(python, [scriptPath, action, ...extraArgs], {
         env: { ...process.env, EPU_ARCHIVE_DIR: directory },
         timeout,
-        maxBuffer: 2 * 1024 * 1024,
+        maxBuffer: 4 * 1024 * 1024,
       }, (error, stdout, stderr) => {
         if (error) {
           return reject(new Error(`EPU ${action} failed: ${stderr.trim() || error.message}`));
@@ -22,9 +32,10 @@ export function createEpuService({ directory, scriptPath, python = process.platf
     });
   }
 
-  function read() {
-    if (cachedResult && cachedExpiresAt > Date.now()) {
-      return Promise.resolve(cachedResult);
+  function read({ bypassCache = false } = {}) {
+    const effectiveCacheValid = !bypassCache && !backfillState.running && cachedResult && cachedExpiresAt > Date.now();
+    if (effectiveCacheValid) {
+      return Promise.resolve({ ...cachedResult, backfill_job: { ...backfillState } });
     }
     if (!reading) {
       reading = run('read', 45000).then(output => {
@@ -33,11 +44,85 @@ export function createEpuService({ directory, scriptPath, python = process.platf
           throw new Error('Invalid EPU archive response.');
         }
         cachedResult = result;
-        cachedExpiresAt = Date.now() + readCacheMs;
-        return result;
+        cachedExpiresAt = Date.now() + (backfillState.running ? 3000 : readCacheMs);
+        return { ...result, backfill_job: { ...backfillState } };
       }).finally(() => { reading = null; });
     }
     return reading;
+  }
+
+  function validatePeriod(value, fallback) {
+    const v = String(value || fallback || '').trim();
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(v)) {
+      throw new Error(`Invalid period "${v}". Expected YYYY-MM.`);
+    }
+    if (v < '2020-01') {
+      throw new Error('Backfill start period must be 2020-01 or later.');
+    }
+    return v;
+  }
+
+  function startBackfill({ start, end, pages = 1 } = {}) {
+    const nowIso = new Date().toISOString();
+    const defaultEnd = nowIso.slice(0, 7);
+    const startPeriod = validatePeriod(start, '2020-01');
+    const endPeriod = validatePeriod(end, defaultEnd);
+    if (startPeriod > endPeriod) {
+      throw new Error('Backfill start period cannot be after end period.');
+    }
+    const pageCount = Math.max(1, Math.min(3, Number.parseInt(String(pages || 1), 10) || 1));
+    if (backfilling) {
+      return { started: false, alreadyRunning: true, state: { ...backfillState } };
+    }
+    backfillState = {
+      running: true,
+      started_at: nowIso,
+      finished_at: null,
+      params: { start: startPeriod, end: endPeriod, pages: pageCount },
+      last_result: backfillState.last_result,
+      last_error: null,
+    };
+    const args = ['--start', startPeriod, '--end', endPeriod, '--pages', String(pageCount)];
+    backfilling = run('backfill', 30 * 60 * 1000, args)
+      .then((output) => {
+        let parsed = null;
+        try {
+          parsed = JSON.parse(output);
+        } catch {
+          parsed = { raw: output.trim().slice(0, 240) };
+        }
+        cachedResult = null;
+        cachedExpiresAt = 0;
+        backfillState = {
+          running: false,
+          started_at: backfillState.started_at,
+          finished_at: new Date().toISOString(),
+          params: backfillState.params,
+          last_result: parsed,
+          last_error: null,
+        };
+        return parsed;
+      })
+      .catch((error) => {
+        backfillState = {
+          running: false,
+          started_at: backfillState.started_at,
+          finished_at: new Date().toISOString(),
+          params: backfillState.params,
+          last_result: backfillState.last_result,
+          last_error: error.message,
+        };
+        console.error(`EPU historical backfill failed: ${error.message}`);
+        return null;
+      })
+      .finally(() => {
+        backfilling = null;
+      });
+    return { started: true, alreadyRunning: false, state: { ...backfillState } };
+  }
+
+  function getBackfillState() {
+    return { ...backfillState };
   }
 
   function start() {
@@ -57,5 +142,5 @@ export function createEpuService({ directory, scriptPath, python = process.platf
   if (!directory || !path.isAbsolute(directory)) {
     throw new Error('EPU_ARCHIVE_DIR must be an absolute directory path.');
   }
-  return { read, start };
+  return { read, start, startBackfill, getBackfillState };
 }

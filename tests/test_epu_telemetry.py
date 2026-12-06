@@ -176,7 +176,7 @@ class EpuSampleTests(unittest.TestCase):
                 result, rows = collector.load_archive()
                 self.assertEqual(rows, [sample_row("2026-11", *([1, 1] * 7))])
                 self.assertEqual(result["sources"], list(epu.SOURCES))
-                self.assertEqual(result["methodology_version"], "bbd_zw_v3_seven_outlet_rss")
+                self.assertEqual(result["methodology_version"], "bbd_zw_v4_fulltext_fixed_base")
 
     def test_google_fallback_source_aliases_do_not_match_unrelated_outlets(self):
         self.assertEqual(epu.ALIASES["the chronicle"], "The Chronicle")
@@ -529,6 +529,144 @@ class EpuSampleTests(unittest.TestCase):
         self.assertEqual(len(lex["sample_matches"]), 1)
         self.assertEqual(lex["sample_matches"][0]["source"], "The Financial Gazette")
         self.assertEqual(lex["by_period"][0]["epu_articles"], 1)
+
+    def test_historical_backfill_ingests_wp_json_and_google_news_by_month(self):
+        wp_payload = json.dumps([{
+            "date_gmt": "2026-04-12T08:00:00",
+            "link": "https://fingaz.co.zw/2026/04/12/zig-policy-brief/",
+            "title": {"rendered": "ZiG policy shift drives market uncertainty"},
+            "content": {"rendered": "<p>" + ("Reserve Bank monetary policy uncertainty weighed on ZiG inflation and market liquidity. " * 10) + "</p>"},
+            "excerpt": {"rendered": "<p>Short teaser.</p>"},
+        }]).encode("utf-8")
+        gnews_rss = b"""<rss><channel><item>
+          <title>Treasury budget review faces forex risk</title>
+          <link>https://news.google.com/articles/herald-apr</link>
+          <source>Herald.co.zw</source>
+          <pubDate>Wed, 15 Apr 2026 09:00:00 GMT</pubDate>
+          <description>Treasury fiscal policy review amid forex market risk.</description>
+        </item></channel></rss>"""
+
+        def fake_read(url, limit=2_000_000):
+            if "fingaz.co.zw/wp-json" in url:
+                return wp_payload
+            if "news.google.com/rss/search" in url:
+                return gnews_rss
+            return b"[]"
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"EPU_ARCHIVE_DIR": directory}), \
+                    patch.object(collector, "_read_url", side_effect=fake_read), \
+                    patch.object(collector.time, "sleep", return_value=None):
+                summary = collector.backfill_archive(
+                    start_period="2026-04",
+                    end_period="2026-04",
+                    max_pages_per_month=1,
+                    sources=["The Financial Gazette", "The Herald"],
+                )
+                # Running a second time should deduplicate cleanly
+                second = collector.backfill_archive(
+                    start_period="2026-04",
+                    end_period="2026-04",
+                    max_pages_per_month=1,
+                    sources=["The Financial Gazette", "The Herald"],
+                )
+                archive, _ = collector.load_archive()
+        self.assertEqual(summary["articles_added"], 2)
+        self.assertEqual(second["articles_added"], 0)
+        self.assertEqual(archive["full_text"]["full_article_count"], 1)
+        self.assertEqual(archive["full_text"]["rss_only_count"], 1)
+        self.assertEqual(archive["series"][0]["period"], "2026-04")
+        self.assertEqual(
+            archive["series"][0]["counts"]["The Financial Gazette"],
+            {"epu": 1, "total": 1, "census_total": 1, "census_complete": True},
+        )
+        self.assertEqual(archive["series"][0]["counts"]["The Herald"], {"epu": 1, "total": 1})
+        self.assertIsNotNone(archive["backfill"])
+
+    def test_historical_backfill_rejects_invalid_period_ranges(self):
+        with self.assertRaises(ValueError):
+            collector._iter_periods("2026-13", "2026-12")
+        with self.assertRaises(ValueError):
+            collector._iter_periods("2026-10", "2026-04")
+        with self.assertRaises(ValueError):
+            collector._iter_periods("2018-01", "2026-04")
+
+    def test_bbd_fixed_base_locks_historical_values_when_new_months_added(self):
+        # 12 base months (2025-01..2025-12) across core outlets (NewsDay, Daily News, FinGaz, Zim Ind)
+        base_rows = []
+        for m in range(1, 13):
+            # Vary EPU proportions across base months so stdev > 0
+            epu_a = 1 + (m % 4)
+            epu_b = 2 + ((m + 1) % 3)
+            # Sources order: Herald, Chronicle, NewsDay, Daily News, BizWeekly, FinGaz, ZimInd
+            base_rows.append(sample_row(
+                f"2025-{m:02d}",
+                0, 0,          # Herald (supplemental)
+                0, 0,          # Chronicle (supplemental)
+                epu_a, 100,    # NewsDay (core)
+                epu_b, 100,    # Daily News (core)
+                0, 0,          # BizWeekly (supplemental)
+                epu_a, 50,     # FinGaz (core)
+                epu_b, 50,     # ZimInd (core)
+            ))
+        series_base, meta_base = epu.compute_bbd_series(base_rows)
+        self.assertTrue(meta_base["baseline_locked"])
+        self.assertEqual(meta_base["baseline_status"], "fixed_base")
+        self.assertEqual(meta_base["panel_mode"], "core_full_text_4_outlet")
+        base_mean = sum(item["epu_value"] for item in series_base) / len(series_base)
+        self.assertAlmostEqual(base_mean, 100.0, places=1)
+        original_2025 = [item["epu_value"] for item in series_base]
+
+        # Append an extreme post-base shock month (2026-01); 2025 values MUST remain locked!
+        with_shock = base_rows + [
+            sample_row("2026-01", 99, 100, 0, 0, 40, 100, 35, 100, 0, 0, 20, 50, 18, 50)
+        ]
+        series_after, meta_after = epu.compute_bbd_series(with_shock)
+        self.assertTrue(meta_after["baseline_locked"])
+        locked_2025 = [item["epu_value"] for item in series_after[:12]]
+        self.assertEqual(locked_2025, original_2025)
+        self.assertGreater(series_after[-1]["epu_value"], 250.0)
+
+    def test_disk_safe_pre2026_census_records_counts_without_storing_non_epu_bodies(self):
+        wp_payload = json.dumps([
+            {
+                "date_gmt": "2024-06-10T09:00:00",
+                "link": "https://fingaz.co.zw/2024/06/10/rbz-risk/",
+                "title": {"rendered": "RBZ monetary policy inflation uncertainty"},
+                "content": {"rendered": "<p>" + ("Reserve Bank policy uncertainty weighed on inflation markets. " * 10) + "</p>"},
+                "excerpt": {"rendered": "<p>Teaser.</p>"},
+            },
+            {
+                "date_gmt": "2024-06-11T09:00:00",
+                "link": "https://fingaz.co.zw/2024/06/11/local-sports/",
+                "title": {"rendered": "Weekend football league fixtures"},
+                "content": {"rendered": "<p>" + ("Local football clubs prepare for weekend matches across stadiums. " * 10) + "</p>"},
+                "excerpt": {"rendered": "<p>Sports.</p>"},
+            },
+        ]).encode("utf-8")
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"EPU_ARCHIVE_DIR": directory}), \
+                    patch.object(collector, "_read_url", return_value=wp_payload), \
+                    patch.object(collector.time, "sleep", return_value=None):
+                collector.backfill_archive(
+                    start_period="2024-06",
+                    end_period="2024-06",
+                    max_pages_per_month=1,
+                    sources=["The Financial Gazette"],
+                )
+                with sqlite3.connect(collector.archive_path()) as db:
+                    stored_articles = db.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
+                    census_row = db.execute(
+                        "SELECT full_text_scanned, full_text_epu FROM monthly_census WHERE period='2024-06'"
+                    ).fetchone()
+                archive, _ = collector.load_archive()
+        # Only the 1 EPU-matched article stored verbatim, while census preserves 1/2 full-text denominator!
+        self.assertEqual(stored_articles, 1)
+        self.assertEqual(census_row, (2, 1))
+        self.assertEqual(archive["series"][0]["counts"]["The Financial Gazette"]["epu"], 1)
+        self.assertEqual(archive["series"][0]["counts"]["The Financial Gazette"]["total"], 2)
+        self.assertEqual(archive["full_text"]["full_article_count"], 2)
 
 
 if __name__ == "__main__":

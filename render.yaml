@@ -20,6 +20,12 @@ services:
         value: herald.co.zw,heraldonline.co.zw,chronicle.co.zw,newsday.co.zw,dailynews.co.zw,businessweekly.co.zw,ebusinessweekly.co.zw,fingaz.co.zw,theindependent.co.zw,zimbabwe-independent.com
       - key: EPU_FULL_TEXT_BACKFILL_LIMIT
         value: "60"
+      - key: EPU_AUTO_HISTORICAL_BACKFILL
+        value: "true"
+      - key: EPU_AUTO_BACKFILL_MONTHS_PER_CYCLE
+        value: "3"
+      - key: EPU_MIN_PERIOD
+        value: "2020-01"
       - key: TELEMETRY_SHEETS_SYNC
         value: "true"
       - key: FIREBASE_PROJECT_ID

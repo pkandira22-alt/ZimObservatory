@@ -1,4 +1,4 @@
-"""Experimental EPU-style metrics for an incomplete outlet RSS sample."""
+"""Baker-Bloom-Davis (2016) tripartite Economic Policy Uncertainty (EPU) index engine for Zimbabwe."""
 
 import math
 import re
@@ -8,6 +8,19 @@ SOURCES = (
     "The Herald", "The Chronicle", "NewsDay", "Daily News",
     "Business Weekly", "The Financial Gazette", "Zimbabwe Independent",
 )
+CORE_BBD_SOURCES = (
+    "NewsDay",
+    "Daily News",
+    "The Financial Gazette",
+    "Zimbabwe Independent",
+)
+SUPPLEMENTAL_SOURCES = (
+    "The Herald",
+    "The Chronicle",
+    "Business Weekly",
+)
+BBD_BASE_START = "2020-01"
+BBD_BASE_END = "2025-12"
 ALIASES = {
     "herald": "The Herald",
     "the herald": "The Herald",
@@ -164,3 +177,133 @@ def compute_sample_series(rows):
         active_outlets = sum(1 for src_name in SOURCES if item["counts"].get(src_name, {}).get("total", 0) > 0)
         item["sample_depth"] = active_outlets
     return classify_regime_and_sensitivity(flag_epu_alerts(series))
+
+
+def compute_bbd_series(
+    rows,
+    core_sources=CORE_BBD_SOURCES,
+    base_start=BBD_BASE_START,
+    base_end=BBD_BASE_END,
+    min_base_months=12,
+):
+    """Compute Baker, Bloom & Davis (2016) standardized EPU index with fixed multi-year base = 100.
+
+    Uses the balanced full-text core panel (`core_sources`) for index standardization and
+    normalizes outlet standard deviations and overall mean strictly over `[base_start, base_end]`
+    once at least `min_base_months` base months are populated. Falls back gracefully while the
+    historical base is still being populated, reporting exact calibration metadata.
+    """
+    parsed = {}
+    for row in rows:
+        if not isinstance(row, list) or len(row) != 1 + 2 * len(SOURCES):
+            raise ValueError("Invalid EPU sample row")
+        month = row[0]
+        if not isinstance(month, str) or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+            raise ValueError("Invalid EPU sample month")
+        if month in parsed:
+            raise ValueError("Duplicate EPU sample month")
+        values = []
+        for i in range(1, len(row), 2):
+            epu_cnt, total_cnt = row[i:i + 2]
+            if (isinstance(epu_cnt, bool) or isinstance(total_cnt, bool)
+                    or not isinstance(epu_cnt, int) or not isinstance(total_cnt, int)
+                    or epu_cnt < 0 or total_cnt < epu_cnt):
+                raise ValueError("Invalid EPU sample counts")
+            values.append(epu_cnt / total_cnt if total_cnt else None)
+        parsed[month] = (row, values)
+
+    core_indices = [SOURCES.index(src) for src in core_sources if src in SOURCES]
+    core_months = [
+        month for month, (_, vals) in sorted(parsed.items())
+        if any(vals[idx] is not None for idx in core_indices)
+    ]
+    base_core_months = [m for m in core_months if base_start <= m <= base_end]
+
+    # Determine whether we have enough core-panel months in the fixed base window
+    use_core_panel = len(core_months) >= 2
+    active_indices = core_indices if use_core_panel else list(range(len(SOURCES)))
+    baseline_locked = use_core_panel and len(base_core_months) >= min_base_months
+    calibration_months = base_core_months if baseline_locked else (core_months if use_core_panel else sorted(parsed.keys()))
+
+    # Step 1: Per-outlet time-series standard deviation strictly over calibration window
+    deviations = [None] * len(SOURCES)
+    outlet_std_devs = {}
+    for idx in active_indices:
+        cal_vals = [parsed[m][1][idx] for m in calibration_months if parsed[m][1][idx] is not None]
+        sd = statistics.stdev(cal_vals) if len(cal_vals) >= 2 else 0.0
+        if sd > 0:
+            deviations[idx] = sd
+            outlet_std_devs[SOURCES[idx]] = round(sd, 6)
+        else:
+            outlet_std_devs[SOURCES[idx]] = None
+
+    # Step 2: Cross-outlet average of standardized series Z_t for every month
+    means = {}
+    for month, (_, vals) in sorted(parsed.items()):
+        standardized = [
+            vals[idx] / deviations[idx]
+            for idx in active_indices
+            if vals[idx] is not None and deviations[idx] is not None
+        ]
+        means[month] = statistics.mean(standardized) if standardized else None
+
+    # Step 3: Fixed base-period normalization to mean = 100
+    base_z_values = [means[m] for m in calibration_months if means.get(m) is not None]
+    baseline_mean = statistics.mean(base_z_values) if base_z_values else 0.0
+
+    series = []
+    for month, mean in means.items():
+        row = parsed[month][0]
+        value = mean * 100.0 / baseline_mean if mean is not None and baseline_mean > 0 else None
+        series.append({
+            "period": month,
+            "counts": {
+                source: {"epu": row[1 + i * 2], "total": row[2 + i * 2]}
+                for i, source in enumerate(SOURCES)
+            },
+            "epu_value": round(value, 2) if value is not None and math.isfinite(value) else None,
+            "raw_mean_standardized": round(mean, 4) if mean is not None else None,
+            "in_base_period": bool(base_start <= month <= base_end),
+        })
+
+    by_month = {item["period"]: item["epu_value"] for item in series}
+    for item in series:
+        year, month_num = map(int, item["period"].split("-"))
+        abs_month = year * 12 + month_num - 1
+        trailing = []
+        for offset in range(3):
+            y, m = divmod(abs_month - offset, 12)
+            trailing.append(by_month.get(f"{y:04d}-{m + 1:02d}"))
+        item["epu_3m_ma"] = (
+            round(statistics.mean(trailing), 2) if all(v is not None for v in trailing) else None
+        )
+        item["sample_depth"] = sum(
+            1 for src in SOURCES if item["counts"].get(src, {}).get("total", 0) > 0
+        )
+        item["core_panel_depth"] = sum(
+            1 for src in core_sources if item["counts"].get(src, {}).get("total", 0) > 0
+        )
+
+    classify_regime_and_sensitivity(flag_epu_alerts(series))
+
+    # Calculate target base months count
+    bs_y, bs_m = map(int, base_start.split("-"))
+    be_y, be_m = map(int, base_end.split("-"))
+    base_target = max(1, (be_y * 12 + be_m) - (bs_y * 12 + bs_m) + 1)
+
+    calibration_meta = {
+        "methodology": "Baker, Bloom & Davis (2016) Full-Text Tripartite Standardization",
+        "panel_mode": "core_full_text_4_outlet" if use_core_panel else "transitional_all_outlets",
+        "core_sources": list(core_sources),
+        "supplemental_sources": [s for s in SOURCES if s not in core_sources],
+        "base_start": base_start,
+        "base_end": base_end,
+        "baseline_locked": bool(baseline_locked),
+        "baseline_status": "fixed_base" if baseline_locked else "building_base",
+        "base_months_populated": len(base_core_months),
+        "base_months_target": base_target,
+        "min_base_months_to_lock": min_base_months,
+        "outlet_std_devs": outlet_std_devs,
+        "base_mean_z": round(baseline_mean, 6) if baseline_mean > 0 else None,
+    }
+    return series, calibration_meta

@@ -18,13 +18,23 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 
-from epu_telemetry import ALIASES, SOURCES, compute_sample_series, extract_epu_terms, is_epu_article
+from epu_telemetry import (
+    ALIASES,
+    BBD_BASE_END,
+    BBD_BASE_START,
+    CORE_BBD_SOURCES,
+    SOURCES,
+    compute_bbd_series,
+    compute_sample_series,
+    extract_epu_terms,
+    is_epu_article,
+)
 from kuvhura_social_telemetry_pipeline import parse_feed
 
 
 USER_AGENT = "ZimObservatoryResearchBot/1.0"
-METHODOLOGY = "bbd_zw_v3_seven_outlet_rss"
-DEFAULT_MIN_ARCHIVE_PERIOD = "2026-01"
+METHODOLOGY = "bbd_zw_v4_fulltext_fixed_base"
+DEFAULT_MIN_ARCHIVE_PERIOD = "2020-01"
 FEEDS = {
     "The Herald": (
         "https://www.heraldonline.co.zw/feed/",
@@ -48,11 +58,20 @@ FEEDS = {
     "The Financial Gazette": ("https://fingaz.co.zw/feed/",),
     "Zimbabwe Independent": ("https://theindependent.co.zw/feed/",),
 }
+WP_JSON_BASE_URLS = {
+    "NewsDay": "https://www.newsday.co.zw/wp-json/wp/v2/posts",
+    "Daily News": "https://dailynews.co.zw/wp-json/wp/v2/posts",
+    "The Financial Gazette": "https://fingaz.co.zw/wp-json/wp/v2/posts",
+    "Zimbabwe Independent": "https://zimbabwe-independent.com/wp-json/wp/v2/posts",
+}
 WP_JSON_FEEDS = {
-    "NewsDay": "https://www.newsday.co.zw/wp-json/wp/v2/posts?per_page=30&_fields=date_gmt,link,title,content,excerpt",
-    "Daily News": "https://dailynews.co.zw/wp-json/wp/v2/posts?per_page=30&_fields=date_gmt,link,title,content,excerpt",
-    "The Financial Gazette": "https://fingaz.co.zw/wp-json/wp/v2/posts?per_page=30&_fields=date_gmt,link,title,content,excerpt",
-    "Zimbabwe Independent": "https://zimbabwe-independent.com/wp-json/wp/v2/posts?per_page=30&_fields=date_gmt,link,title,content,excerpt",
+    source: f"{base}?per_page=30&_fields=date_gmt,link,title,content,excerpt"
+    for source, base in WP_JSON_BASE_URLS.items()
+}
+HISTORICAL_GNEWS_QUERIES = {
+    "The Herald": "site:heraldonline.co.zw OR site:herald.co.zw",
+    "The Chronicle": "site:chronicle.co.zw",
+    "Business Weekly": "site:businessweekly.co.zw OR site:ebusinessweekly.co.zw",
 }
 HOSTS = {
     "The Herald": "herald.co.zw",
@@ -137,7 +156,35 @@ def connect_archive():
         is_epu INTEGER NOT NULL, FOREIGN KEY (uid) REFERENCES articles(id)
     )""")
     connection.execute("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    connection.execute("""CREATE TABLE IF NOT EXISTS monthly_census (
+        period TEXT NOT NULL, source TEXT NOT NULL,
+        census_total INTEGER NOT NULL, full_text_scanned INTEGER NOT NULL,
+        full_text_epu INTEGER NOT NULL, is_complete INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (period, source)
+    )""")
     return connection
+
+
+def _read_url_with_headers(url, limit=5_000_000):
+    """Fetch URL content and response headers; respects monkeypatched _read_url in unit tests."""
+    if _read_url is not _DEFAULT_READ_URL:
+        return _read_url(url, limit=limit), {}
+    request = urllib.request.Request(url, headers={
+        "User-Agent": USER_AGENT,
+        "Accept": "application/json, application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            content = response.read(limit + 1)
+            if len(content) > limit:
+                raise ValueError("Response exceeds the size limit")
+            headers = {k.lower(): v for k, v in response.headers.items()}
+            return content, headers
+    except urllib.error.HTTPError as http_err:
+        if http_err.code == 400:
+            raise
+        return _read_url(url, limit=limit), {}
 
 
 def _read_url(url, limit=2_000_000):
@@ -206,6 +253,9 @@ def _read_url(url, limit=2_000_000):
                     raise ValueError("Response exceeds the size limit")
                 return content
         raise
+
+
+_DEFAULT_READ_URL = _read_url
 
 
 def _parse_outlet_feed(content):
@@ -631,6 +681,343 @@ def collect_once():
     return statuses
 
 
+def _validate_period(period):
+    value = str(period or "").strip()
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", value):
+        raise ValueError(f"Invalid period '{value}'; expected YYYY-MM.")
+    if value < "2020-01":
+        raise ValueError("Backfill start period must be 2020-01 or later.")
+    return value
+
+
+def _next_period(period):
+    year, month = (int(part) for part in period.split("-"))
+    if month == 12:
+        return f"{year + 1:04d}-01"
+    return f"{year:04d}-{month + 1:02d}"
+
+
+def _iter_periods(start_period, end_period):
+    start = _validate_period(start_period)
+    end = _validate_period(end_period)
+    if start > end:
+        raise ValueError("Backfill start period cannot be after end period.")
+    periods = []
+    cur = start
+    while cur <= end:
+        periods.append(cur)
+        if len(periods) > 84:
+            raise ValueError("Backfill range cannot exceed 84 months per run.")
+        cur = _next_period(cur)
+    return periods
+
+
+def _upsert_backfill_article(db, source, period, date_ymd, title, link, text, is_rich, origin_type, now):
+    identity = f"{source}|{date_ymd}|{title.strip().lower()}"
+    article_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+    existing = db.execute(
+        "SELECT text_kind, LENGTH(text) FROM articles WHERE id = ?",
+        (article_id,),
+    ).fetchone()
+    if existing:
+        if existing[0] == "rss" and is_rich and len(text) > int(existing[1] or 0):
+            is_epu = int(is_epu_article(text))
+            db.execute(
+                "UPDATE articles SET text = ?, text_kind = 'full', is_epu = ? WHERE id = ?",
+                (text, is_epu, article_id),
+            )
+            db.execute(
+                "UPDATE article_audit SET scoring_scope = 'full_article', is_epu = ? WHERE uid = ?",
+                (is_epu, article_id),
+            )
+            return "upgraded"
+        return "skipped"
+    is_epu = int(is_epu_article(text))
+    db.execute(
+        "INSERT INTO articles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (article_id, source, period, title, link, text,
+         "full" if is_rich else "rss", is_epu, now),
+    )
+    db.execute(
+        "INSERT INTO article_audit VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (article_id, now, source, period,
+         "full_article" if is_rich else "title_and_snippet",
+         origin_type, is_epu),
+    )
+    return "added"
+
+
+def backfill_period(db, period, max_pages_per_month=1, sources=None, now=None):
+    """Backfill one YYYY-MM month from open WordPress REST APIs and Google News date-range RSS."""
+    period = _validate_period(period)
+    next_p = _next_period(period)
+    pages_limit = max(1, min(5, int(max_pages_per_month)))
+    target_sources = list(SOURCES) if not sources else [s for s in sources if s in SOURCES]
+    if not target_sources:
+        raise ValueError("No valid outlets specified for backfill.")
+    now = now or datetime.now(timezone.utc).isoformat()
+    after_iso = f"{period}-01T00:00:00Z"
+    before_iso = f"{next_p}-01T00:00:00Z"
+    period_added = 0
+    period_upgraded = 0
+    by_source = {}
+
+    for source in target_sources:
+        src_added = 0
+        src_upgraded = 0
+        src_fetched = 0
+        wp_base = WP_JSON_BASE_URLS.get(source)
+        if wp_base:
+            census_published = 0
+            scanned_total = 0
+            scanned_epu = 0
+            reached_end = False
+            store_all_bodies = period >= "2026-01"
+            for page in range(1, pages_limit + 1):
+                query = urllib.parse.urlencode({
+                    "after": after_iso,
+                    "before": before_iso,
+                    "per_page": 100,
+                    "page": page,
+                    "orderby": "date",
+                    "order": "desc",
+                    "_fields": "date_gmt,link,title,content,excerpt",
+                })
+                url = f"{wp_base}?{query}"
+                try:
+                    raw, headers = _read_url_with_headers(url, limit=5_000_000)
+                    entries = _parse_wp_json_feed(raw)
+                    wp_total_hdr = headers.get("x-wp-total")
+                    if wp_total_hdr and str(wp_total_hdr).isdigit():
+                        census_published = max(census_published, int(wp_total_hdr))
+                except urllib.error.HTTPError as err:
+                    if err.code == 400:
+                        reached_end = True
+                        break
+                    logging.warning("EPU backfill WP-JSON error for %s (%s p%d): %s", source, period, page, err)
+                    break
+                except (OSError, ValueError) as err:
+                    logging.warning("EPU backfill WP-JSON error for %s (%s p%d): %s", source, period, page, err)
+                    break
+                if not entries:
+                    reached_end = True
+                    break
+                src_fetched += len(entries)
+                for entry in entries:
+                    title = entry.get("title", "").strip()
+                    text = entry.get("text", "").strip()
+                    link = entry.get("link", "").strip()
+                    published = entry.get("published", "")
+                    if not title or not text or not link or not published:
+                        continue
+                    try:
+                        dt = datetime.fromisoformat(published.replace("Z", "+00:00"))
+                    except ValueError:
+                        continue
+                    if dt.strftime("%Y-%m") != period:
+                        continue
+                    is_rich = bool(entry.get("is_rich_body"))
+                    epu_hit = is_epu_article(text)
+                    scanned_total += 1
+                    if epu_hit:
+                        scanned_epu += 1
+                    # Disk-safe archival: always store EPU-matched articles + all >=2026 articles;
+                    # pre-2026 non-EPU counts are persisted compactly in monthly_census
+                    if store_all_bodies or epu_hit:
+                        outcome = _upsert_backfill_article(
+                            db, source, period, dt.strftime("%Y-%m-%d"),
+                            title, link, text, is_rich,
+                            "historical_wp_json", now,
+                        )
+                        if outcome == "added":
+                            src_added += 1
+                        elif outcome == "upgraded":
+                            src_upgraded += 1
+                if len(entries) < 100:
+                    reached_end = True
+                    break
+                time.sleep(0.15)
+            if scanned_total > 0 or census_published > 0:
+                effective_published = max(census_published, scanned_total)
+                is_complete = int(reached_end or (effective_published > 0 and scanned_total >= effective_published))
+                existing_census = db.execute(
+                    "SELECT census_total, full_text_scanned, full_text_epu, is_complete "
+                    "FROM monthly_census WHERE period = ? AND source = ?",
+                    (period, source),
+                ).fetchone()
+                if existing_census:
+                    # Keep whichever scan achieved deeper coverage for this month
+                    if scanned_total >= int(existing_census[1] or 0):
+                        db.execute(
+                            "UPDATE monthly_census SET census_total = ?, full_text_scanned = ?, "
+                            "full_text_epu = ?, is_complete = ?, updated_at = ? "
+                            "WHERE period = ? AND source = ?",
+                            (max(effective_published, int(existing_census[0] or 0)),
+                             scanned_total, scanned_epu, max(is_complete, int(existing_census[3] or 0)),
+                             now, period, source),
+                        )
+                else:
+                    db.execute(
+                        "INSERT INTO monthly_census VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (period, source, effective_published, scanned_total, scanned_epu, is_complete, now),
+                    )
+        elif source in HISTORICAL_GNEWS_QUERIES:
+            gnews_q = f"({HISTORICAL_GNEWS_QUERIES[source]}) after:{period}-01 before:{next_p}-01"
+            gnews_url = "https://news.google.com/rss/search?" + urllib.parse.urlencode({
+                "q": gnews_q, "hl": "en-ZW", "gl": "ZW", "ceid": "ZW:en",
+            })
+            try:
+                entries = _parse_outlet_feed(_read_url(gnews_url))
+            except (OSError, ValueError, ET.ParseError) as err:
+                logging.warning("EPU backfill Google News error for %s (%s): %s", source, period, err)
+                entries = []
+            for entry in entries:
+                if ALIASES.get(str(entry.get("source") or "").strip().lower()) != source:
+                    continue
+                title = entry.get("title", "").strip()
+                text = entry.get("text", "").strip()
+                link = entry.get("link", "").strip()
+                published = entry.get("published", "")
+                if not title or not text or not link or not published:
+                    continue
+                try:
+                    dt = parsedate_to_datetime(published)
+                except (TypeError, ValueError, OverflowError):
+                    try:
+                        dt = datetime.fromisoformat(published.replace("Z", "+00:00"))
+                    except ValueError:
+                        continue
+                if dt is None or dt.strftime("%Y-%m") != period:
+                    continue
+                src_fetched += 1
+                outcome = _upsert_backfill_article(
+                    db, source, period, dt.strftime("%Y-%m-%d"),
+                    title, link, text, False,
+                    "historical_google_news_rss", now,
+                )
+                if outcome == "added":
+                    src_added += 1
+                elif outcome == "upgraded":
+                    src_upgraded += 1
+            time.sleep(0.15)
+        period_added += src_added
+        period_upgraded += src_upgraded
+        by_source[source] = {"fetched": src_fetched, "added": src_added, "upgraded": src_upgraded}
+
+    return {
+        "period": period,
+        "articles_added": period_added,
+        "articles_upgraded": period_upgraded,
+        "by_source": by_source,
+    }
+
+
+def backfill_archive(start_period=None, end_period=None, max_pages_per_month=1, sources=None):
+    """Run month-by-month historical archive backfill and persist progress metadata."""
+    start = _validate_period(start_period or _min_archive_period())
+    end = _validate_period(end_period or datetime.now(timezone.utc).strftime("%Y-%m"))
+    pages_limit = max(1, min(5, int(max_pages_per_month)))
+    periods = list(reversed(_iter_periods(start, end)))
+    now = datetime.now(timezone.utc).isoformat()
+    total_added = 0
+    total_upgraded = 0
+    by_period = {}
+
+    for period in periods:
+        with closing(connect_archive()) as db, db:
+            result = backfill_period(
+                db, period, max_pages_per_month=pages_limit, sources=sources, now=now,
+            )
+            total_added += result["articles_added"]
+            total_upgraded += result["articles_upgraded"]
+            by_period[period] = {
+                "added": result["articles_added"],
+                "upgraded": result["articles_upgraded"],
+            }
+
+    summary = {
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "start_period": start,
+        "end_period": end,
+        "max_pages_per_month": pages_limit,
+        "months_processed": len(periods),
+        "articles_added": total_added,
+        "articles_upgraded": total_upgraded,
+        "by_period": by_period,
+    }
+    with closing(connect_archive()) as db, db:
+        db.execute(
+            "INSERT OR REPLACE INTO metadata VALUES ('last_backfill', ?)",
+            (json.dumps(summary),),
+        )
+    return summary
+
+
+def _auto_backfill_sparse_months():
+    """Incrementally backfill up to N sparse months per scheduled cycle when explicitly enabled."""
+    flag = _clean_env_value(os.environ.get("EPU_AUTO_HISTORICAL_BACKFILL", "")).lower()
+    if flag != "true":
+        return None
+    raw_limit = _clean_env_value(os.environ.get("EPU_AUTO_BACKFILL_MONTHS_PER_CYCLE", "3"))
+    try:
+        months_per_cycle = max(1, min(8, int(raw_limit)))
+    except ValueError:
+        months_per_cycle = 3
+    min_period = _min_archive_period()
+    current_period = datetime.now(timezone.utc).strftime("%Y-%m")
+    all_periods = list(reversed(_iter_periods(min_period, current_period)))
+
+    with closing(connect_archive()) as db:
+        counts = dict(db.execute(
+            "SELECT period, COUNT(*) FROM articles WHERE period >= ? GROUP BY period",
+            (min_period,),
+        ).fetchall())
+        census_counts = dict(db.execute(
+            "SELECT period, SUM(full_text_scanned) FROM monthly_census WHERE period >= ? GROUP BY period",
+            (min_period,),
+        ).fetchall())
+        row = db.execute("SELECT value FROM metadata WHERE key='auto_backfill_attempted'").fetchone()
+        attempted = set(json.loads(row[0])) if row else set()
+
+    sparse = [
+        p for p in all_periods
+        if max(int(counts.get(p, 0)), int(census_counts.get(p, 0))) < 40 and p not in attempted
+    ][:months_per_cycle]
+    if not sparse:
+        return None
+
+    now = datetime.now(timezone.utc).isoformat()
+    total_added = 0
+    total_upgraded = 0
+    by_period = {}
+    for period in sparse:
+        with closing(connect_archive()) as db, db:
+            result = backfill_period(db, period, max_pages_per_month=1, now=now)
+            total_added += result["articles_added"]
+            total_upgraded += result["articles_upgraded"]
+            by_period[period] = {
+                "added": result["articles_added"],
+                "upgraded": result["articles_upgraded"],
+            }
+            attempted.add(period)
+            db.execute(
+                "INSERT OR REPLACE INTO metadata VALUES ('auto_backfill_attempted', ?)",
+                (json.dumps(sorted(attempted)),),
+            )
+    summary = {
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "mode": "auto_incremental",
+        "months_processed": len(sparse),
+        "periods": sparse,
+        "articles_added": total_added,
+        "articles_upgraded": total_upgraded,
+        "by_period": by_period,
+    }
+    with closing(connect_archive()) as db, db:
+        db.execute("INSERT OR REPLACE INTO metadata VALUES ('last_backfill', ?)", (json.dumps(summary),))
+    return summary
+
+
 def load_archive():
     min_period = _min_archive_period()
     with closing(connect_archive()) as db:
@@ -639,9 +1026,15 @@ def load_archive():
             "FROM articles WHERE period >= ? GROUP BY period, source ORDER BY period",
             (min_period,),
         ).fetchall()
+        census_rows = db.execute(
+            "SELECT period, source, census_total, full_text_scanned, full_text_epu, is_complete, updated_at "
+            "FROM monthly_census WHERE period >= ? ORDER BY period",
+            (min_period,),
+        ).fetchall()
         state = db.execute("SELECT value FROM metadata WHERE key='last_collection'").fetchone()
         sheet = db.execute("SELECT value FROM metadata WHERE key='sheet_sync'").fetchone()
         health = db.execute("SELECT value FROM metadata WHERE key='pipeline_health'").fetchone()
+        backfill_meta = db.execute("SELECT value FROM metadata WHERE key='last_backfill'").fetchone()
         audit = db.execute(
             "SELECT month, source, scoring_scope, origin_type, is_epu, COUNT(*) "
             "FROM article_audit GROUP BY month, source, scoring_scope, origin_type, is_epu "
@@ -649,6 +1042,11 @@ def load_archive():
         ).fetchall()
         kind_counts = dict(db.execute(
             "SELECT text_kind, COUNT(*) FROM articles WHERE period >= ? GROUP BY text_kind",
+            (min_period,),
+        ).fetchall())
+        article_full_by_ps = dict(db.execute(
+            "SELECT period || '|' || source, COUNT(*) FROM articles "
+            "WHERE period >= ? AND text_kind = 'full' GROUP BY period, source",
             (min_period,),
         ).fetchall())
         article_rows = db.execute(
@@ -722,6 +1120,7 @@ def load_archive():
     }
     rows = {}
     updated = {}
+    census_map = {}
     for period, source, count, total, captured_at in grouped:
         if source not in SOURCES:
             raise ValueError("Archive contains an unrecognized outlet.")
@@ -729,21 +1128,68 @@ def load_archive():
         index = 1 + SOURCES.index(source) * 2
         row[index:index + 2] = [count, total]
         updated[period] = max(updated.get(period, ""), captured_at)
-    series = compute_sample_series(list(rows.values()))
+
+    total_census_published = 0
+    extra_full_scanned = 0
+    for period, source, c_total, ft_scanned, ft_epu, is_complete, c_updated in census_rows:
+        if source not in SOURCES:
+            continue
+        census_map[(period, source)] = {
+            "census_total": int(c_total),
+            "full_text_scanned": int(ft_scanned),
+            "is_complete": bool(is_complete),
+        }
+        total_census_published += int(c_total)
+        ps_key = f"{period}|{source}"
+        stored_full = int(article_full_by_ps.get(ps_key, 0))
+        if int(ft_scanned) > stored_full:
+            extra_full_scanned += int(ft_scanned) - stored_full
+        row = rows.setdefault(period, [period] + [0] * (2 * len(SOURCES)))
+        index = 1 + SOURCES.index(source) * 2
+        cur_epu, cur_total = row[index], row[index + 1]
+        if int(ft_scanned) > cur_total:
+            row[index] = max(cur_epu, int(ft_epu))
+            row[index + 1] = int(ft_scanned)
+        elif int(ft_epu) > cur_epu and int(ft_epu) <= cur_total:
+            row[index] = int(ft_epu)
+        updated[period] = max(updated.get(period, ""), c_updated)
+
+    series, bbd_calibration = compute_bbd_series(list(rows.values()))
     for item in series:
         item["updated_at"] = updated[item["period"]]
+        for src in SOURCES:
+            c_info = census_map.get((item["period"], src))
+            if c_info and src in item["counts"]:
+                item["counts"][src]["census_total"] = c_info["census_total"]
+                item["counts"][src]["census_complete"] = c_info["is_complete"]
+
+    total_full_scored = int(kind_counts.get("full", 0)) + extra_full_scanned
+    bbd_calibration["full_text_scored_total"] = total_full_scored
+    bbd_calibration["census_published_total"] = total_census_published
+    notice_text = (
+        f"KUVHURA Zimbabwe EPU Index — Baker-Bloom-Davis (2016) Full-Text Methodology "
+        f"(4-outlet balanced core panel; fixed base {BBD_BASE_START} to {BBD_BASE_END} = 100)."
+        if bbd_calibration["baseline_locked"]
+        else f"KUVHURA Zimbabwe EPU Index — Baker-Bloom-Davis (2016) Full-Text Methodology "
+             f"(4-outlet core panel; building {BBD_BASE_START} to {BBD_BASE_END} base: "
+             f"{bbd_calibration['base_months_populated']}/{bbd_calibration['base_months_target']} months)."
+    )
     return {
         "type": "epu_rss_sample", "available": bool(series), "methodology_version": METHODOLOGY,
-        "sources": list(SOURCES), "series": series,
+        "sources": list(SOURCES), "core_sources": list(CORE_BBD_SOURCES),
+        "series": series,
+        "bbd_calibration": bbd_calibration,
         "updated_at": max(updated.values(), default=None),
         "collection": json.loads(state[0]) if state else None,
+        "backfill": json.loads(backfill_meta[0]) if backfill_meta else None,
         "sheet_sync": json.loads(sheet[0]) if sheet else {"status": "not_attempted"},
         "pipeline_health": json.loads(health[0]) if health else None,
         "full_text": {
-            "enabled": bool(authorized_hosts),
+            "enabled": bool(authorized_hosts) or total_full_scored > 0,
             "authorized_hosts": authorized_hosts,
-            "full_article_count": int(kind_counts.get("full", 0)),
+            "full_article_count": total_full_scored,
             "rss_only_count": int(kind_counts.get("rss", 0)),
+            "census_published_total": total_census_published,
         },
         "lexicon_telemetry": lexicon_telemetry,
         "audit_summary": [
@@ -751,7 +1197,7 @@ def load_archive():
              "origin_type": origin, "is_epu": bool(is_epu), "count": count}
             for period, source, scope, origin, is_epu, count in audit
         ],
-        "notice": "Accumulated RSS sample, not a complete archive or official EPU index.",
+        "notice": notice_text,
     }, list(rows.values())
 
 
@@ -810,6 +1256,11 @@ def sync_sheet(rows):
 def collect_and_sync():
     started = time.monotonic()
     statuses = collect_once()
+    auto_backfill = None
+    try:
+        auto_backfill = _auto_backfill_sparse_months()
+    except (OSError, ValueError) as error:
+        logging.warning("EPU automatic historical backfill failed: %s", error)
     _, rows = load_archive()
     now = datetime.now(timezone.utc).isoformat()
     token = _clean_env_value(
@@ -831,7 +1282,8 @@ def collect_and_sync():
     health = {
         "last_run_at": datetime.now(timezone.utc).isoformat(),
         "duration_sec": round(time.monotonic() - started, 2),
-        "records_ingested": sum(status["articles_added"] for status in statuses.values()),
+        "records_ingested": sum(status["articles_added"] for status in statuses.values())
+        + (int(auto_backfill.get("articles_added", 0)) if auto_backfill else 0),
         "unavailable_feed_count": len(unavailable),
         "unavailable_feeds": unavailable,
         "sheet_sync_ok": sheet_status["status"] == "ok",
@@ -842,10 +1294,39 @@ def collect_and_sync():
     return statuses
 
 
+def _parse_backfill_cli_args(args):
+    start_period = None
+    end_period = None
+    pages = 1
+    sources = None
+    idx = 0
+    while idx < len(args):
+        flag = args[idx]
+        if flag == "--start" and idx + 1 < len(args):
+            start_period = args[idx + 1]
+            idx += 2
+        elif flag == "--end" and idx + 1 < len(args):
+            end_period = args[idx + 1]
+            idx += 2
+        elif flag == "--pages" and idx + 1 < len(args):
+            pages = int(args[idx + 1])
+            idx += 2
+        elif flag == "--sources" and idx + 1 < len(args):
+            sources = [s.strip() for s in args[idx + 1].split(",") if s.strip()]
+            idx += 2
+        else:
+            raise SystemExit(f"Unknown backfill argument: {flag}")
+    return start_period, end_period, pages, sources
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["collect"]:
         collect_and_sync()
     elif sys.argv[1:] == ["read"]:
         print(json.dumps(load_archive()[0], allow_nan=False))
+    elif len(sys.argv) >= 2 and sys.argv[1] == "backfill":
+        start_p, end_p, pages_n, srcs = _parse_backfill_cli_args(sys.argv[2:])
+        result = backfill_archive(start_period=start_p, end_period=end_p, max_pages_per_month=pages_n, sources=srcs)
+        print(json.dumps(result, allow_nan=False))
     else:
-        raise SystemExit("Usage: epu_collector.py collect|read")
+        raise SystemExit("Usage: epu_collector.py collect|read|backfill [--start YYYY-MM] [--end YYYY-MM] [--pages N]")
