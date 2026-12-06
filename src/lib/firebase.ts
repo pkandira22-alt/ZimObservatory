@@ -20,9 +20,10 @@ for (const scope of GOOGLE_WORKSPACE_SCOPES) {
  * See FIREBASE_DOMAIN_CONFIGURATION.md for details
  */
 export const AUTHORIZED_DOMAINS = [
-  'zimbobservatory.ai.studio',
-  'zimobservatory-backend.onrender.com',
-  'localhost:3000', // Development only
+  'pkandira22-alt.github.io',           // GitHub Pages
+  'zimbobservatory.ai.studio',          // AI Studio preview
+  'zimobservatory-backend.onrender.com', // Production (Render)
+  'localhost:3000',                     // Development only
 ];
 
 /**
