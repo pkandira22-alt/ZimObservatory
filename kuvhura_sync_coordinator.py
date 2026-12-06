@@ -15,13 +15,13 @@ Usage:
     coordinator.sync_component('component_9', data)
 """
 
-import threading
-import time
+import copy
 import json
 import logging
+import threading
 from datetime import datetime, timezone
-from typing import Dict, Any, List, Callable
-from dataclasses import dataclass, asdict
+from typing import Dict, Any, List, Callable, Optional
+from dataclasses import dataclass
 from enum import Enum
 import hashlib
 
@@ -101,18 +101,28 @@ class SyncCoordinator:
         Args:
             sync_interval: Seconds between sync cycles
         """
+        if sync_interval <= 0:
+            raise ValueError("sync_interval must be greater than zero")
+
         self.sync_interval = sync_interval
         self.component_states: Dict[str, ComponentState] = {}
+        self.component_data: Dict[str, Dict[str, Any]] = {}
         self.change_history: List[ComponentChange] = []
         self.sync_lock = threading.Lock()
         self.sync_listeners: List[Callable] = []
         self.running = False
         self.sync_thread = None
+        self._stop_event = threading.Event()
         self.last_global_sync = None
         self.sync_conflicts: List[Dict[str, Any]] = []
 
-    def register_component(self, component_name: str, initial_data: Dict[str, Any] = None):
+    def register_component(
+        self,
+        component_name: str,
+        initial_data: Optional[Dict[str, Any]] = None,
+    ):
         """Register a new component for synchronization"""
+        initial_data = self._copy_data(initial_data if initial_data is not None else {})
         with self.sync_lock:
             if component_name in self.component_states:
                 logger.warning(f"Component {component_name} already registered")
@@ -133,6 +143,7 @@ class SyncCoordinator:
             )
 
             self.component_states[component_name] = state
+            self.component_data[component_name] = initial_data
             logger.info(f"Component registered: {component_name}")
 
     def sync_component(
@@ -154,6 +165,9 @@ class SyncCoordinator:
         Returns:
             True if sync successful, False otherwise
         """
+        if not isinstance(change_type, ChangeType):
+            raise TypeError("change_type must be a ChangeType")
+        data = self._copy_data(data)
         with self.sync_lock:
             if component_name not in self.component_states:
                 logger.error(f"Component not registered: {component_name}")
@@ -172,13 +186,14 @@ class SyncCoordinator:
                 logger.debug(f"No changes detected for {component_name}")
                 return True
 
+            new_version = self._increment_version(state.version)
             # Create change record
             change = ComponentChange(
                 component_name=component_name,
                 change_type=change_type,
                 timestamp=datetime.now(timezone.utc).isoformat(),
-                data=data,
-                version=state.version,
+                data=copy.deepcopy(data),
+                version=new_version,
                 source=source,
             )
 
@@ -188,24 +203,21 @@ class SyncCoordinator:
             state.last_sync = change.timestamp
             state.changes.append(change)
             state.metadata["sync_count"] += 1
+            self.component_data[component_name] = data
 
             # Store in history
             self.change_history.append(change)
 
             # Update version
-            state.version = self._increment_version(state.version)
-
-            # Broadcast to listeners
-            self._broadcast_change(change)
+            state.version = new_version
 
             # Mark as synced
             state.status = SyncStatus.SYNCED
 
-            logger.info(
-                f"Synced {component_name}: {change_type.value} → v{state.version}"
-            )
+        self._broadcast_change(change)
+        logger.info(f"Synced {component_name}: {change_type.value} -> v{new_version}")
 
-            return True
+        return True
 
     def merge_states(
         self,
@@ -224,11 +236,14 @@ class SyncCoordinator:
         Returns:
             True if merge successful, False otherwise
         """
+        remote_data = self._copy_data(remote_data)
         with self.sync_lock:
             if component_name not in self.component_states:
+                logger.error(f"Component not registered: {component_name}")
                 return False
 
             state = self.component_states[component_name]
+            local_data = self.component_data[component_name]
             local_hash = state.data_hash
             remote_hash = self._hash_data(remote_data)
 
@@ -238,48 +253,52 @@ class SyncCoordinator:
 
             # Resolve conflict based on strategy
             if strategy == "auto":
-                # Use timestamp-based resolution
-                merged_data = self._auto_merge(state.changes[-1].data if state.changes else {}, remote_data)
+                merged_data = self._auto_merge(local_data, remote_data)
             elif strategy == "local":
-                merged_data = state.changes[-1].data if state.changes else remote_data
+                merged_data = copy.deepcopy(local_data)
             elif strategy == "remote":
                 merged_data = remote_data
             else:
                 logger.warning(f"Unknown merge strategy: {strategy}")
                 return False
 
+            new_version = self._increment_version(state.version)
             # Record merge
             change = ComponentChange(
                 component_name=component_name,
                 change_type=ChangeType.MERGE,
                 timestamp=datetime.now(timezone.utc).isoformat(),
                 data=merged_data,
-                version=state.version,
+                version=new_version,
                 source="merge",
                 conflict_resolution=strategy,
             )
 
             state.changes.append(change)
             state.data_hash = self._hash_data(merged_data)
-            state.version = self._increment_version(state.version)
+            state.version = new_version
             state.last_sync = change.timestamp
+            state.status = SyncStatus.SYNCED
+            state.metadata["sync_count"] += 1
+            self.component_data[component_name] = copy.deepcopy(merged_data)
 
             self.change_history.append(change)
-            self._broadcast_change(change)
 
-            logger.info(f"Merged {component_name} with strategy={strategy}")
+        self._broadcast_change(change)
+        logger.info(f"Merged {component_name} with strategy={strategy}")
 
-            return True
+        return True
 
-    def get_component_state(self, component_name: str) -> ComponentState:
+    def get_component_state(self, component_name: str) -> Optional[ComponentState]:
         """Get current state of a component"""
         with self.sync_lock:
-            return self.component_states.get(component_name)
+            state = self.component_states.get(component_name)
+            return copy.deepcopy(state) if state is not None else None
 
     def get_all_states(self) -> Dict[str, ComponentState]:
         """Get states of all components"""
         with self.sync_lock:
-            return {name: state for name, state in self.component_states.items()}
+            return copy.deepcopy(self.component_states)
 
     def get_change_history(
         self, component_name: str = None, limit: int = 100
@@ -291,29 +310,41 @@ class SyncCoordinator:
             else:
                 changes = self.change_history
 
-            return changes[-limit:]
+            return copy.deepcopy(changes[-limit:]) if limit > 0 else []
 
     def add_sync_listener(self, callback: Callable):
         """Add callback to listen for sync events"""
-        self.sync_listeners.append(callback)
-        logger.info(f"Added sync listener: {callback.__name__}")
+        if not callable(callback):
+            raise TypeError("callback must be callable")
+        with self.sync_lock:
+            self.sync_listeners.append(callback)
+        callback_name = getattr(callback, "__name__", type(callback).__name__)
+        logger.info(f"Added sync listener: {callback_name}")
 
     def start(self):
         """Start background synchronization"""
-        if self.running:
-            logger.warning("Sync coordinator already running")
-            return
+        with self.sync_lock:
+            if self.running:
+                logger.warning("Sync coordinator already running")
+                return
 
-        self.running = True
-        self.sync_thread = threading.Thread(target=self._sync_loop, daemon=True)
-        self.sync_thread.start()
+            self._stop_event.clear()
+            self.running = True
+            self.sync_thread = threading.Thread(target=self._sync_loop, daemon=True)
+            sync_thread = self.sync_thread
+        sync_thread.start()
         logger.info("Sync coordinator started")
 
     def stop(self):
         """Stop background synchronization"""
-        self.running = False
-        if self.sync_thread:
-            self.sync_thread.join(timeout=5)
+        with self.sync_lock:
+            self.running = False
+            sync_thread = self.sync_thread
+            self._stop_event.set()
+        if sync_thread and sync_thread is not threading.current_thread():
+            sync_thread.join(timeout=5)
+            if sync_thread.is_alive():
+                logger.warning("Sync coordinator thread did not stop within 5 seconds")
         logger.info("Sync coordinator stopped")
 
     def get_sync_status(self) -> Dict[str, Any]:
@@ -341,8 +372,14 @@ class SyncCoordinator:
 
     def _hash_data(self, data: Dict[str, Any]) -> str:
         """Generate hash of data"""
-        json_str = json.dumps(data, sort_keys=True)
+        json_str = json.dumps(data, sort_keys=True, allow_nan=False)
         return hashlib.sha256(json_str.encode()).hexdigest()[:16]
+
+    def _copy_data(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Validate and detach JSON-compatible component data."""
+        if not isinstance(data, dict):
+            raise TypeError("component data must be a dictionary")
+        return json.loads(json.dumps(data, sort_keys=True, allow_nan=False))
 
     def _increment_version(self, version: str) -> str:
         """Increment semantic version"""
@@ -370,29 +407,34 @@ class SyncCoordinator:
 
     def _broadcast_change(self, change: ComponentChange):
         """Broadcast change to all listeners"""
-        for listener in self.sync_listeners:
+        with self.sync_lock:
+            listeners = tuple(self.sync_listeners)
+        for listener in listeners:
             try:
-                listener(change)
+                listener(copy.deepcopy(change))
             except Exception as error:
                 logger.error(f"Listener error: {str(error)}")
 
     def _sync_loop(self):
         """Background sync loop"""
-        while self.running:
+        while not self._stop_event.is_set():
             try:
-                self.last_global_sync = datetime.now(timezone.utc).isoformat()
-                
                 with self.sync_lock:
+                    self.last_global_sync = datetime.now(timezone.utc).isoformat()
+
                     # Periodic sync health check
                     for name, state in self.component_states.items():
                         if state.status == SyncStatus.ERROR:
                             logger.warning(f"Component {name} in error state")
-                
-                time.sleep(self.sync_interval)
-            
+
             except Exception as error:
                 logger.error(f"Sync loop error: {str(error)}")
-                time.sleep(60)
+
+            if self._stop_event.wait(self.sync_interval):
+                break
+
+        with self.sync_lock:
+            self.running = False
 
 
 # ============================================================================
