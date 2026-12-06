@@ -954,43 +954,45 @@ def backfill_archive(start_period=None, end_period=None, max_pages_per_month=1, 
 
 
 def _auto_backfill_sparse_months():
-    """Incrementally backfill up to N sparse months per scheduled cycle when explicitly enabled."""
+    """Incrementally backfill up to N uncensused months per scheduled cycle (prioritizing 2026 first)."""
     flag = _clean_env_value(os.environ.get("EPU_AUTO_HISTORICAL_BACKFILL", "")).lower()
     if flag != "true":
         return None
-    raw_limit = _clean_env_value(os.environ.get("EPU_AUTO_BACKFILL_MONTHS_PER_CYCLE", "3"))
+    raw_limit = _clean_env_value(os.environ.get("EPU_AUTO_BACKFILL_MONTHS_PER_CYCLE", "6"))
     try:
-        months_per_cycle = max(1, min(8, int(raw_limit)))
+        months_per_cycle = max(1, min(12, int(raw_limit)))
     except ValueError:
-        months_per_cycle = 3
+        months_per_cycle = 6
     min_period = _min_archive_period()
     current_period = datetime.now(timezone.utc).strftime("%Y-%m")
     all_periods = list(reversed(_iter_periods(min_period, current_period)))
 
     with closing(connect_archive()) as db:
-        counts = dict(db.execute(
-            "SELECT period, COUNT(*) FROM articles WHERE period >= ? GROUP BY period",
-            (min_period,),
+        # Count how many of the 4 core full-text outlets already have a census for each month
+        core_placeholders = ",".join("?" for _ in CORE_BBD_SOURCES)
+        census_outlets_by_period = dict(db.execute(
+            f"SELECT period, COUNT(DISTINCT source) FROM monthly_census "
+            f"WHERE period >= ? AND source IN ({core_placeholders}) AND full_text_scanned >= 10 "
+            f"GROUP BY period",
+            (min_period, *CORE_BBD_SOURCES),
         ).fetchall())
-        census_counts = dict(db.execute(
-            "SELECT period, SUM(full_text_scanned) FROM monthly_census WHERE period >= ? GROUP BY period",
-            (min_period,),
-        ).fetchall())
-        row = db.execute("SELECT value FROM metadata WHERE key='auto_backfill_attempted'").fetchone()
+        row = db.execute("SELECT value FROM metadata WHERE key='auto_census_attempted'").fetchone()
         attempted = set(json.loads(row[0])) if row else set()
 
-    sparse = [
+    # Always keep the current month refreshable; skip older months once attempted or >=3 core outlets censused
+    uncensused = [
         p for p in all_periods
-        if max(int(counts.get(p, 0)), int(census_counts.get(p, 0))) < 40 and p not in attempted
+        if int(census_outlets_by_period.get(p, 0)) < 3
+        and (p == current_period or p not in attempted)
     ][:months_per_cycle]
-    if not sparse:
+    if not uncensused:
         return None
 
     now = datetime.now(timezone.utc).isoformat()
     total_added = 0
     total_upgraded = 0
     by_period = {}
-    for period in sparse:
+    for period in uncensused:
         with closing(connect_archive()) as db, db:
             result = backfill_period(db, period, max_pages_per_month=1, now=now)
             total_added += result["articles_added"]
@@ -999,16 +1001,17 @@ def _auto_backfill_sparse_months():
                 "added": result["articles_added"],
                 "upgraded": result["articles_upgraded"],
             }
-            attempted.add(period)
-            db.execute(
-                "INSERT OR REPLACE INTO metadata VALUES ('auto_backfill_attempted', ?)",
-                (json.dumps(sorted(attempted)),),
-            )
+            if period != current_period:
+                attempted.add(period)
+                db.execute(
+                    "INSERT OR REPLACE INTO metadata VALUES ('auto_census_attempted', ?)",
+                    (json.dumps(sorted(attempted)),),
+                )
     summary = {
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "mode": "auto_incremental",
-        "months_processed": len(sparse),
-        "periods": sparse,
+        "months_processed": len(uncensused),
+        "periods": uncensused,
         "articles_added": total_added,
         "articles_upgraded": total_upgraded,
         "by_period": by_period,
@@ -1147,7 +1150,11 @@ def load_archive():
         row = rows.setdefault(period, [period] + [0] * (2 * len(SOURCES)))
         index = 1 + SOURCES.index(source) * 2
         cur_epu, cur_total = row[index], row[index + 1]
-        if int(ft_scanned) > cur_total:
+        if source in CORE_BBD_SOURCES and int(ft_scanned) > 0:
+            # Pure apples-to-apples full-text BBD counts (prevents old RSS-only headlines from diluting full-text shares)
+            row[index] = int(ft_epu)
+            row[index + 1] = int(ft_scanned)
+        elif int(ft_scanned) > cur_total:
             row[index] = max(cur_epu, int(ft_epu))
             row[index + 1] = int(ft_scanned)
         elif int(ft_epu) > cur_epu and int(ft_epu) <= cur_total:

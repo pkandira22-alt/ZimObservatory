@@ -194,6 +194,7 @@ def compute_bbd_series(
     historical base is still being populated, reporting exact calibration metadata.
     """
     parsed = {}
+    core_indices = [SOURCES.index(src) for src in core_sources if src in SOURCES]
     for row in rows:
         if not isinstance(row, list) or len(row) != 1 + 2 * len(SOURCES):
             raise ValueError("Invalid EPU sample row")
@@ -202,19 +203,32 @@ def compute_bbd_series(
             raise ValueError("Invalid EPU sample month")
         if month in parsed:
             raise ValueError("Duplicate EPU sample month")
-        values = []
+        counts_pairs = []
         for i in range(1, len(row), 2):
             epu_cnt, total_cnt = row[i:i + 2]
             if (isinstance(epu_cnt, bool) or isinstance(total_cnt, bool)
                     or not isinstance(epu_cnt, int) or not isinstance(total_cnt, int)
                     or epu_cnt < 0 or total_cnt < epu_cnt):
                 raise ValueError("Invalid EPU sample counts")
-            values.append(epu_cnt / total_cnt if total_cnt else None)
-        parsed[month] = (row, values)
+            counts_pairs.append((epu_cnt, total_cnt))
+        parsed[month] = (row, counts_pairs)
 
-    core_indices = [SOURCES.index(src) for src in core_sources if src in SOURCES]
+    # Ignore stray 1-article RSS fragments once real monthly samples (>=10 articles/outlet) exist
+    substantial_core_months = sum(
+        1 for _, pairs in parsed.values()
+        if any(pairs[idx][1] >= 10 for idx in core_indices)
+    )
+    min_cell_total = 10 if substantial_core_months >= 2 else 1
+
+    values_by_month = {}
+    for month, (row, pairs) in parsed.items():
+        values_by_month[month] = (
+            row,
+            [epu_cnt / total_cnt if total_cnt >= min_cell_total else None for epu_cnt, total_cnt in pairs],
+        )
+
     core_months = [
-        month for month, (_, vals) in sorted(parsed.items())
+        month for month, (_, vals) in sorted(values_by_month.items())
         if any(vals[idx] is not None for idx in core_indices)
     ]
     base_core_months = [m for m in core_months if base_start <= m <= base_end]
@@ -223,13 +237,13 @@ def compute_bbd_series(
     use_core_panel = len(core_months) >= 2
     active_indices = core_indices if use_core_panel else list(range(len(SOURCES)))
     baseline_locked = use_core_panel and len(base_core_months) >= min_base_months
-    calibration_months = base_core_months if baseline_locked else (core_months if use_core_panel else sorted(parsed.keys()))
+    calibration_months = base_core_months if baseline_locked else (core_months if use_core_panel else sorted(values_by_month.keys()))
 
     # Step 1: Per-outlet time-series standard deviation strictly over calibration window
     deviations = [None] * len(SOURCES)
     outlet_std_devs = {}
     for idx in active_indices:
-        cal_vals = [parsed[m][1][idx] for m in calibration_months if parsed[m][1][idx] is not None]
+        cal_vals = [values_by_month[m][1][idx] for m in calibration_months if values_by_month[m][1][idx] is not None]
         sd = statistics.stdev(cal_vals) if len(cal_vals) >= 2 else 0.0
         if sd > 0:
             deviations[idx] = sd
@@ -239,7 +253,7 @@ def compute_bbd_series(
 
     # Step 2: Cross-outlet average of standardized series Z_t for every month
     means = {}
-    for month, (_, vals) in sorted(parsed.items()):
+    for month, (_, vals) in sorted(values_by_month.items()):
         standardized = [
             vals[idx] / deviations[idx]
             for idx in active_indices

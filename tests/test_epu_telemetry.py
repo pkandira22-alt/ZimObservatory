@@ -668,6 +668,22 @@ class EpuSampleTests(unittest.TestCase):
         self.assertEqual(archive["series"][0]["counts"]["The Financial Gazette"]["total"], 2)
         self.assertEqual(archive["full_text"]["full_article_count"], 2)
 
+    def test_bbd_ignores_stray_single_article_months_when_real_months_exist(self):
+        rows = [
+            sample_row("2022-05", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0),  # stray 0/1 fragment
+            sample_row("2026-08", 0, 0, 0, 0, 4, 100, 3, 100, 0, 0, 10, 100, 2, 50),
+            sample_row("2026-09", 0, 0, 0, 0, 6, 100, 5, 100, 0, 0, 15, 100, 4, 50),
+            sample_row("2026-10", 0, 0, 0, 0, 2, 100, 1, 100, 0, 0, 5, 100, 1, 50),
+        ]
+        series, _ = epu.compute_bbd_series(rows)
+        by_p = {item["period"]: item for item in series}
+        # Stray 0/1 month must NOT get fake 0.0 or inflate 2026-08/09!
+        self.assertIsNone(by_p["2022-05"]["epu_value"])
+        self.assertEqual(by_p["2022-05"]["regime"], "UNAVAILABLE")
+        # Real 3 months should average ~100.0
+        real_vals = [by_p[m]["epu_value"] for m in ("2026-08", "2026-09", "2026-10")]
+        self.assertAlmostEqual(sum(real_vals) / 3.0, 100.0, places=1)
+
 
 if __name__ == "__main__":
     unittest.main()

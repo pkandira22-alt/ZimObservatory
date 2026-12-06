@@ -23,7 +23,7 @@ services:
       - key: EPU_AUTO_HISTORICAL_BACKFILL
         value: "true"
       - key: EPU_AUTO_BACKFILL_MONTHS_PER_CYCLE
-        value: "3"
+        value: "6"
       - key: EPU_MIN_PERIOD
         value: "2020-01"
       - key: TELEMETRY_SHEETS_SYNC
