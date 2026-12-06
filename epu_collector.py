@@ -68,10 +68,48 @@ WP_JSON_FEEDS = {
     source: f"{base}?per_page=30&_fields=date_gmt,link,title,content,excerpt"
     for source, base in WP_JSON_BASE_URLS.items()
 }
+INDEXED_BBD_EPU_QUERY = (
+    "(economy OR inflation OR ZiG OR currency) "
+    "(policy OR RBZ OR tax OR budget) "
+    "(uncertain OR uncertainty OR risk OR volatile)"
+)
+INDEXED_OUTLET_CHANNELS = {
+    "The Herald": (
+        {
+            "query": 'site:heraldonline.co.zw "Herald Reporter"',
+            "trusted_sources": ("herald.co.zw", "the herald", "herald", "heraldonline.co.zw"),
+            "origin": "zimpapers_herald_indexed",
+        },
+    ),
+    "The Chronicle": (
+        {
+            "query": 'site:pressreader.com/zimbabwe "Chronicle (Zimbabwe)"',
+            "trusted_sources": ("pressreader", "chronicle", "the chronicle", "chronicle.co.zw"),
+            "origin": "pressreader_chronicle_indexed",
+        },
+        {
+            "query": 'site:heraldonline.co.zw ("Chronicle Reporter" OR "Bulawayo Bureau" OR "Nqobile Bhebhe" OR "Judith Phiri" OR "Sikhulekelani Moyo")',
+            "trusted_sources": ("herald.co.zw", "the chronicle", "chronicle", "chronicle.co.zw", "heraldonline.co.zw"),
+            "origin": "zimpapers_chronicle_indexed",
+        },
+    ),
+    "Business Weekly": (
+        {
+            "query": 'site:heraldonline.co.zw "Business Reporter"',
+            "trusted_sources": ("herald.co.zw", "business weekly", "businessweekly.co.zw", "heraldonline.co.zw"),
+            "origin": "zimpapers_bw_indexed",
+        },
+        {
+            "query": 'site:heraldonline.co.zw "Business Weekly"',
+            "trusted_sources": ("herald.co.zw", "business weekly", "businessweekly.co.zw", "heraldonline.co.zw"),
+            "origin": "zimpapers_bw_tag_indexed",
+        },
+    ),
+}
 HISTORICAL_GNEWS_QUERIES = {
-    "The Herald": "site:heraldonline.co.zw OR site:herald.co.zw",
-    "The Chronicle": "site:chronicle.co.zw",
-    "Business Weekly": "site:businessweekly.co.zw OR site:ebusinessweekly.co.zw",
+    "The Herald": 'site:heraldonline.co.zw "Herald Reporter"',
+    "The Chronicle": 'site:pressreader.com/zimbabwe "Chronicle (Zimbabwe)"',
+    "Business Weekly": 'site:heraldonline.co.zw "Business Reporter"',
 }
 HOSTS = {
     "The Herald": "herald.co.zw",
@@ -84,7 +122,7 @@ HOSTS = {
 }
 OUTLET_HOSTS = {
     "The Herald": ("herald.co.zw", "heraldonline.co.zw"),
-    "The Chronicle": ("chronicle.co.zw", "heraldonline.co.zw"),
+    "The Chronicle": ("chronicle.co.zw", "heraldonline.co.zw", "pressreader.com"),
     "NewsDay": ("newsday.co.zw",),
     "Daily News": ("dailynews.co.zw",),
     "Business Weekly": ("businessweekly.co.zw", "ebusinessweekly.co.zw", "heraldonline.co.zw"),
@@ -96,11 +134,11 @@ VALID_AUTHORIZED_HOSTS = frozenset(
 )
 DEFAULT_FULL_TEXT_BACKFILL_LIMIT = 60
 FALLBACK_QUERIES = {
-    "The Herald": "site:heraldonline.co.zw OR site:herald.co.zw when:30d",
-    "The Chronicle": "site:chronicle.co.zw when:30d",
+    "The Herald": 'site:heraldonline.co.zw "Herald Reporter" when:30d',
+    "The Chronicle": 'site:pressreader.com/zimbabwe "Chronicle (Zimbabwe)" when:30d',
     "NewsDay": "site:newsday.co.zw when:30d",
     "Daily News": "site:dailynews.co.zw when:30d",
-    "Business Weekly": "site:businessweekly.co.zw OR site:ebusinessweekly.co.zw when:30d",
+    "Business Weekly": 'site:heraldonline.co.zw "Business Reporter" when:30d',
     "The Financial Gazette": "site:fingaz.co.zw when:30d",
     "Zimbabwe Independent": "site:theindependent.co.zw when:30d",
 }
@@ -112,11 +150,11 @@ FALLBACK_FEEDS = {
     for source, host in HOSTS.items()
 }
 BING_FALLBACK_QUERIES = {
-    "The Herald": "site:herald.co.zw OR site:heraldonline.co.zw",
-    "The Chronicle": "site:chronicle.co.zw",
+    "The Herald": "site:heraldonline.co.zw Herald",
+    "The Chronicle": "site:heraldonline.co.zw Chronicle",
     "NewsDay": "site:newsday.co.zw",
     "Daily News": "site:dailynews.co.zw",
-    "Business Weekly": "site:businessweekly.co.zw OR site:ebusinessweekly.co.zw",
+    "Business Weekly": 'site:heraldonline.co.zw "Business Reporter"',
     "The Financial Gazette": "site:fingaz.co.zw",
     "Zimbabwe Independent": "site:theindependent.co.zw OR site:zimbabwe-independent.com",
 }
@@ -521,9 +559,15 @@ def collect_once():
                     continue
                 successes += 1
                 for entry in entries:
-                    if url == FALLBACK_FEEDS[source] and ALIASES.get(
-                            str(entry.get("source") or "").strip().lower()) != source:
-                        continue
+                    if url == FALLBACK_FEEDS[source]:
+                        src_lc = str(entry.get("source") or "").strip().lower()
+                        primary_ch = (INDEXED_OUTLET_CHANNELS.get(source) or ())[0:1]
+                        trusted = {
+                            ts for ch in primary_ch
+                            for ts in ch.get("trusted_sources", ())
+                        }
+                        if ALIASES.get(src_lc) != source and src_lc not in trusted:
+                            continue
                     text = entry.get("text", "").strip()
                     link = entry.get("link", "").strip()
                     published = entry.get("published", "")
@@ -622,6 +666,12 @@ def collect_once():
                         added += 1
                 except (OSError, ValueError) as error:
                     logging.warning("EPU WP-JSON feed unavailable for %s: %s", source, error)
+            if successes == 0 and source in ("The Chronicle", "Business Weekly"):
+                idx_added, idx_usable, idx_ok = _collect_indexed_recent(db, source, min_period, now)
+                added += idx_added
+                usable_items += idx_usable
+                if idx_ok:
+                    successes += 1
             if successes == 0 and bing_url:
                 try:
                     bing_entries = _parse_outlet_feed(_read_url(bing_url))
@@ -712,39 +762,207 @@ def _iter_periods(start_period, end_period):
     return periods
 
 
-def _upsert_backfill_article(db, source, period, date_ymd, title, link, text, is_rich, origin_type, now):
+def _clean_syndicated_title(title):
+    cleaned = str(title or "").strip()
+    cleaned = re.sub(r"\s*[-–|]\s*(Herald\.co\.zw|PressReader|Chronicle \(Zimbabwe\)|Business Weekly)\s*$", "", cleaned, flags=re.I)
+    cleaned = re.sub(r"\s*\|\s*Chronicle \(Zimbabwe\)\s*$", "", cleaned, flags=re.I)
+    return cleaned.strip() or str(title or "").strip()
+
+
+def _parse_entry_date(published):
+    if not published:
+        return None
+    try:
+        return parsedate_to_datetime(published)
+    except (TypeError, ValueError, OverflowError):
+        try:
+            return datetime.fromisoformat(str(published).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+
+
+def _upsert_backfill_article(
+    db, source, period, date_ymd, title, link, text, is_rich, origin_type, now,
+    force_epu=False, scoring_scope=None,
+):
     identity = f"{source}|{date_ymd}|{title.strip().lower()}"
     article_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+    computed_epu = 1 if (force_epu or is_epu_article(text)) else 0
+    scope = scoring_scope or ("full_article" if is_rich else "title_and_snippet")
+    kind = "full" if is_rich else ("indexed" if scope == "indexed_full_text" else "rss")
     existing = db.execute(
-        "SELECT text_kind, LENGTH(text) FROM articles WHERE id = ?",
+        "SELECT text_kind, LENGTH(text), is_epu FROM articles WHERE id = ?",
         (article_id,),
     ).fetchone()
     if existing:
-        if existing[0] == "rss" and is_rich and len(text) > int(existing[1] or 0):
-            is_epu = int(is_epu_article(text))
+        ex_kind, ex_len, ex_epu = existing
+        if ex_kind != "full" and is_rich and len(text) > int(ex_len or 0):
             db.execute(
                 "UPDATE articles SET text = ?, text_kind = 'full', is_epu = ? WHERE id = ?",
-                (text, is_epu, article_id),
+                (text, computed_epu, article_id),
             )
             db.execute(
                 "UPDATE article_audit SET scoring_scope = 'full_article', is_epu = ? WHERE uid = ?",
-                (is_epu, article_id),
+                (computed_epu, article_id),
+            )
+            return "upgraded"
+        if force_epu and int(ex_epu or 0) == 0:
+            new_kind = ex_kind if ex_kind == "full" else "indexed"
+            db.execute(
+                "UPDATE articles SET is_epu = 1, text_kind = ? WHERE id = ?",
+                (new_kind, article_id),
+            )
+            db.execute(
+                "UPDATE article_audit SET scoring_scope = ?, origin_type = ?, is_epu = 1 WHERE uid = ?",
+                (scope, origin_type, article_id),
             )
             return "upgraded"
         return "skipped"
-    is_epu = int(is_epu_article(text))
     db.execute(
         "INSERT INTO articles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (article_id, source, period, title, link, text,
-         "full" if is_rich else "rss", is_epu, now),
+        (article_id, source, period, title, link, text, kind, computed_epu, now),
     )
     db.execute(
         "INSERT INTO article_audit VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (article_id, now, source, period,
-         "full_article" if is_rich else "title_and_snippet",
-         origin_type, is_epu),
+        (article_id, now, source, period, scope, origin_type, computed_epu),
     )
     return "added"
+
+
+def _fetch_gnews_channel(query, trusted_sources, source):
+    url = "https://news.google.com/rss/search?" + urllib.parse.urlencode({
+        "q": query, "hl": "en-ZW", "gl": "ZW", "ceid": "ZW:en",
+    })
+    entries = _parse_outlet_feed(_read_url(url))
+    matched = []
+    for entry in entries:
+        src_lc = str(entry.get("source") or "").strip().lower()
+        if ALIASES.get(src_lc) != source and src_lc not in trusted_sources:
+            continue
+        matched.append(entry)
+    return matched
+
+
+def _collect_indexed_recent(db, source, min_period, now):
+    """Two-pass recent (30-day) full-text indexed BBD collection for Cloudflare-gated Zimpapers desks."""
+    channels = INDEXED_OUTLET_CHANNELS.get(source, ())
+    if not channels:
+        return 0, 0, False
+    added = 0
+    usable = 0
+    any_ok = False
+    seen_all = set()
+    for ch in channels:
+        trusted = tuple(ch.get("trusted_sources", ()))
+        origin = ch.get("origin", "gnews_fulltext_query")
+        for is_epu_pass in (False, True):
+            q = f"{ch['query']} {INDEXED_BBD_EPU_QUERY} when:30d" if is_epu_pass else f"{ch['query']} when:30d"
+            try:
+                entries = _fetch_gnews_channel(q, trusted, source)
+                any_ok = True
+            except (OSError, ValueError, ET.ParseError) as err:
+                logging.warning("EPU indexed recent error for %s: %s", source, err)
+                continue
+            for entry in entries:
+                dt = _parse_entry_date(entry.get("published", ""))
+                if dt is None:
+                    continue
+                period = dt.strftime("%Y-%m")
+                if period < min_period:
+                    continue
+                title = _clean_syndicated_title(entry.get("title", ""))
+                text = entry.get("text", "").strip()
+                link = entry.get("link", "").strip()
+                if not title or not text or not link:
+                    continue
+                key = f"{dt.strftime('%Y-%m-%d')}|{title.lower()}"
+                if key not in seen_all:
+                    seen_all.add(key)
+                    usable += 1
+                outcome = _upsert_backfill_article(
+                    db, source, period, dt.strftime("%Y-%m-%d"),
+                    title, link, text, False,
+                    origin if is_epu_pass else f"{origin}_base",
+                    now,
+                    force_epu=is_epu_pass,
+                    scoring_scope="indexed_full_text",
+                )
+                if outcome == "added":
+                    added += 1
+            time.sleep(0.12)
+    return added, usable, any_ok
+
+
+def _backfill_indexed_outlet(db, source, period, next_p, now):
+    """Two-pass historical BBD search (Pass 1: outlet denominator, Pass 2: full-text tripartite EPU hits)."""
+    channels = INDEXED_OUTLET_CHANNELS.get(source, ())
+    seen_total = {}
+    seen_epu = {}
+    src_added = 0
+    src_upgraded = 0
+    for ch in channels:
+        trusted = tuple(ch.get("trusted_sources", ()))
+        origin = ch.get("origin", "gnews_fulltext_query")
+        base_q = f"{ch['query']} after:{period}-01 before:{next_p}-01"
+        epu_q = f"{ch['query']} {INDEXED_BBD_EPU_QUERY} after:{period}-01 before:{next_p}-01"
+        for is_epu_pass, q in ((False, base_q), (True, epu_q)):
+            try:
+                entries = _fetch_gnews_channel(q, trusted, source)
+            except (OSError, ValueError, ET.ParseError) as err:
+                logging.warning("EPU backfill indexed error for %s (%s): %s", source, period, err)
+                entries = []
+            for entry in entries:
+                dt = _parse_entry_date(entry.get("published", ""))
+                if dt is None or dt.strftime("%Y-%m") != period:
+                    continue
+                title = _clean_syndicated_title(entry.get("title", ""))
+                text = entry.get("text", "").strip()
+                link = entry.get("link", "").strip()
+                if not title or not text or not link:
+                    continue
+                date_ymd = dt.strftime("%Y-%m-%d")
+                key = f"{date_ymd}|{title.lower()}"
+                rec = (date_ymd, title, link, text, origin)
+                seen_total.setdefault(key, rec)
+                if is_epu_pass or is_epu_article(text):
+                    seen_epu[key] = rec
+            time.sleep(0.15)
+    for key, (date_ymd, title, link, text, origin) in seen_total.items():
+        is_epu_hit = key in seen_epu
+        outcome = _upsert_backfill_article(
+            db, source, period, date_ymd, title, link, text, False,
+            origin if is_epu_hit else f"{origin}_base",
+            now,
+            force_epu=is_epu_hit,
+            scoring_scope="indexed_full_text",
+        )
+        if outcome == "added":
+            src_added += 1
+        elif outcome == "upgraded":
+            src_upgraded += 1
+    scanned_total = len(seen_total)
+    scanned_epu = len(seen_epu)
+    if scanned_total > 0:
+        existing_census = db.execute(
+            "SELECT census_total, full_text_scanned, full_text_epu, is_complete "
+            "FROM monthly_census WHERE period = ? AND source = ?",
+            (period, source),
+        ).fetchone()
+        if existing_census:
+            if scanned_total >= int(existing_census[1] or 0) or scanned_epu > int(existing_census[2] or 0):
+                db.execute(
+                    "UPDATE monthly_census SET census_total = ?, full_text_scanned = ?, "
+                    "full_text_epu = ?, is_complete = 0, updated_at = ? "
+                    "WHERE period = ? AND source = ?",
+                    (max(scanned_total, int(existing_census[0] or 0)),
+                     scanned_total, scanned_epu, now, period, source),
+                )
+        else:
+            db.execute(
+                "INSERT INTO monthly_census VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (period, source, scanned_total, scanned_total, scanned_epu, 0, now),
+            )
+    return scanned_total, src_added, src_upgraded
 
 
 def backfill_period(db, period, max_pages_per_month=1, sources=None, now=None):
@@ -861,45 +1079,10 @@ def backfill_period(db, period, max_pages_per_month=1, sources=None, now=None):
                         "INSERT INTO monthly_census VALUES (?, ?, ?, ?, ?, ?, ?)",
                         (period, source, effective_published, scanned_total, scanned_epu, is_complete, now),
                     )
-        elif source in HISTORICAL_GNEWS_QUERIES:
-            gnews_q = f"({HISTORICAL_GNEWS_QUERIES[source]}) after:{period}-01 before:{next_p}-01"
-            gnews_url = "https://news.google.com/rss/search?" + urllib.parse.urlencode({
-                "q": gnews_q, "hl": "en-ZW", "gl": "ZW", "ceid": "ZW:en",
-            })
-            try:
-                entries = _parse_outlet_feed(_read_url(gnews_url))
-            except (OSError, ValueError, ET.ParseError) as err:
-                logging.warning("EPU backfill Google News error for %s (%s): %s", source, period, err)
-                entries = []
-            for entry in entries:
-                if ALIASES.get(str(entry.get("source") or "").strip().lower()) != source:
-                    continue
-                title = entry.get("title", "").strip()
-                text = entry.get("text", "").strip()
-                link = entry.get("link", "").strip()
-                published = entry.get("published", "")
-                if not title or not text or not link or not published:
-                    continue
-                try:
-                    dt = parsedate_to_datetime(published)
-                except (TypeError, ValueError, OverflowError):
-                    try:
-                        dt = datetime.fromisoformat(published.replace("Z", "+00:00"))
-                    except ValueError:
-                        continue
-                if dt is None or dt.strftime("%Y-%m") != period:
-                    continue
-                src_fetched += 1
-                outcome = _upsert_backfill_article(
-                    db, source, period, dt.strftime("%Y-%m-%d"),
-                    title, link, text, False,
-                    "historical_google_news_rss", now,
-                )
-                if outcome == "added":
-                    src_added += 1
-                elif outcome == "upgraded":
-                    src_upgraded += 1
-            time.sleep(0.15)
+        elif source in INDEXED_OUTLET_CHANNELS:
+            src_fetched, src_added, src_upgraded = _backfill_indexed_outlet(
+                db, source, period, next_p, now,
+            )
         period_added += src_added
         period_upgraded += src_upgraded
         by_source[source] = {"fetched": src_fetched, "added": src_added, "upgraded": src_upgraded}
@@ -976,14 +1159,27 @@ def _auto_backfill_sparse_months():
             f"GROUP BY period",
             (min_period, *CORE_BBD_SOURCES),
         ).fetchall())
+        # Also track Zimpapers indexed coverage (Chronicle + Business Weekly) for 2026+ months
+        zimpapers_outlets = ("The Chronicle", "Business Weekly")
+        zimpapers_placeholders = ",".join("?" for _ in zimpapers_outlets)
+        zimpapers_by_period = dict(db.execute(
+            f"SELECT period, COUNT(DISTINCT source) FROM monthly_census "
+            f"WHERE period >= '2026-01' AND source IN ({zimpapers_placeholders}) AND full_text_scanned >= 10 "
+            f"GROUP BY period",
+            zimpapers_outlets,
+        ).fetchall())
         row = db.execute("SELECT value FROM metadata WHERE key='auto_census_attempted'").fetchone()
         attempted = set(json.loads(row[0])) if row else set()
+        z_row = db.execute("SELECT value FROM metadata WHERE key='auto_zimpapers_attempted'").fetchone()
+        z_attempted = set(json.loads(z_row[0])) if z_row else set()
 
-    # Always keep the current month refreshable; skip older months once attempted or >=3 core outlets censused
+    # Always keep the current month refreshable; prioritize 2026+ months missing core OR Chronicle/Business Weekly
     uncensused = [
         p for p in all_periods
-        if int(census_outlets_by_period.get(p, 0)) < 3
-        and (p == current_period or p not in attempted)
+        if (
+            (int(census_outlets_by_period.get(p, 0)) < 3 and (p == current_period or p not in attempted))
+            or (p >= "2026-01" and int(zimpapers_by_period.get(p, 0)) < 2 and (p == current_period or p not in z_attempted))
+        )
     ][:months_per_cycle]
     if not uncensused:
         return None
@@ -1007,6 +1203,12 @@ def _auto_backfill_sparse_months():
                     "INSERT OR REPLACE INTO metadata VALUES ('auto_census_attempted', ?)",
                     (json.dumps(sorted(attempted)),),
                 )
+                if period >= "2026-01":
+                    z_attempted.add(period)
+                    db.execute(
+                        "INSERT OR REPLACE INTO metadata VALUES ('auto_zimpapers_attempted', ?)",
+                        (json.dumps(sorted(z_attempted)),),
+                    )
     summary = {
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "mode": "auto_incremental",
@@ -1053,8 +1255,8 @@ def load_archive():
             (min_period,),
         ).fetchall())
         article_rows = db.execute(
-            "SELECT period, source, title, text, text_kind, is_epu, captured_at "
-            "FROM articles WHERE period >= ? ORDER BY period DESC, captured_at DESC",
+            "SELECT period, source, title, url, text, text_kind, is_epu, captured_at "
+            "FROM articles WHERE period >= ? ORDER BY period DESC, (text_kind = 'full') DESC, captured_at DESC",
             (min_period,),
         ).fetchall()
     try:
@@ -1068,9 +1270,13 @@ def load_archive():
         "uncertainty": {},
     }
     outlet_term_counts = {src: {"economy": {}, "policy": {}, "uncertainty": {}} for src in SOURCES}
+    period_term_counts = {}
     period_pillars = {}
+    driver_pairs = {}
     sample_matches = []
-    for period, source, title, text, text_kind, is_epu, _captured_at in article_rows:
+    matches_per_period = {}
+    matches_per_period_source = {}
+    for period, source, title, article_url, text, text_kind, is_epu, _captured_at in article_rows:
         terms = extract_epu_terms(text)
         epu_flag = bool(is_epu)
         p_entry = period_pillars.setdefault(period, {
@@ -1086,22 +1292,46 @@ def load_archive():
             p_entry["uncertainty_articles"] += 1
         if epu_flag:
             p_entry["epu_articles"] += 1
-            if len(sample_matches) < 15:
+            p_cnt = matches_per_period.get(period, 0)
+            ps_cnt = matches_per_period_source.get((period, source), 0)
+            if len(sample_matches) < 108 and p_cnt < 9 and ps_cnt < 2:
+                matches_per_period[period] = p_cnt + 1
+                matches_per_period_source[(period, source)] = ps_cnt + 1
+                safe_url = article_url if isinstance(article_url, str) and article_url.startswith("https://") else ""
+                clean_body = re.sub(r"\s+", " ", (text or "")).strip()
+                # Extract a short informative excerpt beyond the title
+                title_clean = (title or "").strip()
+                excerpt_src = clean_body[len(title_clean):].lstrip(" .:-—") if title_clean and clean_body.lower().startswith(title_clean.lower()) else clean_body
+                snippet = excerpt_src[:180].rstrip()
+                if len(excerpt_src) > 180:
+                    snippet += "…"
                 sample_matches.append({
                     "period": period,
                     "source": source,
-                    "title": (title or "")[:140],
+                    "title": title_clean[:140],
+                    "url": safe_url,
+                    "snippet": snippet,
                     "text_kind": text_kind,
                     "economy": terms["economy"][:6],
                     "policy": terms["policy"][:6],
                     "uncertainty": terms["uncertainty"][:6],
                 })
+            # Track top policy x uncertainty co-occurrence drivers per EPU article
+            for pol_w in terms["policy"][:3]:
+                for unc_w in terms["uncertainty"][:3]:
+                    pair_key = (pol_w, unc_w)
+                    driver_pairs[pair_key] = driver_pairs.get(pair_key, 0) + 1
+        p_terms = period_term_counts.setdefault(period, {"economy": {}, "policy": {}, "uncertainty": {}})
         for pillar in ("economy", "policy", "uncertainty"):
             for word in terms[pillar]:
                 slot = pillar_term_counts[pillar].setdefault(word, [0, 0])
                 slot[0] += 1
                 if epu_flag:
                     slot[1] += 1
+                pt_slot = p_terms[pillar].setdefault(word, [0, 0])
+                pt_slot[0] += 1
+                if epu_flag:
+                    pt_slot[1] += 1
                 if source in outlet_term_counts:
                     o_slot = outlet_term_counts[source][pillar].setdefault(word, [0, 0])
                     o_slot[0] += 1
@@ -1112,6 +1342,10 @@ def load_archive():
         ranked = sorted(bucket.items(), key=lambda kv: (-kv[1][1], -kv[1][0], kv[0]))[:limit]
         return [{"term": term, "all_articles": counts[0], "epu_articles": counts[1]} for term, counts in ranked]
 
+    top_driver_pairs = [
+        {"policy": pair[0], "uncertainty": pair[1], "count": cnt}
+        for pair, cnt in sorted(driver_pairs.items(), key=lambda kv: (-kv[1], kv[0]))[:15]
+    ]
     lexicon_telemetry = {
         "pillars": {p: _top_terms(pillar_term_counts[p], 20) for p in ("economy", "policy", "uncertainty")},
         "by_outlet": {
@@ -1119,6 +1353,11 @@ def load_archive():
             for src in SOURCES
         },
         "by_period": [period_pillars[k] for k in sorted(period_pillars.keys())],
+        "by_period_terms": {
+            per: {p: _top_terms(period_term_counts[per][p], 8) for p in ("economy", "policy", "uncertainty")}
+            for per in sorted(period_term_counts.keys())
+        },
+        "driver_pairs": top_driver_pairs,
         "sample_matches": sample_matches,
     }
     rows = {}
@@ -1134,6 +1373,7 @@ def load_archive():
 
     total_census_published = 0
     extra_full_scanned = 0
+    indexed_scanned_total = 0
     for period, source, c_total, ft_scanned, ft_epu, is_complete, c_updated in census_rows:
         if source not in SOURCES:
             continue
@@ -1142,16 +1382,23 @@ def load_archive():
             "full_text_scanned": int(ft_scanned),
             "is_complete": bool(is_complete),
         }
-        total_census_published += int(c_total)
         ps_key = f"{period}|{source}"
-        stored_full = int(article_full_by_ps.get(ps_key, 0))
-        if int(ft_scanned) > stored_full:
-            extra_full_scanned += int(ft_scanned) - stored_full
+        if source in CORE_BBD_SOURCES:
+            total_census_published += int(c_total)
+            stored_full = int(article_full_by_ps.get(ps_key, 0))
+            if int(ft_scanned) > stored_full:
+                extra_full_scanned += int(ft_scanned) - stored_full
+        else:
+            indexed_scanned_total += int(ft_scanned)
         row = rows.setdefault(period, [period] + [0] * (2 * len(SOURCES)))
         index = 1 + SOURCES.index(source) * 2
         cur_epu, cur_total = row[index], row[index + 1]
         if source in CORE_BBD_SOURCES and int(ft_scanned) > 0:
             # Pure apples-to-apples full-text BBD counts (prevents old RSS-only headlines from diluting full-text shares)
+            row[index] = int(ft_epu)
+            row[index + 1] = int(ft_scanned)
+        elif source in INDEXED_OUTLET_CHANNELS and int(ft_scanned) > 0:
+            # Two-pass indexed full-text BBD counts for Chronicle, Business Weekly, and Herald
             row[index] = int(ft_epu)
             row[index + 1] = int(ft_scanned)
         elif int(ft_scanned) > cur_total:
@@ -1195,6 +1442,7 @@ def load_archive():
             "enabled": bool(authorized_hosts) or total_full_scored > 0,
             "authorized_hosts": authorized_hosts,
             "full_article_count": total_full_scored,
+            "indexed_full_text_count": max(indexed_scanned_total, int(kind_counts.get("indexed", 0))),
             "rss_only_count": int(kind_counts.get("rss", 0)),
             "census_published_total": total_census_published,
         },

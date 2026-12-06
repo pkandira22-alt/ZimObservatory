@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.parse
 from unittest.mock import MagicMock, patch
 
 import epu_telemetry as epu
@@ -527,8 +528,17 @@ class EpuSampleTests(unittest.TestCase):
         self.assertIn("rbz", pol_terms)
         self.assertIn("uncertainty", unc_terms)
         self.assertEqual(len(lex["sample_matches"]), 1)
-        self.assertEqual(lex["sample_matches"][0]["source"], "The Financial Gazette")
+        sample = lex["sample_matches"][0]
+        self.assertEqual(sample["source"], "The Financial Gazette")
+        self.assertEqual(sample["url"], "https://fingaz.co.zw/2026/12/05/rbz-review/")
+        self.assertIn("ZiG liquidity pressure", sample["snippet"])
         self.assertEqual(lex["by_period"][0]["epu_articles"], 1)
+        self.assertIn("2026-12", lex["by_period_terms"])
+        dec_terms = lex["by_period_terms"]["2026-12"]
+        self.assertIn("inflation", {t["term"] for t in dec_terms["economy"]})
+        self.assertIn("rbz", {t["term"] for t in dec_terms["policy"]})
+        self.assertIn("uncertainty", {t["term"] for t in dec_terms["uncertainty"]})
+        self.assertTrue(any(p["policy"] == "rbz" and p["uncertainty"] == "uncertainty" for p in lex["driver_pairs"]))
 
     def test_historical_backfill_ingests_wp_json_and_google_news_by_month(self):
         wp_payload = json.dumps([{
@@ -574,13 +584,16 @@ class EpuSampleTests(unittest.TestCase):
         self.assertEqual(summary["articles_added"], 2)
         self.assertEqual(second["articles_added"], 0)
         self.assertEqual(archive["full_text"]["full_article_count"], 1)
-        self.assertEqual(archive["full_text"]["rss_only_count"], 1)
+        self.assertEqual(archive["full_text"]["indexed_full_text_count"], 1)
         self.assertEqual(archive["series"][0]["period"], "2026-04")
         self.assertEqual(
             archive["series"][0]["counts"]["The Financial Gazette"],
             {"epu": 1, "total": 1, "census_total": 1, "census_complete": True},
         )
-        self.assertEqual(archive["series"][0]["counts"]["The Herald"], {"epu": 1, "total": 1})
+        self.assertEqual(
+            archive["series"][0]["counts"]["The Herald"],
+            {"epu": 1, "total": 1, "census_total": 1, "census_complete": False},
+        )
         self.assertIsNotNone(archive["backfill"])
 
     def test_historical_backfill_rejects_invalid_period_ranges(self):
@@ -683,6 +696,73 @@ class EpuSampleTests(unittest.TestCase):
         # Real 3 months should average ~100.0
         real_vals = [by_p[m]["epu_value"] for m in ("2026-08", "2026-09", "2026-10")]
         self.assertAlmostEqual(sum(real_vals) / 3.0, 100.0, places=1)
+
+    def test_chronicle_and_business_weekly_two_pass_indexed_bbd_backfill(self):
+        pr_base = b"""<rss><channel>
+          <item><title>Bulawayo sports festival draws crowds - PressReader</title>
+            <link>https://news.google.com/articles/ch-1</link><source>PressReader</source>
+            <pubDate>Tue, 12 May 2026 09:00:00 GMT</pubDate><description>Sports update.</description></item>
+          <item><title>IPEC mandates cyber and crisis resilience plans | Chronicle (Zimbabwe) - PressReader</title>
+            <link>https://news.google.com/articles/ch-2</link><source>PressReader</source>
+            <pubDate>Thu, 14 May 2026 09:00:00 GMT</pubDate><description>Insurance regulator directive.</description></item>
+        </channel></rss>"""
+        pr_epu = b"""<rss><channel>
+          <item><title>IPEC mandates cyber and crisis resilience plans | Chronicle (Zimbabwe) - PressReader</title>
+            <link>https://news.google.com/articles/ch-2</link><source>PressReader</source>
+            <pubDate>Thu, 14 May 2026 09:00:00 GMT</pubDate><description>Insurance regulator directive.</description></item>
+        </channel></rss>"""
+        ho_chron_base = b"""<rss><channel>
+          <item><title>Bulawayo council upgrades water mains - Herald.co.zw</title>
+            <link>https://news.google.com/articles/ch-3</link><source>Herald.co.zw</source>
+            <pubDate>Fri, 15 May 2026 10:00:00 GMT</pubDate><description>Municipal infrastructure report.</description></item>
+        </channel></rss>"""
+        bw_base = b"""<rss><channel>
+          <item><title>ZSE targets SMEs exchange within months - Herald.co.zw</title>
+            <link>https://news.google.com/articles/bw-1</link><source>Herald.co.zw</source>
+            <pubDate>Mon, 18 May 2026 08:00:00 GMT</pubDate><description>Bourse expansion plan.</description></item>
+          <item><title>Middle East tensions squeeze Proplastics supply chain - Herald.co.zw</title>
+            <link>https://news.google.com/articles/bw-2</link><source>Herald.co.zw</source>
+            <pubDate>Wed, 20 May 2026 08:00:00 GMT</pubDate><description>Supply chain cost outlook.</description></item>
+        </channel></rss>"""
+        bw_epu = b"""<rss><channel>
+          <item><title>Middle East tensions squeeze Proplastics supply chain - Herald.co.zw</title>
+            <link>https://news.google.com/articles/bw-2</link><source>Herald.co.zw</source>
+            <pubDate>Wed, 20 May 2026 08:00:00 GMT</pubDate><description>Supply chain cost outlook.</description></item>
+        </channel></rss>"""
+        empty_rss = b"<rss><channel></channel></rss>"
+
+        def fake_read(url, limit=2_000_000):
+            decoded = urllib.parse.unquote_plus(url)
+            is_epu_q = "uncertainty" in decoded
+            if "pressreader.com" in decoded:
+                return pr_epu if is_epu_q else pr_base
+            if "Chronicle Reporter" in decoded:
+                return empty_rss if is_epu_q else ho_chron_base
+            if '"Business Reporter"' in decoded:
+                return bw_epu if is_epu_q else bw_base
+            return empty_rss
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"EPU_ARCHIVE_DIR": directory}), \
+                    patch.object(collector, "_read_url", side_effect=fake_read), \
+                    patch.object(collector.time, "sleep", return_value=None):
+                collector.backfill_archive(
+                    start_period="2026-05",
+                    end_period="2026-05",
+                    sources=["The Chronicle", "Business Weekly"],
+                )
+                archive, _ = collector.load_archive()
+        counts = archive["series"][0]["counts"]
+        self.assertEqual(counts["The Chronicle"]["epu"], 1)
+        self.assertEqual(counts["The Chronicle"]["total"], 3)
+        self.assertEqual(counts["Business Weekly"]["epu"], 1)
+        self.assertEqual(counts["Business Weekly"]["total"], 2)
+        sample_sources = {s["source"] for s in archive["lexicon_telemetry"]["sample_matches"]}
+        self.assertIn("The Chronicle", sample_sources)
+        self.assertIn("Business Weekly", sample_sources)
+        sample_titles = {s["title"] for s in archive["lexicon_telemetry"]["sample_matches"]}
+        self.assertIn("IPEC mandates cyber and crisis resilience plans", sample_titles)
+        self.assertIn("Middle East tensions squeeze Proplastics supply chain", sample_titles)
 
 
 if __name__ == "__main__":
