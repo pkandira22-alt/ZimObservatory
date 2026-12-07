@@ -86,7 +86,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const epuArchiveDir = (process.env.EPU_ARCHIVE_DIR || '').trim();
+const epuArchiveDir = (process.env.EPU_ARCHIVE_DIR || '').trim()
+  || path.join(process.env.TIMELINE_STORAGE_DIR?.trim() || __dirname, 'epu-archive');
+try {
+  if (!existsSync(epuArchiveDir)) mkdirSync(epuArchiveDir, { recursive: true });
+} catch (err) {
+  console.warn(`[EPU] Could not ensure archive dir ${epuArchiveDir}: ${err?.message || err}`);
+}
 const epuService = epuArchiveDir
   ? createEpuService({ directory: epuArchiveDir, scriptPath: path.join(__dirname, 'epu_collector.py') })
   : null;
@@ -5451,16 +5457,19 @@ function getDualEngineTimelineResponse() {
   return {
     timeline: TELEMETRY_TIMELINE.map((entry, idx) => {
       const isLive = Number.isFinite(entry.social_volume);
+      const isEmpirical = !isLive && entry.data_mode === 'live_reconstructed';
       const prevEntry = idx > 0 ? TELEMETRY_TIMELINE[idx - 1] : null;
       const prevPhi = prevEntry?.phi || null;
       const volatility = Number.isFinite(entry.macro_volatility_proxy) ? entry.macro_volatility_proxy : 0;
       const classification = classifyDurabilityState(entry.phi, prevPhi, volatility);
       return {
         ...entry,
-        data_mode: isLive ? 'live' : 'seeded',
+        data_mode: isLive ? 'live' : (isEmpirical ? 'live_reconstructed' : (entry.data_mode || 'seeded')),
         data_source: isLive
-          ? (entry.telemetry_source || 'Live / Stream telemetry')
-          : 'Illustrative Seed Baseline',
+          ? (entry.telemetry_source || entry.data_source || 'Live / Stream telemetry')
+          : isEmpirical
+            ? (entry.data_source || 'Empirical Zimbabwe News & Macro Archive (Google News ZW + IMF/WB)')
+            : (entry.data_source || 'Macro Anchor Fallback'),
         granular_regime: classification.granular_regime,
         trajectory: classification.trajectory,
         velocity_delta: classification.velocity_delta,
@@ -5471,8 +5480,8 @@ function getDualEngineTimelineResponse() {
       bayesian_status: 'Active (sampled-post and hashtag-mention proxies)',
       markov_status: 'Active (three-state transition matrix)',
       fsi_status: latestFsiInputs?.status === 'available'
-        ? 'Active (World Bank macro-stress proxy)'
-        : 'Awaiting sourced World Bank macro data',
+        ? `Active (${latestFsiInputs.macro_source || 'IMF + World Bank'} macro-stress proxy)`
+        : 'Awaiting sourced IMF / World Bank macro data',
       hansard_status: hansardStatus.status === 'available'
         ? `Active (${hansardStatus.accessibleSources || 1}/${hansardStatus.totalSources || 5} ParlZim portals · score ${hansardStatus.score})`
         : hansardStatus.message || 'Awaiting Parliament portal access',
@@ -12178,6 +12187,21 @@ if (process.argv.includes('--update-treasury-cache')) {
     setInterval(() => {
       refreshDualEngineTimelineData({ allowPersistence: true }).catch(err => {
         console.warn(`Scheduled timeline refresh warning: ${err.message}`);
+      });
+    }, 60 * 60 * 1000).unref();
+    setInterval(() => {
+      refreshLiveCorruptionLedger({ forceRefresh: true }).catch(err => {
+        console.warn(`Scheduled corruption ledger refresh warning: ${err.message}`);
+      });
+    }, 30 * 60 * 1000).unref();
+    setInterval(() => {
+      fetchFewsNetProvincialStress({ storageDir: getObservatoryStorageDir(), forceRefresh: true })
+        .then(fewsData => refreshLiveMineralAndSpatialSnapshot({ forceRefresh: true, fewsData }))
+        .catch(err => {
+          console.warn(`Scheduled FEWS NET / mineral refresh warning: ${err.message}`);
+        });
+      fetchLayer2MacroTelemetry().catch(err => {
+        console.warn(`Scheduled macro refresh warning: ${err.message}`);
       });
     }, 60 * 60 * 1000).unref();
   });
