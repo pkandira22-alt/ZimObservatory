@@ -26,7 +26,7 @@ export function createEpuService({ directory, scriptPath, python = process.platf
         if (error) {
           return reject(new Error(`EPU ${action} failed: ${stderr.trim() || error.message}`));
         }
-        if (stderr.trim()) console.warn(`EPU ${action}: ${stderr.trim()}`);
+        if (stderr.trim()) console.log(`EPU ${action} info: ${stderr.trim()}`);
         resolve(stdout);
       });
     });

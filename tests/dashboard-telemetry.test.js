@@ -5,6 +5,13 @@ import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
+import {
+  computeProxyCivicResistanceR,
+  computeProportionalAdjustedPhi,
+  computeSaturatedPraxisYieldPct,
+} from '../src/lib/model-calibration.js';
+
+const LIVE_MACRO_SOURCES_STUB = new Set(['world_bank_v2', 'imf_world_bank_rbz_live', 'world_bank_imf_live']);
 
 function extract(source, start, end) {
   const first = source.indexOf(start);
@@ -115,6 +122,7 @@ test('home daily log shows recorded Treasury values and missing values', () => {
   ] } };
   const render = runInNewContext(`${code}; renderDualEngineTimelineRows`, {
     document, window, updateDualEngineChart() {}, isLiveTimelineEntry: () => false,
+    isEmpiricalArchiveEntry: () => false,
     getTimelineEntrySourceLabel: () => 'seed', getDualEngineSignals: () => []
   });
   render();
@@ -783,7 +791,14 @@ test('live core model parameters recalibrate E, Pr, CL, AL, DB and P/I/C from em
   );
   const helpers = runInNewContext(
     `${code}; ({ computeLiveModelParameters, computeStructuralProvincialTelemetry })`,
-    { Object, Array, Number, String, Math, Date }
+    {
+      Object, Array, Number, String, Math, Date,
+      LIVE_MACRO_SOURCES: LIVE_MACRO_SOURCES_STUB,
+      reports: [],
+      computeProxyCivicResistanceR,
+      computeProportionalAdjustedPhi,
+      computeSaturatedPraxisYieldPct
+    }
   );
 
   const highStressPosts = [
@@ -846,7 +861,14 @@ test('structural provincial telemetry maps all 10 Zimbabwe provinces and respond
   );
   const helpers = runInNewContext(
     `${code}; ({ computeLiveModelParameters, computeStructuralProvincialTelemetry })`,
-    { Object, Array, Number, String, Math, Date }
+    {
+      Object, Array, Number, String, Math, Date,
+      LIVE_MACRO_SOURCES: LIVE_MACRO_SOURCES_STUB,
+      reports: [],
+      computeProxyCivicResistanceR,
+      computeProportionalAdjustedPhi,
+      computeSaturatedPraxisYieldPct
+    }
   );
 
   const posts = [
@@ -896,7 +918,14 @@ test('structural durability does not substitute a Bayesian timeline value when s
   );
   const { computeStructuralProvincialTelemetry } = runInNewContext(
     `${code}; ({ computeStructuralProvincialTelemetry })`,
-    { Object, Array, Number, String, Math, Date }
+    {
+      Object, Array, Number, String, Math, Date,
+      LIVE_MACRO_SOURCES: LIVE_MACRO_SOURCES_STUB,
+      reports: [],
+      computeProxyCivicResistanceR,
+      computeProportionalAdjustedPhi,
+      computeSaturatedPraxisYieldPct
+    }
   );
 
   const result = computeStructuralProvincialTelemetry({
@@ -960,11 +989,13 @@ test('ZIMSTAT spatial telemetry falls back to verified baseline when telemetry_c
     __dirname: '/nonexistent-render-dir',
     existsSync: () => false,
     readFileSync: () => { throw new Error('ENOENT'); },
+    readJsonStore: (_filePath, fallback) => fallback,
+    getObservatoryStorageDir: () => '/nonexistent-render-dir',
     Map, Array, Number, Date, console: { warn() {} }
   });
   const snapshot = getSnapshot();
   assert.equal(snapshot.status, 'ok');
-  assert.equal(snapshot.source, 'verified_baseline');
+  assert.equal(snapshot.source, 'verified_zimstat_archive');
   assert.equal(snapshot.spatial_reports.length, 3);
   assert.equal(snapshot.extraction_reports.length, 2);
   assert.ok(snapshot.extraction_reports.some(r => r.commodity === 'Platinum (PGMs)' && r.quantity === 3807));
@@ -1533,6 +1564,11 @@ test('Google Form responses CSV parser handles Form responses 1 headers, A-04 re
   );
   const ctx = {
     Object, Array, Number, String, Math, Date, URL, URLSearchParams,
+    LIVE_MACRO_SOURCES: LIVE_MACRO_SOURCES_STUB,
+    reports: [],
+    computeProxyCivicResistanceR,
+    computeProportionalAdjustedPhi,
+    computeSaturatedPraxisYieldPct,
     round1: v => Number(Number(v).toFixed(1)),
     round2: v => Number(Number(v).toFixed(2)),
     clampRange: (v, lo, hi) => Math.min(hi, Math.max(lo, v)),

@@ -966,12 +966,18 @@ async function buildEmpirical30DayTimeline({
     }
   }
 
-  // Compute empirical macro volatility proxy from live IMF/WB macro indicators
+  // Compute empirical macro volatility proxy from live IMF/WB/RBZ macro indicators
   const inflation = Number.isFinite(Number(liveMacro?.Inflation)) ? Number(liveMacro.Inflation) : null;
   const debt = Number.isFinite(Number(liveMacro?.Debt_GNI)) ? Number(liveMacro.Debt_GNI) : (Number.isFinite(Number(liveMacro?.Debt_GDP)) ? Number(liveMacro.Debt_GDP) : null);
   const growth = Number.isFinite(Number(liveMacro?.GDP_Growth)) ? Number(liveMacro.GDP_Growth) : null;
+  const rbzRate = Number.isFinite(Number(liveMacro?.RBZ_Policy_Rate_Pct)) ? Number(liveMacro.RBZ_Policy_Rate_Pct) : null;
   const baseMacroProxy = (inflation !== null && debt !== null && growth !== null)
-    ? Number((0.50 * Math.min(100, Math.max(0, inflation / 2.0)) + 0.30 * Math.min(100, Math.max(0, debt)) + 0.20 * Math.min(100, Math.max(0, (10.0 - growth) * 5.0))).toFixed(2))
+    ? Number((
+      0.35 * Math.min(100, Math.max(0, inflation / 2.0))
+      + 0.25 * Math.min(100, Math.max(0, debt))
+      + 0.20 * Math.min(100, Math.max(0, (10.0 - growth) * 5.0))
+      + 0.20 * Math.min(100, Math.max(0, rbzRate !== null ? rbzRate * 2.0 : 35.0))
+    ).toFixed(2))
     : 34.0;
 
   // Map persisted live daily snapshots by date
@@ -983,8 +989,8 @@ async function buildEmpirical30DayTimeline({
   }
 
   // Starting anchor derived from empirical macro durability (NOT a synthetic 54.8 -> 24.15 ramp!)
-  let runningPhi = Number(Math.max(25, Math.min(72, 72 - baseMacroProxy * 0.55)).toFixed(2));
-  let runningCrisisProb = Number(Math.max(10, Math.min(45, baseMacroProxy * 0.65)).toFixed(2));
+  let runningPhi = Number(Math.max(24, Math.min(62, 62 - baseMacroProxy * 0.55)).toFixed(2));
+  let runningCrisisProb = Number(Math.max(14, Math.min(48, 12 + baseMacroProxy * 0.55)).toFixed(2));
   const timeline = [];
 
   for (const dateStr of dates) {
@@ -1004,16 +1010,40 @@ async function buildEmpirical30DayTimeline({
     }
 
     const bucket = dailyBuckets.get(dateStr) || { total: 0, stress: 0, sampleHeadlines: [] };
-    // Convert daily Zimbabwe press volume & stress-article count into Bayesian input signals
-    const dailyVolume = bucket.total > 0 ? Math.min(95, 18 + bucket.total * 7 + bucket.stress * 8) : 14;
-    const dailyEngagement = bucket.total > 0 ? Math.min(1400, 180 + bucket.total * 85 + bucket.stress * 120) : 160;
-    const nextPhi = typeof computeBayesianPosteriorFn === 'function'
-      ? computeBayesianPosteriorFn(runningPhi, dailyVolume, dailyEngagement, 52.0)
-      : runningPhi;
+    const dayMacroProxy = Number(Math.min(85, Math.max(14, baseMacroProxy + bucket.stress * 2.2 - (bucket.total === 0 ? 0.5 : 0))).toFixed(2));
+    const macroDurabilityAnchor = Number(Math.max(22, Math.min(62, 62 - dayMacroProxy * 0.55)).toFixed(2));
+
+    let nextPhi = runningPhi;
+    let daySignalIntensity = 0.42;
+
+    if (bucket.total > 0) {
+      // Empirical press articles exist on this date: apply calibrated Bayesian update
+      const dailyVolume = bucket.total;
+      const dailyEngagement = bucket.total * 14 + bucket.stress * 28;
+      const stressShare = Number((bucket.stress / bucket.total).toFixed(3));
+      const dailyVolIntensity = dailyVolume / (dailyVolume + 12);
+      const dailyEngIntensity = dailyEngagement / (dailyEngagement + 220);
+      daySignalIntensity = Number((0.55 * (0.55 * dailyVolIntensity + 0.45 * dailyEngIntensity) + 0.45 * stressShare).toFixed(3));
+      nextPhi = typeof computeBayesianPosteriorFn === 'function'
+        ? computeBayesianPosteriorFn(runningPhi, dailyVolume, dailyEngagement, macroDurabilityAnchor, {
+          volMid: 12,
+          engMid: 220,
+          stressShare
+        })
+        : runningPhi;
+    } else {
+      // Absence of archived RSS items on older dates is uninformative (NOT proof of stability):
+      // mean-revert gently toward the empirical macro durability anchor.
+      nextPhi = Number(Math.max(5.0, Math.min(95.0, runningPhi + 0.18 * (macroDurabilityAnchor - runningPhi))).toFixed(2));
+    }
+
     const nextCrisis = typeof computeMarkovPathProjectionFn === 'function'
-      ? computeMarkovPathProjectionFn(runningCrisisProb)
+      ? computeMarkovPathProjectionFn(runningCrisisProb, {
+        macroStressProxy: dayMacroProxy,
+        signalIntensity: daySignalIntensity,
+        currentPhi: nextPhi
+      })
       : runningCrisisProb;
-    const dayMacroProxy = Number(Math.min(85, Math.max(12, baseMacroProxy + bucket.stress * 2.2 - (bucket.total === 0 ? 1.5 : 0))).toFixed(2));
     const fsi = Number((0.40 * (100 - nextPhi) + 0.35 * nextCrisis + 0.25 * dayMacroProxy).toFixed(2));
     const warningLevel = typeof classifyFragilityStateFn === 'function'
       ? classifyFragilityStateFn(fsi)

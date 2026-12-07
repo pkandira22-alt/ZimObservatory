@@ -550,15 +550,24 @@ def collect_once():
             successes = 0
             added = 0
             usable_items = 0
+            feed_errors = []
+            blocked_hosts = set()
             feed_urls = list(urls) + [FALLBACK_FEEDS[source]]
             bing_url = BING_FALLBACK_FEEDS.get(source)
             for url in feed_urls:
                 if url == FALLBACK_FEEDS[source] and usable_items >= 20:
                     continue
+                url_host = (urllib.parse.urlparse(url).hostname or "").lower()
+                if url_host and url_host in blocked_hosts and url != FALLBACK_FEEDS[source]:
+                    continue
                 try:
                     entries = _parse_outlet_feed(_read_url(url))
                 except (OSError, ValueError, ET.ParseError) as error:
-                    logging.warning("EPU RSS feed unavailable for %s: %s", source, error)
+                    err_text = str(error)
+                    if ("401" in err_text or "403" in err_text) and url_host and url != FALLBACK_FEEDS[source]:
+                        blocked_hosts.add(url_host)
+                    feed_errors.append(err_text)
+                    logging.debug("EPU RSS mirror unavailable for %s (%s): %s", source, url_host or url, error)
                     continue
                 successes += 1
                 for entry in entries:
@@ -668,7 +677,8 @@ def collect_once():
                         )
                         added += 1
                 except (OSError, ValueError) as error:
-                    logging.warning("EPU WP-JSON feed unavailable for %s: %s", source, error)
+                    feed_errors.append(str(error))
+                    logging.debug("EPU WP-JSON feed unavailable for %s: %s", source, error)
             if successes == 0 and source in ("The Chronicle", "Business Weekly"):
                 idx_added, idx_usable, idx_ok = _collect_indexed_recent(db, source, min_period, now)
                 added += idx_added
@@ -723,7 +733,10 @@ def collect_once():
                         )
                         added += 1
                 except (OSError, ValueError, ET.ParseError) as error:
-                    logging.warning("EPU Bing fallback unavailable for %s: %s", source, error)
+                    feed_errors.append(str(error))
+                    logging.debug("EPU Bing fallback unavailable for %s: %s", source, error)
+            if successes == 0 and feed_errors:
+                logging.warning("EPU all feeds unavailable for %s: %s", source, feed_errors[0])
             statuses[source] = {
                 "available": successes > 0, "feeds_ok": successes,
                 "usable_items": usable_items, "articles_added": added,

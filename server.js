@@ -44,6 +44,13 @@ import {
   runKuvhuraCopilot,
 } from './src/lib/copilot-hypothesis.js';
 import {
+  computeCalibratedBayesianPosterior,
+  computeCalibratedMarkovProjection,
+  computeProxyCivicResistanceR,
+  computeProportionalAdjustedPhi,
+  computeSaturatedPraxisYieldPct,
+} from './src/lib/model-calibration.js';
+import {
   DEFAULT_GEMINI_MODEL,
   FALLBACK_GEMINI_MODELS,
   checkGeminiModelStatus,
@@ -2374,99 +2381,12 @@ const MARKOV_TRANSITION_MATRIX = [
  * @param {number} baselinePhi - Baseline structural durability anchor (default: 50.0)
  * @returns {number} Updated posterior durability score clamped to [5.0, 95.0]
  */
-function computeBayesianPosterior(priorPhi, socialVolume, engagementScore, baselinePhi = 50.0) {
-  // Ensure inputs are numeric
-  const prevPhi = typeof priorPhi === 'number' && !isNaN(priorPhi) ? priorPhi : 50.0;
-  const vol = Math.max(0, Number(socialVolume) || 0);
-  const eng = Math.max(0, Number(engagementScore) || 0);
-
-  // ---------------------------------------------------------------------------
-  // 1. Configurable Sensitivity Thresholds
-  // ---------------------------------------------------------------------------
-  // Lowered baseline triggers allow the model to detect real-time minute shifts
-  const THRESHOLDS = {
-    VOL_LOW: 25,       // Background noise threshold
-    VOL_MODERATE: 50,  // Minor friction / active discourse threshold
-    VOL_HIGH: 80,      // Major event / acute stress threshold
-    ENG_LOW: 400,
-    ENG_MODERATE: 800,
-    ENG_HIGH: 1200,
-  };
-
-  // ---------------------------------------------------------------------------
-  // 2. Continuous Likelihood Calculation
-  // ---------------------------------------------------------------------------
-  // Calculate stress signal intensity normalized between 0.0 (calm) and 1.0 (extreme)
-  const volIntensity = Math.min(1.0, vol / THRESHOLDS.VOL_HIGH);
-  const engIntensity = Math.min(1.0, eng / THRESHOLDS.ENG_HIGH);
-  const signalIntensity = Math.max(volIntensity, engIntensity);
-
-  let pEvidenceGivenCrisis;
-  let pEvidenceGivenStable;
-
-  if (signalIntensity >= 1.0) {
-    // Acute Stress Signal (Major event)
-    pEvidenceGivenCrisis = 0.85;
-    pEvidenceGivenStable = 0.20;
-  } else if (signalIntensity >= 0.5) {
-    // Moderate Friction Signal (Real-time minor movement)
-    pEvidenceGivenCrisis = 0.65;
-    pEvidenceGivenStable = 0.35;
-  } else if (signalIntensity > 0.25) {
-    // Low / Ambient Activity
-    pEvidenceGivenCrisis = 0.45;
-    pEvidenceGivenStable = 0.55;
-  } else {
-    // Calm / Quiescent State: facilitates natural mean-reversion toward baseline
-    pEvidenceGivenCrisis = 0.25;
-    pEvidenceGivenStable = 0.75;
-  }
-
-  // ---------------------------------------------------------------------------
-  // 3. Bayes' Rule Updating
-  // ---------------------------------------------------------------------------
-  // Convert prior durability (Phi) to prior probability of crisis: P(Crisis)
-  // High durability corresponds to low crisis probability
-  const priorCrisisProb = Math.max(0.01, Math.min(0.99, (100.0 - prevPhi) / 100.0));
-  const priorStableProb = 1.0 - priorCrisisProb;
-
-  // Compute marginal probability of the observed evidence
-  const pEvidence =
-    (pEvidenceGivenCrisis * priorCrisisProb) +
-    (pEvidenceGivenStable * priorStableProb);
-
-  // Posterior probability of crisis
-  const posteriorCrisisProb = (pEvidenceGivenCrisis * priorCrisisProb) / pEvidence;
-
-  // Convert posterior crisis probability back to Durability scale (0 - 100)
-  let updatedPhi = (1.0 - posteriorCrisisProb) * 100.0;
-
-  // ---------------------------------------------------------------------------
-  // 4. Momentum & Grounded Clamping
-  // ---------------------------------------------------------------------------
-  // Blend with baseline momentum (10% pull) to prevent irreversible floor entrapment
-  if (signalIntensity < 0.3) {
-    updatedPhi = (0.90 * updatedPhi) + (0.10 * baselinePhi);
-  }
-
-  // Enforce the standard [5.0, 95.0] operational bounds
-  const clampedPhi = Math.max(5.0, Math.min(95.0, updatedPhi));
-
-  return parseFloat(clampedPhi.toFixed(2));
+function computeBayesianPosterior(priorPhi, socialVolume, engagementScore, baselinePhi = 45.0, options = {}) {
+  return computeCalibratedBayesianPosterior(priorPhi, socialVolume, engagementScore, baselinePhi, options);
 }
 
-function computeMarkovPathProjection(lastCrisisProb) {
-  const raw = [
-    Math.max(0.0, 1.0 - lastCrisisProb / 50.0),
-    0.5,
-    Math.min(1.0, lastCrisisProb / 100.0)
-  ];
-  const total = raw.reduce((sum, val) => sum + val, 0);
-  const vec = raw.map(val => val / total);
-  const nextCrisis = vec[0] * MARKOV_TRANSITION_MATRIX[0][2]
-    + vec[1] * MARKOV_TRANSITION_MATRIX[1][2]
-    + vec[2] * MARKOV_TRANSITION_MATRIX[2][2];
-  return Number((nextCrisis * 100).toFixed(2));
+function computeMarkovPathProjection(lastCrisisProb, context = {}) {
+  return computeCalibratedMarkovProjection(lastCrisisProb, context, MARKOV_TRANSITION_MATRIX);
 }
 
 function classifyFragilityState(fsi) {
@@ -5692,15 +5612,62 @@ async function refreshDualEngineTimelineDataInternal({ allowPersistence = true, 
 
     const socialVolume = socialPayload.scannedPosts;
     const engagementProxy = socialPayload.hashtags.reduce((sum, tag) => sum + (Number(tag.mentions) || 0), 0);
-    const currentPhi = computeBayesianPosterior(timelineBaseline.phi, socialVolume, engagementProxy);
-    const projectedCrisisProb = computeMarkovPathProjection(timelineBaseline.markov_crisis_prob);
+    const sampledPlatforms = Array.isArray(socialPayload.sampledPlatforms) ? socialPayload.sampledPlatforms : [];
+    const platformCount = Math.max(1, sampledPlatforms.length || 5);
     const macroStressProxy = computeMacroStressProxy(layer2Macro);
     const hansardScore = (hansardTelemetry?.source === 'parlzim_hansards' || hansardTelemetry?.source === 'parlzim_portals') && Number.isFinite(hansardTelemetry.score)
       ? hansardTelemetry.score
       : null;
+    const treasuryScore = treasuryTelemetry?.status === 'available' && Number.isFinite(treasuryTelemetry.score)
+      ? treasuryTelemetry.score
+      : null;
     const updatedAt = socialPayload.updatedAt || new Date().toISOString();
 
-    const sampledPlatforms = Array.isArray(socialPayload.sampledPlatforms) ? socialPayload.sampledPlatforms : [];
+    let liveStructuralPhi = null;
+    let liveStructuralPhiUpdatedAt = null;
+    try {
+      const inputs = await gatherLiveModelAndStructuralInputs();
+      const model = computeLiveModelParameters({
+        ...inputs, socialPayload, layer2Macro, hansardTelemetry, treasuryTelemetry
+      });
+      if (model.available && Number.isFinite(model.derived?.phi) && model.updatedAt?.slice(0, 10) === today) {
+        liveStructuralPhi = model.derived.phi;
+        liveStructuralPhiUpdatedAt = model.updatedAt;
+      } else {
+        console.warn('[Timeline] Structural durability unavailable for today; no new value recorded.');
+      }
+    } catch (error) {
+      console.warn('[Timeline] Structural durability refresh failed:', error.message);
+    }
+
+    const macroDurabilityAnchor = macroStressProxy !== null
+      ? Number(Math.max(22, Math.min(62, 62 - macroStressProxy * 0.55)).toFixed(2))
+      : 44.0;
+    const durabilityAnchor = liveStructuralPhi !== null
+      ? Number(((0.60 * macroDurabilityAnchor) + (0.40 * Math.max(5, Math.min(95, liveStructuralPhi)))).toFixed(2))
+      : macroDurabilityAnchor;
+    const volMid = Math.max(300, platformCount * 220);
+    const engMid = Math.max(450, platformCount * 360);
+    const liveSignalIntensity = Number((
+      0.55 * (socialVolume / (socialVolume + volMid))
+      + 0.45 * (engagementProxy / (engagementProxy + engMid))
+    ).toFixed(3));
+    const currentPhi = computeBayesianPosterior(
+      timelineBaseline.phi,
+      socialVolume,
+      engagementProxy,
+      durabilityAnchor,
+      { platformCount }
+    );
+    const projectedCrisisProb = computeMarkovPathProjection(timelineBaseline.markov_crisis_prob, {
+      macroStressProxy,
+      signalIntensity: liveSignalIntensity,
+      currentPhi,
+      structuralPhi: liveStructuralPhi,
+      hansardScore,
+      treasuryScore
+    });
+
     const platformSuffix = sampledPlatforms.length ? ` (${sampledPlatforms.join(', ')})` : '';
     const entry = {
       date: today,
@@ -5716,22 +5683,12 @@ async function refreshDualEngineTimelineDataInternal({ allowPersistence = true, 
     if (hansardScore !== null) {
       entry.hansard_friction = hansardScore;
     }
-    if (treasuryTelemetry?.status === 'available' && Number.isFinite(treasuryTelemetry.score)) {
-      entry.treasury_friction = treasuryTelemetry.score;
+    if (treasuryScore !== null) {
+      entry.treasury_friction = treasuryScore;
     }
-    try {
-      const inputs = await gatherLiveModelAndStructuralInputs();
-      const model = computeLiveModelParameters({
-        ...inputs, socialPayload, layer2Macro, hansardTelemetry, treasuryTelemetry
-      });
-      if (model.available && Number.isFinite(model.derived?.phi) && model.updatedAt?.slice(0, 10) === today) {
-        entry.structural_phi = model.derived.phi;
-        entry.structural_phi_updated_at = model.updatedAt;
-      } else {
-        console.warn('[Timeline] Structural durability unavailable for today; no new value recorded.');
-      }
-    } catch (error) {
-      console.warn('[Timeline] Structural durability refresh failed:', error.message);
+    if (liveStructuralPhi !== null) {
+      entry.structural_phi = liveStructuralPhi;
+      entry.structural_phi_updated_at = liveStructuralPhiUpdatedAt;
     }
     if (Array.isArray(hansardTelemetry?.tracked_topics) && hansardTelemetry.tracked_topics.length > 0) {
       entry.tracked_topics = hansardTelemetry.tracked_topics;
@@ -6634,7 +6591,13 @@ function computeLiveModelParameters({
   const num = valE * valPr * valCL;
   const den = (valAL * valDB) + 0.1;
   const phi = round2(num / den);
-  const coupledR = hasSurveyResponses ? round2(Number(surveyTelemetry.scores1to10.R)) : 8.0;
+  const coupledR = hasSurveyResponses
+    ? round2(Number(surveyTelemetry.scores1to10.R))
+    : computeProxyCivicResistanceR({
+      civicAutonomyShare: bucketShares.civicAutonomy,
+      valDB,
+      valCL
+    });
   const coupledA = hasSurveyResponses ? round2(Number(surveyTelemetry.scores1to10.A)) : round2(clampRange(valAL * 1.1, 1.0, 10.0));
   const praxis = round2((coupledR * coupledA) / (valP + valI + valC));
   const regimeState = phi > 60
@@ -7080,12 +7043,13 @@ function computeStructuralProvincialTelemetry({
   const praxisYieldRaw = Number.isFinite(Number(liveModelParams?.derived?.praxis))
     ? Number(liveModelParams.derived.praxis)
     : 0.89;
-  const praxisYieldPct = round1(clampRange(praxisYieldRaw * 100, 5, 99.9));
-  // Adjusted Regime Durability discounts base Phi by live structural extraction/securitization/coercion drag
-  const structuralDrag = clampRange((avgIefr - 2.0) * 3.8 + (avgRsr - 1.5) * 3.2 + (avgClp - 0.5) * 14.0, 2.0, 22.0);
-  const adjustedPhi = basePhi === null
-    ? null
-    : round2(clampRange(basePhi - structuralDrag, 5.0, 95.0));
+  const praxisYieldPct = computeSaturatedPraxisYieldPct(praxisYieldRaw);
+  // Adjusted Regime Durability applies proportional structural attenuation based on live provincial IEFR, RSR, and CLP
+  const { adjustedPhi } = computeProportionalAdjustedPhi(basePhi, {
+    avgIefr,
+    avgRsr,
+    avgClp
+  });
 
   return {
     available: true,
