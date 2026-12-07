@@ -240,7 +240,7 @@ def _read_url(url, limit=2_000_000):
                 raise ValueError("Response exceeds the size limit")
             return content
     except urllib.error.HTTPError as http_err:
-        if http_err.code not in (403, 429, 503):
+        if http_err.code not in (401, 403, 429, 503):
             raise
         # Attempt Chrome TLS impersonation if curl_cffi is installed
         try:
@@ -845,11 +845,35 @@ def _upsert_backfill_article(
     return "added"
 
 
+def _is_expected_upstream_http_block(err):
+    if isinstance(err, urllib.error.HTTPError) and err.code in (401, 403, 429, 503):
+        return True
+    err_text = str(err or "")
+    return any(code in err_text for code in ("401", "403", "429", "503"))
+
+
 def _fetch_gnews_channel(query, trusted_sources, source):
-    url = "https://news.google.com/rss/search?" + urllib.parse.urlencode({
-        "q": query, "hl": "en-ZW", "gl": "ZW", "ceid": "ZW:en",
-    })
-    entries = _parse_outlet_feed(_read_url(url))
+    locale_params = (
+        {"q": query, "hl": "en-ZW", "gl": "ZW", "ceid": "ZW:en"},
+        {"q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"},
+    )
+    entries = None
+    last_err = None
+    for idx, params in enumerate(locale_params):
+        url = "https://news.google.com/rss/search?" + urllib.parse.urlencode(params)
+        try:
+            entries = _parse_outlet_feed(_read_url(url))
+            break
+        except (OSError, ValueError, ET.ParseError) as err:
+            last_err = err
+            if idx == 0 and _is_expected_upstream_http_block(err):
+                time.sleep(0.35)
+                continue
+            raise
+    if entries is None:
+        if last_err:
+            raise last_err
+        return []
     matched = []
     for entry in entries:
         src_lc = str(entry.get("source") or "").strip().lower()
@@ -877,7 +901,10 @@ def _collect_indexed_recent(db, source, min_period, now):
                 entries = _fetch_gnews_channel(q, trusted, source)
                 any_ok = True
             except (OSError, ValueError, ET.ParseError) as err:
-                logging.warning("EPU indexed recent error for %s: %s", source, err)
+                if _is_expected_upstream_http_block(err):
+                    logging.debug("EPU indexed recent unavailable for %s: %s", source, err)
+                else:
+                    logging.warning("EPU indexed recent error for %s: %s", source, err)
                 continue
             for entry in entries:
                 dt = _parse_entry_date(entry.get("published", ""))
@@ -925,7 +952,10 @@ def _backfill_indexed_outlet(db, source, period, next_p, now):
             try:
                 entries = _fetch_gnews_channel(q, trusted, source)
             except (OSError, ValueError, ET.ParseError) as err:
-                logging.warning("EPU backfill indexed error for %s (%s): %s", source, period, err)
+                if _is_expected_upstream_http_block(err):
+                    logging.debug("EPU backfill indexed unavailable for %s (%s): %s", source, period, err)
+                else:
+                    logging.warning("EPU backfill indexed error for %s (%s): %s", source, period, err)
                 entries = []
             for entry in entries:
                 dt = _parse_entry_date(entry.get("published", ""))
@@ -1028,10 +1058,16 @@ def backfill_period(db, period, max_pages_per_month=1, sources=None, now=None):
                     if err.code == 400:
                         reached_end = True
                         break
-                    logging.warning("EPU backfill WP-JSON error for %s (%s p%d): %s", source, period, page, err)
+                    if _is_expected_upstream_http_block(err):
+                        logging.debug("EPU backfill WP-JSON unavailable for %s (%s p%d): %s", source, period, page, err)
+                    else:
+                        logging.warning("EPU backfill WP-JSON error for %s (%s p%d): %s", source, period, page, err)
                     break
                 except (OSError, ValueError) as err:
-                    logging.warning("EPU backfill WP-JSON error for %s (%s p%d): %s", source, period, page, err)
+                    if _is_expected_upstream_http_block(err):
+                        logging.debug("EPU backfill WP-JSON unavailable for %s (%s p%d): %s", source, period, page, err)
+                    else:
+                        logging.warning("EPU backfill WP-JSON error for %s (%s p%d): %s", source, period, page, err)
                     break
                 if not entries:
                     reached_end = True

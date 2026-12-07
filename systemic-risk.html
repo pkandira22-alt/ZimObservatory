@@ -1159,13 +1159,15 @@
             const seen = new Set();
             const addItem = (item) => {
                 if (!item) return;
-                const key = item.url || `${item.platform}:${(item.title || item.text || '').slice(0, 90)}:${item.createdAt || ''}`;
+                const normText = String(item.title || item.text || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 90);
+                const key = item.url || `${item.platform}:${normText}:${String(item.createdAt || '').slice(0, 10)}`;
                 if (seen.has(key)) return;
                 seen.add(key);
                 unified.push(item);
             };
 
-            if (Array.isArray(social.recentPosts) && social.recentPosts.length) {
+            const hasRecent = Array.isArray(social.recentPosts) && social.recentPosts.length > 0;
+            if (hasRecent) {
                 social.recentPosts.forEach(post => addItem({
                     id: String(post.id || `${post.platform}-${unified.length}`),
                     platform: post.platform || 'Social',
@@ -1182,42 +1184,46 @@
                 }));
             }
 
-            // Merge x.topPosts and youtube.topVideos as fallbacks if not already present
-            const xTop = social.x?.status === 'connected' && Array.isArray(social.x.topPosts) ? social.x.topPosts : [];
-            xTop.forEach((post, i) => addItem({
-                id: `x-top-${i}-${post.createdAt || ''}`,
-                platform: 'X',
-                feedName: 'X',
-                author: 'X (Zimbabwe)',
-                title: '',
-                text: post.text || 'Recent Zimbabwe X post',
-                url: isSafeXExternalUrl(post.url) ? post.url : '',
-                createdAt: post.createdAt || '',
-                hashtags: Array.isArray(post.hashtags) ? post.hashtags : [],
-                theme: 'general',
-                engagement: (post.hashtags?.length || 0) * 10,
-                metrics: {}
-            }));
+            // Only fall back to legacy x.topPosts / youtube.topVideos if recentPosts doesn't already cover them
+            if (!unified.some(p => p.platform === 'X')) {
+                const xTop = social.x?.status === 'connected' && Array.isArray(social.x.topPosts) ? social.x.topPosts : [];
+                xTop.forEach((post, i) => addItem({
+                    id: `x-top-${i}-${post.createdAt || ''}`,
+                    platform: 'X',
+                    feedName: 'X',
+                    author: 'X (Zimbabwe)',
+                    title: '',
+                    text: post.text || 'Recent Zimbabwe X post',
+                    url: isSafeXExternalUrl(post.url) ? post.url : '',
+                    createdAt: post.createdAt || '',
+                    hashtags: Array.isArray(post.hashtags) ? post.hashtags : [],
+                    theme: 'general',
+                    engagement: (post.hashtags?.length || 0) * 10,
+                    metrics: {}
+                }));
+            }
 
-            const ytTop = social.youtube?.status === 'connected' && Array.isArray(social.youtube.topVideos) ? social.youtube.topVideos : [];
-            ytTop.forEach((video, i) => addItem({
-                id: `yt-top-${video.videoId || i}`,
-                platform: 'YouTube',
-                feedName: 'YouTube',
-                author: video.channelTitle || 'YouTube',
-                title: video.title || 'Untitled Broadcast',
-                text: video.title || 'Untitled Broadcast',
-                url: isSafeYouTubeWatchUrl(video.url) ? video.url : '',
-                createdAt: video.publishedAt || '',
-                hashtags: Array.isArray(video.hashtags) ? video.hashtags : [],
-                theme: 'general',
-                engagement: Number(video.viewCount || 0) + Number(video.likeCount || 0) * 5 + Number(video.commentCount || 0) * 10,
-                metrics: {
-                    views: Number(video.viewCount || 0),
-                    likes: Number(video.likeCount || 0),
-                    comments: Number(video.commentCount || 0)
-                }
-            }));
+            if (!unified.some(p => p.platform === 'YouTube')) {
+                const ytTop = social.youtube?.status === 'connected' && Array.isArray(social.youtube.topVideos) ? social.youtube.topVideos : [];
+                ytTop.forEach((video, i) => addItem({
+                    id: `yt-top-${video.videoId || i}`,
+                    platform: 'YouTube',
+                    feedName: 'YouTube',
+                    author: video.channelTitle || 'YouTube',
+                    title: video.title || 'Untitled Broadcast',
+                    text: video.title || 'Untitled Broadcast',
+                    url: isSafeYouTubeWatchUrl(video.url) ? video.url : '',
+                    createdAt: video.publishedAt || '',
+                    hashtags: Array.isArray(video.hashtags) ? video.hashtags : [],
+                    theme: 'general',
+                    engagement: Number(video.viewCount || 0) + Number(video.likeCount || 0) * 5 + Number(video.commentCount || 0) * 10,
+                    metrics: {
+                        views: Number(video.viewCount || 0),
+                        likes: Number(video.likeCount || 0),
+                        comments: Number(video.commentCount || 0)
+                    }
+                }));
+            }
 
             return unified;
         }
