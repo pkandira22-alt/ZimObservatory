@@ -23,10 +23,13 @@ from epu_telemetry import (
     BBD_BASE_END,
     BBD_BASE_START,
     CORE_BBD_SOURCES,
+    POLICY_CHANNEL_KEYS,
     SOURCES,
     compute_bbd_series,
+    compute_categorical_series,
     compute_sample_series,
     extract_epu_terms,
+    extract_policy_channels,
     is_epu_article,
 )
 from kuvhura_social_telemetry_pipeline import parse_feed
@@ -65,7 +68,7 @@ WP_JSON_BASE_URLS = {
     "Zimbabwe Independent": "https://zimbabwe-independent.com/wp-json/wp/v2/posts",
 }
 WP_JSON_FEEDS = {
-    source: f"{base}?per_page=30&_fields=date_gmt,link,title,content,excerpt"
+    source: f"{base}?per_page=60&_fields=date_gmt,link,title,content,excerpt"
     for source, base in WP_JSON_BASE_URLS.items()
 }
 INDEXED_BBD_EPU_QUERY = (
@@ -1137,7 +1140,7 @@ def backfill_archive(start_period=None, end_period=None, max_pages_per_month=1, 
 
 
 def _auto_backfill_sparse_months():
-    """Incrementally backfill up to N uncensused months per scheduled cycle (prioritizing 2026 first)."""
+    """Prioritize deepening actual 2025-2026 data (3-page core full-text + 2025 Zimpapers) and fill any uncensused gaps."""
     flag = _clean_env_value(os.environ.get("EPU_AUTO_HISTORICAL_BACKFILL", "")).lower()
     if flag != "true":
         return None
@@ -1151,7 +1154,6 @@ def _auto_backfill_sparse_months():
     all_periods = list(reversed(_iter_periods(min_period, current_period)))
 
     with closing(connect_archive()) as db:
-        # Count how many of the 4 core full-text outlets already have a census for each month
         core_placeholders = ",".join("?" for _ in CORE_BBD_SOURCES)
         census_outlets_by_period = dict(db.execute(
             f"SELECT period, COUNT(DISTINCT source) FROM monthly_census "
@@ -1159,61 +1161,99 @@ def _auto_backfill_sparse_months():
             f"GROUP BY period",
             (min_period, *CORE_BBD_SOURCES),
         ).fetchall())
-        # Also track Zimpapers indexed coverage (Chronicle + Business Weekly) for 2026+ months
+        # Track incomplete 2026+ core months still capped at shallow page-1 (<250 articles while more exist)
+        shallow_2026_periods = {
+            row[0] for row in db.execute(
+                f"SELECT DISTINCT period FROM monthly_census "
+                f"WHERE period >= '2026-01' AND source IN ({core_placeholders}) "
+                f"AND is_complete = 0 AND full_text_scanned < 250 AND census_total > full_text_scanned",
+                CORE_BBD_SOURCES,
+            ).fetchall()
+        }
+        # Track Zimpapers indexed coverage (Chronicle + Business Weekly) across 2025-2026+
         zimpapers_outlets = ("The Chronicle", "Business Weekly")
         zimpapers_placeholders = ",".join("?" for _ in zimpapers_outlets)
         zimpapers_by_period = dict(db.execute(
             f"SELECT period, COUNT(DISTINCT source) FROM monthly_census "
-            f"WHERE period >= '2026-01' AND source IN ({zimpapers_placeholders}) AND full_text_scanned >= 10 "
+            f"WHERE period >= '2025-01' AND source IN ({zimpapers_placeholders}) AND full_text_scanned >= 10 "
             f"GROUP BY period",
             zimpapers_outlets,
         ).fetchall())
         row = db.execute("SELECT value FROM metadata WHERE key='auto_census_attempted'").fetchone()
         attempted = set(json.loads(row[0])) if row else set()
-        z_row = db.execute("SELECT value FROM metadata WHERE key='auto_zimpapers_attempted'").fetchone()
+        z_row = db.execute("SELECT value FROM metadata WHERE key='auto_zimpapers_2025_attempted'").fetchone()
         z_attempted = set(json.loads(z_row[0])) if z_row else set()
+        deep_row = db.execute("SELECT value FROM metadata WHERE key='auto_deep_2026_attempted'").fetchone()
+        deep_attempted = set(json.loads(deep_row[0])) if deep_row else set()
 
-    # Always keep the current month refreshable; prioritize 2026+ months missing core OR Chronicle/Business Weekly
-    uncensused = [
-        p for p in all_periods
-        if (
-            (int(census_outlets_by_period.get(p, 0)) < 3 and (p == current_period or p not in attempted))
-            or (p >= "2026-01" and int(zimpapers_by_period.get(p, 0)) < 2 and (p == current_period or p not in z_attempted))
-        )
-    ][:months_per_cycle]
-    if not uncensused:
+    # Build prioritized work queue:
+    # 1) Current month live deep refresh + incomplete 2026 core months (pages=3 -> up to 300 full articles/outlet/mo)
+    # 2) 2025-2026 months missing Chronicle/Business Weekly indexed BBD coverage
+    # 3) Any remaining uncensused older months
+    tasks = []
+    seen_periods = set()
+    for p in all_periods:
+        if len(tasks) >= months_per_cycle:
+            break
+        needs_core = int(census_outlets_by_period.get(p, 0)) < 3 and (p == current_period or p not in attempted)
+        needs_deep = p >= "2026-01" and (p == current_period or (p in shallow_2026_periods and p not in deep_attempted))
+        needs_zimp = p >= "2025-01" and int(zimpapers_by_period.get(p, 0)) < 2 and (p == current_period or p not in z_attempted)
+        if not (needs_core or needs_deep or needs_zimp):
+            continue
+        if p in seen_periods:
+            continue
+        seen_periods.add(p)
+        if needs_deep:
+            tasks.append((p, 3, None, "deep_actual"))
+        elif needs_core:
+            tasks.append((p, 1, None, "core_gap"))
+        else:
+            tasks.append((p, 1, ["The Herald", "The Chronicle", "Business Weekly"], "zimpapers_enrich"))
+
+    if not tasks:
         return None
 
     now = datetime.now(timezone.utc).isoformat()
     total_added = 0
     total_upgraded = 0
     by_period = {}
-    for period in uncensused:
+    for period, pages_n, target_sources, mode in tasks:
         with closing(connect_archive()) as db, db:
-            result = backfill_period(db, period, max_pages_per_month=1, now=now)
+            result = backfill_period(
+                db, period, max_pages_per_month=pages_n, sources=target_sources, now=now,
+            )
             total_added += result["articles_added"]
             total_upgraded += result["articles_upgraded"]
             by_period[period] = {
+                "mode": mode,
+                "pages": pages_n,
                 "added": result["articles_added"],
                 "upgraded": result["articles_upgraded"],
             }
             if period != current_period:
-                attempted.add(period)
-                db.execute(
-                    "INSERT OR REPLACE INTO metadata VALUES ('auto_census_attempted', ?)",
-                    (json.dumps(sorted(attempted)),),
-                )
-                if period >= "2026-01":
+                if target_sources is None:
+                    attempted.add(period)
+                    db.execute(
+                        "INSERT OR REPLACE INTO metadata VALUES ('auto_census_attempted', ?)",
+                        (json.dumps(sorted(attempted)),),
+                    )
+                if mode == "deep_actual":
+                    deep_attempted.add(period)
+                    db.execute(
+                        "INSERT OR REPLACE INTO metadata VALUES ('auto_deep_2026_attempted', ?)",
+                        (json.dumps(sorted(deep_attempted)),),
+                    )
+                if period >= "2025-01":
                     z_attempted.add(period)
                     db.execute(
-                        "INSERT OR REPLACE INTO metadata VALUES ('auto_zimpapers_attempted', ?)",
+                        "INSERT OR REPLACE INTO metadata VALUES ('auto_zimpapers_2025_attempted', ?)",
                         (json.dumps(sorted(z_attempted)),),
                     )
     summary = {
         "updated_at": datetime.now(timezone.utc).isoformat(),
-        "mode": "auto_incremental",
-        "months_processed": len(uncensused),
-        "periods": uncensused,
+        "mode": "auto_deep_actual",
+        "months_processed": len(tasks),
+        "periods": [t[0] for t in tasks],
         "articles_added": total_added,
         "articles_upgraded": total_upgraded,
         "by_period": by_period,
@@ -1272,6 +1312,7 @@ def load_archive():
     outlet_term_counts = {src: {"economy": {}, "policy": {}, "uncertainty": {}} for src in SOURCES}
     period_term_counts = {}
     period_pillars = {}
+    period_channel_counts = {}
     driver_pairs = {}
     sample_matches = []
     matches_per_period = {}
@@ -1292,6 +1333,11 @@ def load_archive():
             p_entry["uncertainty_articles"] += 1
         if epu_flag:
             p_entry["epu_articles"] += 1
+            ch_list = extract_policy_channels(text)
+            ch_bucket = period_channel_counts.setdefault(period, {"_epu_total": 0})
+            ch_bucket["_epu_total"] += 1
+            for ch_key in ch_list:
+                ch_bucket[ch_key] = ch_bucket.get(ch_key, 0) + 1
             p_cnt = matches_per_period.get(period, 0)
             ps_cnt = matches_per_period_source.get((period, source), 0)
             if len(sample_matches) < 108 and p_cnt < 9 and ps_cnt < 2:
@@ -1312,6 +1358,7 @@ def load_archive():
                     "url": safe_url,
                     "snippet": snippet,
                     "text_kind": text_kind,
+                    "channels": ch_list,
                     "economy": terms["economy"][:6],
                     "policy": terms["policy"][:6],
                     "uncertainty": terms["uncertainty"][:6],
@@ -1417,6 +1464,12 @@ def load_archive():
                 item["counts"][src]["census_total"] = c_info["census_total"]
                 item["counts"][src]["census_complete"] = c_info["is_complete"]
 
+    period_totals_for_channels = {
+        item["period"]: sum(int((item["counts"].get(s) or {}).get("total", 0)) for s in SOURCES)
+        for item in series
+    }
+    categorical_epu = compute_categorical_series(period_channel_counts, period_totals_for_channels)
+
     total_full_scored = int(kind_counts.get("full", 0)) + extra_full_scanned
     bbd_calibration["full_text_scored_total"] = total_full_scored
     bbd_calibration["census_published_total"] = total_census_published
@@ -1432,6 +1485,7 @@ def load_archive():
         "type": "epu_rss_sample", "available": bool(series), "methodology_version": METHODOLOGY,
         "sources": list(SOURCES), "core_sources": list(CORE_BBD_SOURCES),
         "series": series,
+        "categorical_epu": categorical_epu,
         "bbd_calibration": bbd_calibration,
         "updated_at": max(updated.values(), default=None),
         "collection": json.loads(state[0]) if state else None,
@@ -1454,6 +1508,96 @@ def load_archive():
         ],
         "notice": notice_text,
     }, list(rows.values())
+
+
+def search_archive_articles(query="", period="", source="", channel="", epu_only=True, limit=40):
+    """Read-only parameterized search across all archived articles in SQLite."""
+    clean_q = str(query or "").strip()[:80]
+    clean_period = str(period or "").strip()
+    if clean_period and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", clean_period):
+        clean_period = ""
+    clean_source = str(source or "").strip()
+    if clean_source and clean_source not in SOURCES:
+        clean_source = ""
+    clean_channel = str(channel or "").strip().lower()
+    if clean_channel and clean_channel not in POLICY_CHANNEL_KEYS:
+        clean_channel = ""
+    safe_limit = max(1, min(50, int(limit or 40)))
+    min_period = _min_archive_period()
+
+    clauses = ["period >= ?"]
+    params = [min_period]
+    if epu_only:
+        clauses.append("is_epu = 1")
+    if clean_period:
+        clauses.append("period = ?")
+        params.append(clean_period)
+    if clean_source:
+        clauses.append("source = ?")
+        params.append(clean_source)
+    if clean_q:
+        like_pat = f"%{clean_q.lower()}%"
+        clauses.append("(LOWER(title) LIKE ? OR LOWER(text) LIKE ?)")
+        params.extend([like_pat, like_pat])
+
+    sql_limit = 250 if clean_channel else safe_limit
+    where_sql = " AND ".join(clauses)
+    with closing(connect_archive()) as db:
+        total_archive = db.execute(
+            "SELECT COUNT(*) FROM articles WHERE period >= ?",
+            (min_period,),
+        ).fetchone()[0]
+        matched_rows = db.execute(
+            f"SELECT period, source, title, url, text, text_kind, is_epu, captured_at "
+            f"FROM articles WHERE {where_sql} "
+            f"ORDER BY period DESC, (text_kind = 'full') DESC, captured_at DESC LIMIT ?",
+            (*params, sql_limit),
+        ).fetchall()
+
+    results = []
+    for per, src, title, article_url, text, text_kind, is_epu_val, _cap in matched_rows:
+        ch_list = extract_policy_channels(text)
+        if clean_channel and clean_channel not in ch_list:
+            continue
+        terms = extract_epu_terms(text)
+        safe_url = article_url if isinstance(article_url, str) and article_url.startswith("https://") else ""
+        clean_body = re.sub(r"\s+", " ", (text or "")).strip()
+        title_clean = (title or "").strip()
+        excerpt_src = (
+            clean_body[len(title_clean):].lstrip(" .:-—")
+            if title_clean and clean_body.lower().startswith(title_clean.lower())
+            else clean_body
+        )
+        snippet = excerpt_src[:200].rstrip()
+        if len(excerpt_src) > 200:
+            snippet += "…"
+        results.append({
+            "period": per,
+            "source": src,
+            "title": title_clean[:160],
+            "url": safe_url,
+            "snippet": snippet,
+            "text_kind": text_kind,
+            "is_epu": bool(is_epu_val),
+            "channels": ch_list,
+            "economy": terms["economy"][:6],
+            "policy": terms["policy"][:6],
+            "uncertainty": terms["uncertainty"][:6],
+        })
+        if len(results) >= safe_limit:
+            break
+    return {
+        "ok": True,
+        "available": True,
+        "archive_articles_total": int(total_archive),
+        "total_matched": len(results),
+        "count": len(results),
+        "filters": {
+            "q": clean_q, "period": clean_period, "source": clean_source,
+            "channel": clean_channel, "epu_only": bool(epu_only), "limit": safe_limit,
+        },
+        "articles": results,
+    }
 
 
 def _clean_env_value(raw_value):
@@ -1574,6 +1718,39 @@ def _parse_backfill_cli_args(args):
     return start_period, end_period, pages, sources
 
 
+def _parse_search_cli_args(args):
+    q = ""
+    period = ""
+    source = ""
+    channel = ""
+    epu_only = True
+    limit = 40
+    idx = 0
+    while idx < len(args):
+        flag = args[idx]
+        if flag == "--q" and idx + 1 < len(args):
+            q = args[idx + 1]
+            idx += 2
+        elif flag == "--period" and idx + 1 < len(args):
+            period = args[idx + 1]
+            idx += 2
+        elif flag == "--source" and idx + 1 < len(args):
+            source = args[idx + 1]
+            idx += 2
+        elif flag == "--channel" and idx + 1 < len(args):
+            channel = args[idx + 1]
+            idx += 2
+        elif flag == "--limit" and idx + 1 < len(args):
+            limit = int(args[idx + 1])
+            idx += 2
+        elif flag == "--all":
+            epu_only = False
+            idx += 1
+        else:
+            raise SystemExit(f"Unknown search argument: {flag}")
+    return q, period, source, channel, epu_only, limit
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["collect"]:
         collect_and_sync()
@@ -1583,5 +1760,10 @@ if __name__ == "__main__":
         start_p, end_p, pages_n, srcs = _parse_backfill_cli_args(sys.argv[2:])
         result = backfill_archive(start_period=start_p, end_period=end_p, max_pages_per_month=pages_n, sources=srcs)
         print(json.dumps(result, allow_nan=False))
+    elif len(sys.argv) >= 2 and sys.argv[1] == "search":
+        q, per, src, ch, epu_only, lim = _parse_search_cli_args(sys.argv[2:])
+        print(json.dumps(search_archive_articles(
+            query=q, period=per, source=src, channel=ch, epu_only=epu_only, limit=lim,
+        ), allow_nan=False))
     else:
-        raise SystemExit("Usage: epu_collector.py collect|read|backfill [--start YYYY-MM] [--end YYYY-MM] [--pages N]")
+        raise SystemExit("Usage: epu_collector.py collect|read|backfill|search ...")

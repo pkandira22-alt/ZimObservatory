@@ -764,6 +764,108 @@ class EpuSampleTests(unittest.TestCase):
         self.assertIn("IPEC mandates cyber and crisis resilience plans", sample_titles)
         self.assertIn("Middle East tensions squeeze Proplastics supply chain", sample_titles)
 
+    def test_categorical_policy_channels_and_archive_search(self):
+        channels = epu.extract_policy_channels(
+            "RBZ raises interest rate amid ZiG exchange rate volatility and Treasury budget tax deficit"
+        )
+        self.assertIn("monetary", channels)
+        self.assertIn("currency", channels)
+        self.assertIn("fiscal", channels)
+
+        cat = epu.compute_categorical_series(
+            {
+                "2026-01": {"_epu_total": 4, "monetary": 2, "currency": 2, "fiscal": 1, "trade": 0, "regulatory": 1},
+                "2026-02": {"_epu_total": 6, "monetary": 4, "currency": 1, "fiscal": 2, "trade": 1, "regulatory": 0},
+            },
+            {"2026-01": 100, "2026-02": 100},
+        )
+        self.assertEqual(len(cat["channels"]), 5)
+        self.assertEqual(len(cat["series"]), 2)
+        self.assertGreater(cat["series"][1]["channels"]["monetary"]["index"], 100.0)
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"EPU_ARCHIVE_DIR": directory}):
+                db = collector.connect_archive()
+                now = "2026-05-10T10:00:00+00:00"
+                db.execute(
+                    "INSERT INTO articles (id, source, period, title, url, text, text_kind, is_epu, captured_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    ("fp-1", "NewsDay", "2026-05", "RBZ holds ZiG interest rates amid inflation risk",
+                     "https://www.newsday.co.zw/a1",
+                     "Reserve Bank central bank monetary policy keeps ZiG currency interest rate steady amid inflation uncertainty.",
+                     "full", 1, now),
+                )
+                db.execute(
+                    "INSERT INTO articles (id, source, period, title, url, text, text_kind, is_epu, captured_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    ("fp-2", "The Chronicle", "2026-05", "Parliament debates lithium mining royalty decree",
+                     "https://www.pressreader.com/a2",
+                     "Parliament legislation and statutory instrument on lithium mining royalties trigger industry risk concerns.",
+                     "full", 1, now),
+                )
+                db.commit()
+                db.close()
+
+                archive, _ = collector.load_archive()
+                self.assertIn("categorical_epu", archive)
+                self.assertEqual(len(archive["categorical_epu"]["channels"]), 5)
+
+                res_ch = collector.search_archive_articles(channel="regulatory")
+                self.assertTrue(res_ch["ok"])
+                self.assertEqual(res_ch["count"], 1)
+                self.assertEqual(res_ch["articles"][0]["source"], "The Chronicle")
+
+                res_q = collector.search_archive_articles(query="ZiG", period="2026-05")
+                self.assertEqual(res_q["count"], 1)
+                self.assertIn("currency", res_q["articles"][0]["channels"])
+
+    def test_auto_backfill_prioritizes_2026_deep_actuals_and_2025_zimpapers(self):
+        calls = []
+
+        def fake_backfill(db, period, max_pages_per_month=1, sources=None, now=None):
+            calls.append((period, max_pages_per_month, sources))
+            return {"articles_added": 5, "articles_upgraded": 0}
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {
+                "EPU_ARCHIVE_DIR": directory,
+                "EPU_AUTO_HISTORICAL_BACKFILL": "true",
+                "EPU_AUTO_BACKFILL_MONTHS_PER_CYCLE": "3",
+                "EPU_MIN_ARCHIVE_PERIOD": "2025-11",
+            }), patch.object(collector, "backfill_period", side_effect=fake_backfill):
+                db = collector.connect_archive()
+                current_p = collector.datetime.now(collector.timezone.utc).strftime("%Y-%m")
+                # Mark all months between 2025-11 and current_p as having 4 core outlets so only 2026 deep & 2025 Zimpapers trigger
+                for per in collector._iter_periods("2025-11", current_p):
+                    for src in epu.CORE_BBD_SOURCES:
+                        is_shallow_2026 = (per == "2026-04" and src == "NewsDay")
+                        db.execute(
+                            "INSERT OR REPLACE INTO monthly_census "
+                            "(period, source, census_total, full_text_scanned, full_text_epu, is_complete, updated_at) "
+                            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            (per, src, 900 if is_shallow_2026 else 120,
+                             100 if is_shallow_2026 else 120, 5,
+                             0 if is_shallow_2026 else 1, "2026-05-01T00:00:00+00:00"),
+                        )
+                    if per >= "2026-01":
+                        for zsrc in ("The Chronicle", "Business Weekly"):
+                            db.execute(
+                                "INSERT OR REPLACE INTO monthly_census "
+                                "(period, source, census_total, full_text_scanned, full_text_epu, is_complete, updated_at) "
+                                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                (per, zsrc, 80, 80, 4, 1, "2026-05-01T00:00:00+00:00"),
+                            )
+                db.commit()
+                db.close()
+                collector._auto_backfill_sparse_months()
+
+        modes_by_period = {p: (pages, srcs) for p, pages, srcs in calls}
+        self.assertIn("2026-04", modes_by_period)
+        self.assertEqual(modes_by_period["2026-04"][0], 3)
+        self.assertIn("2025-12", modes_by_period)
+        self.assertEqual(modes_by_period["2025-12"][1], ["The Herald", "The Chronicle", "Business Weekly"])
+
 
 if __name__ == "__main__":
     unittest.main()
+

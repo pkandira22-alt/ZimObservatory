@@ -90,6 +90,113 @@ def extract_epu_terms(text):
     }
 
 
+POLICY_CHANNELS = (
+    {
+        "key": "monetary",
+        "label": "Monetary & RBZ Policy",
+        "short": "Monetary / RBZ",
+        "color": "#38BDF8",
+        "pattern": re.compile(
+            r"\b(?:monetary(?:\s+policy)?|rbz|reserve bank|central bank|interest rate\w*|"
+            r"liquidity|statutory reserve\w*|bank rate|mpc|money supply|inflation\w*)\b", re.I
+        ),
+    },
+    {
+        "key": "currency",
+        "label": "Currency & Exchange Rate (ZiG/FX)",
+        "short": "Currency / ZiG",
+        "color": "#F59E0B",
+        "pattern": re.compile(
+            r"\b(?:zig|zwg|currency|exchange rate\w*|forex|foreign currency|devaluat\w*|"
+            r"parallel market|us dollar|usd|dedollaris\w*|de-dollaris\w*|multi-currency|fx)\b", re.I
+        ),
+    },
+    {
+        "key": "fiscal",
+        "label": "Fiscal, Tax & National Budget",
+        "short": "Fiscal / Tax",
+        "color": "#F43F5E",
+        "pattern": re.compile(
+            r"\b(?:fiscal(?:\s+policy)?|budget\w*|tax\w*|vat|imtt|treasury|ministry of finance|"
+            r"deficit\w*|public debt|debt|arrears|zimra|revenue|levy|levies|subsid\w*)\b", re.I
+        ),
+    },
+    {
+        "key": "trade",
+        "label": "Trade, Tariffs & Supply Shocks",
+        "short": "Trade / Supply",
+        "color": "#10B981",
+        "pattern": re.compile(
+            r"\b(?:tariff\w*|customs|import\w*|export\w*|smuggl\w*|trade|sanction\w*|duty|duties|"
+            r"drought\w*|el ni[nñ]o|supply chain\w*|border|comesa|afcfta|sadc)\b", re.I
+        ),
+    },
+    {
+        "key": "regulatory",
+        "label": "Regulatory, Mining & Energy Policy",
+        "short": "Regulatory / Mining",
+        "color": "#A78BFA",
+        "pattern": re.compile(
+            r"\b(?:statutory instrument\w*|s\.?i\.?\s*\d+|regulation\w*|regulatory|legislation|"
+            r"licen[cs]\w*|mining|royalt\w*|lithium|gold|platinum|zesa|electricity|power|"
+            r"energy|compliance|ipec|zacc|gazette\w*|decree\w*)\b", re.I
+        ),
+    },
+)
+POLICY_CHANNEL_KEYS = tuple(ch["key"] for ch in POLICY_CHANNELS)
+
+
+def extract_policy_channels(text):
+    """Return list of Zimbabwe policy channel keys matched in an article."""
+    if not isinstance(text, str) or not text:
+        return []
+    return [ch["key"] for ch in POLICY_CHANNELS if ch["pattern"].search(text)]
+
+
+def compute_categorical_series(period_channel_counts, period_totals):
+    """Compute monthly counts, EPU shares, and Base-100 sub-indices for the 5 BBD policy channels."""
+    periods = sorted(period_totals.keys())
+    raw_shares = {key: {} for key in POLICY_CHANNEL_KEYS}
+    for per in periods:
+        tot = int(period_totals.get(per, 0) or 0)
+        ch_map = period_channel_counts.get(per) or {}
+        for key in POLICY_CHANNEL_KEYS:
+            cnt = int(ch_map.get(key, 0) or 0)
+            raw_shares[key][per] = (cnt / tot) if tot >= 10 else None
+
+    means = {}
+    for key in POLICY_CHANNEL_KEYS:
+        vals = [v for v in raw_shares[key].values() if v is not None]
+        avg = statistics.mean(vals) if vals else 0.0
+        means[key] = avg if avg > 0 else None
+
+    series = []
+    for per in periods:
+        tot = int(period_totals.get(per, 0) or 0)
+        ch_map = period_channel_counts.get(per) or {}
+        epu_tot = int(ch_map.get("_epu_total", 0) or 0)
+        entry = {"period": per, "total_articles": tot, "epu_articles": epu_tot, "channels": {}}
+        for key in POLICY_CHANNEL_KEYS:
+            cnt = int(ch_map.get(key, 0) or 0)
+            share = raw_shares[key][per]
+            avg = means[key]
+            idx_val = round((share / avg) * 100.0, 2) if (share is not None and avg) else None
+            entry["channels"][key] = {
+                "count": cnt,
+                "share_pct": round((cnt / tot) * 100.0, 2) if tot > 0 else 0.0,
+                "epu_share_pct": round((cnt / epu_tot) * 100.0, 1) if epu_tot > 0 else 0.0,
+                "index": idx_val,
+            }
+        series.append(entry)
+    return {
+        "channels": [
+            {"key": ch["key"], "label": ch["label"], "short": ch["short"], "color": ch["color"]}
+            for ch in POLICY_CHANNELS
+        ],
+        "series": series,
+    }
+
+
 def flag_epu_alerts(rows, spike_threshold=120.0):
     for row in rows:
         value = row.get("epu_value")

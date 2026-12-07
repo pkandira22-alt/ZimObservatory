@@ -93,6 +93,26 @@ app.get('/api/epu-sample', async (_req, res) => {
     return res.status(503).json({ available: false, error: 'Could not load the EPU archive.' });
   }
 });
+app.get('/api/epu-sample/articles', async (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  if (!epuService) {
+    return res.status(503).json({ available: false, error: 'EPU_ARCHIVE_DIR is not configured.' });
+  }
+  try {
+    const result = await epuService.searchArticles({
+      q: req.query.q,
+      period: req.query.period,
+      source: req.query.source,
+      channel: req.query.channel,
+      epuOnly: req.query.epu_only !== 'false' && req.query.epu_only !== '0',
+      limit: req.query.limit,
+    });
+    return res.json(result);
+  } catch (error) {
+    console.error(`Could not search EPU archive: ${error.message}`);
+    return res.status(500).json({ available: false, error: 'Could not search the EPU archive.' });
+  }
+});
 function parseCliFlag(flagName) {
   const idx = process.argv.indexOf(flagName);
   if (idx !== -1 && idx + 1 < process.argv.length) {

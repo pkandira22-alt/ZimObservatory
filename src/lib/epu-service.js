@@ -125,6 +125,28 @@ export function createEpuService({ directory, scriptPath, python = process.platf
     return { ...backfillState };
   }
 
+  function searchArticles({ q = '', period = '', source = '', channel = '', epuOnly = true, limit = 40 } = {}) {
+    const cleanQ = String(q || '').trim().slice(0, 80);
+    const cleanPeriod = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(period || '').trim()) ? String(period).trim() : '';
+    const allowedSources = new Set([
+      'The Herald', 'The Chronicle', 'NewsDay', 'Daily News',
+      'Business Weekly', 'The Financial Gazette', 'Zimbabwe Independent',
+    ]);
+    const cleanSource = allowedSources.has(String(source || '').trim()) ? String(source).trim() : '';
+    const allowedChannels = new Set(['monetary', 'currency', 'fiscal', 'trade', 'regulatory']);
+    const cleanChannel = allowedChannels.has(String(channel || '').trim().toLowerCase())
+      ? String(channel).trim().toLowerCase()
+      : '';
+    const safeLimit = Math.max(1, Math.min(50, Number.parseInt(String(limit || 40), 10) || 40));
+    const args = ['--limit', String(safeLimit)];
+    if (cleanQ) args.push('--q', cleanQ);
+    if (cleanPeriod) args.push('--period', cleanPeriod);
+    if (cleanSource) args.push('--source', cleanSource);
+    if (cleanChannel) args.push('--channel', cleanChannel);
+    if (epuOnly === false || epuOnly === 'false' || epuOnly === '0') args.push('--all');
+    return run('search', 15000, args).then(output => JSON.parse(output));
+  }
+
   function start() {
     const collect = async () => {
       try {
@@ -142,5 +164,5 @@ export function createEpuService({ directory, scriptPath, python = process.platf
   if (!directory || !path.isAbsolute(directory)) {
     throw new Error('EPU_ARCHIVE_DIR must be an absolute directory path.');
   }
-  return { read, start, startBackfill, getBackfillState };
+  return { read, start, startBackfill, getBackfillState, searchArticles };
 }

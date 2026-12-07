@@ -27,3 +27,17 @@ test('backend reports archive errors instead of returning a sample', async () =>
   const service = createEpuService({ directory, scriptPath, python });
   await assert.rejects(service.read(), /EPU read failed/);
 });
+
+test('backend searches stored articles via CLI without shell injection', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'epu-search-'));
+  try {
+    const service = createEpuService({ directory, scriptPath, python });
+    await service.read();
+    const result = await service.searchArticles({ q: 'zig', channel: 'currency', limit: 10 });
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.articles, []);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
