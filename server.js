@@ -863,7 +863,7 @@ const X_MODEL_QUERIES = [
   'Zimbabwe (corruption OR ZACC OR tender OR Mutapa OR ZESA OR mining OR lithium OR gold OR diaspora OR remittances OR protest OR strike OR PVO) -cricket -rugby -football -is:retweet'
 ];
 
-const SOCIAL_NOISE_EXCLUDE_REGEX = /\b(cricket|rugby|football|soccer|chevrons|sables|warriors\s+fc|dynamos|highlanders|caps\s+united|premier\s+soccer|castle\s+lager|world\s+cup|nations\s+cup|one\s+day\s+match|t20|odi|test\s+match|wickets?|innings|overs|balls\s+left|runs\s+off|century\s+for|batting|bowling|match\s+highlights|extended\s+highlights|live\s+fan\s+chat|audio\s+commentar|milton\s+shumba|sikandar\s+raza|brian\s+bennett|blessing\s+muzarabani|sean\s+williams|zimdancehall|sungura|amapiano|official\s+music\s+video|lyric\s+video|gospel\s+song|prophecy|prophet\s+says|sermon|pastor\s+predicts|comedy\s+skit|standup\s+comedy|cooking\s+vlog|travel\s+vlog|backpacking|kino\s+yves|how\s+to\s+buy\s+crypto|buy\s+crypto\s+in\s+zimbabwe|buy\s+usdt|recipe|safari\s+tour|victoria\s+falls\s+hotel|wildlife\s+photography|road\s+traffic\s+accident|fatal\s+road\s+accident|accident\s+update|accident\s+scene|fatal\s+crash|wellness\s+and\s+cancer\s+campaign|prize-winning\s+story|earthmoving\s+equipment|construction\s+machinery|mining\s+equipment|mining\s+machinery|excavators?\s+for\s+sale|bulldozer|heavy\s+machinery\s+supplier)\b/i;
+const SOCIAL_NOISE_EXCLUDE_REGEX = /\b(cricket|rugby|football|soccer|chevrons|sables|warriors\s+fc|dynamos|highlanders|caps\s+united|premier\s+soccer|castle\s+lager|world\s+cup|nations\s+cup|one\s+day\s+match|t20|odi|test\s+match|wickets?|innings|overs|balls\s+left|runs\s+off|century\s+for|batting|bowling|match\s+highlights|extended\s+highlights|live\s+fan\s+chat|audio\s+commentar|milton\s+shumba|sikandar\s+raza|brian\s+bennett|blessing\s+muzarabani|sean\s+williams|zimdancehall|sungura|amapiano|official\s+music\s+video|lyric\s+video|gospel\s+song|prophecy|prophet\s+says|prophet\s+angel|sermon|pastor\s+predicts|bbl\s+death|hiv\s+healing\s+claims|comedy\s+skit|standup\s+comedy|cooking\s+vlog|travel\s+vlog|backpacking|kino\s+yves|how\s+to\s+buy\s+crypto|buy\s+crypto\s+in\s+zimbabwe|buy\s+usdt|recipe|safari\s+tour|victoria\s+falls\s+hotel|wildlife\s+photography|road\s+traffic\s+accident|fatal\s+road\s+accident|accident\s+update|accident\s+scene|fatal\s+crash|wellness\s+and\s+cancer\s+campaign|prize-winning\s+story|earthmoving\s+equipment|construction\s+machinery|mining\s+equipment|mining\s+machinery|excavators?\s+for\s+sale|bulldozer|heavy\s+machinery\s+supplier|vatsvodana|murume\s+wangu|huroyi|ndiri\s+hure|pfambi|chibharo|kubva\s+pakukumbira|zpcs\s+famiy|famiy\s+week|celebrity\s+gossip|breakup\s+drama|love\s+triangle|cheating\s+husband|cheating\s+wife)\b/i;
 
 const MODEL_RELEVANCE_REGEX = /\b(zanu[\s-]?pf|zanupf|zanu|mnangagwa|chiwenga|mohadi|chamisa|ccc|mdc|mwonzora|tshabangu|politburo|central\s+committee|presidium|factionalism|succession|lacoste|g40|ruling\s+party|shadow\s+cabinet|parliament|parlzim|hansard|national\s+assembly|senate|speaker\s+of\s+parliament|portfolio\s+committee|public\s+accounts\s+committee|order\s+paper|constitution|constitutional|constitutionalism|cab3|2030|vision\s+2030|term\s+extension|term\s+limit|amendment|referendum|cabinet|minister|ministry|executive|presidency|state\s+house|government|regime|hegemony|authoritarian|autocracy|opposition|coalition|election|electoral|by-election|harmonised\s+elections?|delimitation|voter\s+roll|voter\s+registration|ballot|rigging|electoral\s+reform|zec|sadc|african\s+union|sanctions|zidera|ofac|magnitsky|brics|foreign\s+policy|diplomacy|sovereignty|geopolitics|bilateral|judiciary|judicial|high\s+court|supreme\s+court|constitutional\s+court|magistrate|chief\s+justice|malaba|prosecutor|lawfare|court\s+ruling|court\s+challenge|impeachment|recall|recalls|no\s+confidence|walkout|arrest|arrested|detention|remand|bail|abduction|political\s+prisoner|zrp|police|riot\s+police|military|zdf|army|cio|intelligence|security\s+sector|securitization|militarization|coercion|coercive|war\s+veterans?|geza|mukonori|repression|crackdown|impunity|tear\s+gas|censorship|propaganda|disinformation|misinformation|internet\s+shutdown|throttling|surveillance|cyber\s+bill|pvo\s+bill|pvo\s+act|human\s+rights|civil\s+liberties|democracy|democratic|democratization|rule\s+of\s+law|separation\s+of\s+powers|checks\s+and\s+balances|state\s+capture|devolution|municipality|city\s+council|local\s+authorit|local\s+government|mayor|town\s+clerk|councillor|governor|governance|public\s+administration|policy|bill|statute|statutory\s+instrument|gazette|legislation|lawmaker|mps?|commission\s+of\s+inquiry|economy|economic|economics|political\s+economy|macroeconomic|macroeconomy|zimeconomy|zimbudget|zimpolitics|inflation|hyperinflation|deflation|cpi|zig|zwg|zimdollar|rtgs|bond\s+note|dollarization|de-dollarization|dedollarization|multi[\s-]?currency|mono[\s-]?currency|rbz|reserve\s+bank|central\s+bank|monetary\s+policy|mpc|interest\s+rate|bank\s+rate|liquidity|money\s+supply|gold[\s-]backed|gold\s+reserves|mushayavanhu|mangudya|exchange\s+rate|interbank|willing[\s-]buyer|auction\s+rate|parallel\s+market|black\s+market|forex|foreign\s+currency|foreign\s+exchange|currency|devaluation|depreciation|convertibility|nostro|ecocash|mobile\s+money|banking|commercial\s+bank|microfinance|financial\s+sector|capital\s+controls|capital\s+flight|zse|vfex|stock\s+exchange|bond\s+market|treasury\s+bills?|t[\s-]bills?|treasury|zimtreasury|ministry\s+of\s+finance|budget|national\s+budget|mid[\s-]term\s+budget|budget\s+deficit|budget\s+presentation|finance\s+bill|finance\s+act|appropriation|mthuli|ncube|fiscal|fiscal\s+policy|fiscal\s+space|public\s+finance|public\s+expenditure|expenditure|revenue|debt|public\s+debt|sovereign\s+debt|external\s+debt|domestic\s+debt|debt\s+distress|debt\s+restructuring|arrears|structured\s+dialogue|paris\s+club|imf|staff\s+monitored|article\s+iv|world\s+bank|afdb|afreximbank|zimstat|zimra|tax|taxation|vat|imtt|paye|corporate\s+tax|wealth\s+tax|sugar\s+tax|royalt(?:y|ies)|customs|excise|tariff|tariffs|tollgate|toll\s+fees?|levy|levies|subsidy|subsidies|austerity|ipsas|gdp|recession|stagnation|economic\s+growth|balance\s+of\s+payments|current\s+account|trade\s+deficit|exports?|imports?|fdi|foreign\s+direct\s+investment|investment|trade|zida|industrialization|deindustrialization|manufacturing|capacity\s+utilization|czi|zncc|private\s+sector|smes|formalization|business\s+environment|ok\s+zimbabwe|retail\s+sector|corruption|corrupt|graft|bribery|embezzlement|misappropriation|kickback|patronage|clientelism|nepotism|cronyism|oligarch|tenderpreneur|rent[\s-]seeking|rent\s+extraction|zacc|auditor[\s-]?general|oag|audit\s+report|audit\s+discrepancy|unvouched|tender|praz|procurement|looting|plunder|cartel|monopoly|oligopoly|smuggl|illicit|money\s+laundering|fiu|asset\s+recovery|forfeiture|gold\s+mafia|al\s+jazeera|geo\s+pomona|pomona|drax|tagwirei|sakunda|wicknell|chivayo|sakupwanya|betterbrands|parastatal|parastatals|state[\s-]owned|soe|mutapa|sovereign\s+wealth|zinara|zesa|zetdc|zpc|zupco|netone|telone|econet|starlink|potraz|zbc|gmb|cottco|nssa|cmed|kariba|hwange|air\s+zimbabwe|nrz|zisco(?:steel)?|zcdc|mmcz|fidelity\s+gold|fidelity\s+printers|petrotrade|noic|zera|mining|mine|miners|artisanal|makorokoza|lithium|gold|diamond|diamonds|platinum|chrome|coal|nickel|manhize|dinson|mineral|minerals|beneficiation|concessions?|special\s+grant|marange|chiadzwa|bikita|great\s+dyke|zimplats|mimosa|land\s+reform|land\s+tenure|title\s+deeds?|offer\s+letter|99[\s-]year\s+lease|communal\s+land|resettlement|land\s+grab|land\s+barons?|compensation|agriculture|agrarian|command\s+agriculture|pfumvudza|tobacco|grain|maize|wheat|farmers?|diaspora|remittance|remittances|brain\s+drain|emigration|migration|zep|mukuru|poverty|inequality|unemployment|youth\s+unemployment|informal\s+sector|informal\s+economy|informalization|vendors?|vending|mbare|tuckshops?|civil\s+serv|public\s+sector|salary|salaries|wages|living\s+wage|minimum\s+wage|pension|pensioners|fuel|diesel|petrol|transport\s+fare|kombi|mushikashika|price\s+hike|basic\s+commodities|cost\s+of\s+living|protest|protests|demonstration|strike|strikes|industrial\s+action|job\s+action|go[\s-]slow|stayaway|petition|shutdown|boycott|resistance|uprising|dissent|activis|mobiliz|civic|civil\s+society|grassroots|social\s+movement|trade\s+union|labou?r\s+union|labou?r|zctu|artuz|ptuz|zimta|teachers|nurses|doctors|zhda|zinasu|students|whistleblower|accountability|transparency|chin'ono|hopewell|mahere|sikhala|bhoroma|newshawks|zimlive|openparly|veritas|zlhr|misa|kubatana|crisis\s+coalition|citezw|zimrights|heal\s+zimbabwe|zesn|load\s+shedding|power\s+cut|blackout|electricity|energy\s+tariff|energy\s+crisis|water\s+crisis|water\s+rationing|borehole|sewer|sewage|refuse\s+collection|service\s+delivery|potholes|road\s+rehab|rates|cholera|typhoid|hospital|healthcare|clinic|maternity|drug\s+shortage|parirenyatwa|mpilo|school\s+fees|school|education|demolition|demolitions|eviction|evictions|housing|drought|el\s+nino|famine|hunger|food\s+security|food\s+aid|infrastructure|freedom|liberation|civic\s+space|media\s+freedom|press\s+freedom|journalist|journalists|chitungwiza|epworth|gweru|mutare|masvingo|marondera|kwekwe|kadoma|chinhoyi|bindura|beitbridge|matabeleland|gukurahundi)\b/i;
 
@@ -1016,22 +1016,34 @@ async function fetchYouTubePublicAtomFeeds({ signal, configured = false, fallbac
       if (seenVideoIds.has(item.videoId)) continue;
       seenVideoIds.add(item.videoId);
       const combinedText = `${item.title} ${item.description}`.trim();
-      if (!isModelRelevantSocialItem(combinedText, item.channelTitle || '')) continue;
+      // Mixed-format channels often embed generic political keywords in every video description;
+      // require the video title itself to match model relevance while excluding any tabloid/noise patterns.
+      const isMixedFormatChannel = /(slymediatv|bustop)/i.test(item.channelTitle || '');
+      if (SOCIAL_NOISE_EXCLUDE_REGEX.test(combinedText)) continue;
+      if (isMixedFormatChannel) {
+        if (!isModelRelevantSocialItem(item.title, '')) continue;
+      } else if (!isModelRelevantSocialItem(combinedText, item.channelTitle || '')) {
+        continue;
+      }
       totalViews += item.viewCount;
       totalLikes += item.likeCount;
       if (item.channelTitle) uniqueChannels.add(item.channelTitle);
 
       const cleanTags = (item.hashtags || []).filter(isModelRelevantHashtag);
       posts.push({
-        text: combinedText,
+        text: item.title || combinedText,
+        description: item.description || '',
         createdAt: item.publishedAt,
         url: item.url,
         platform: 'YouTube',
+        feedName: 'YouTube',
+        author: item.channelTitle,
         title: item.title,
         channelTitle: item.channelTitle,
         viewCount: item.viewCount,
         likeCount: item.likeCount,
-        commentCount: 0
+        commentCount: 0,
+        hashtags: cleanTags
       });
       videos.push({
         videoId: item.videoId,
@@ -1709,9 +1721,11 @@ async function fetchSocialSourceInternal(feed, { cacheTtl, cached }) {
             : String(item.url || '');
           posts.push({
             text,
+            title: rawTitle.replace(/\s+/g, ' ').trim(),
             createdAt,
             url: rawUrl,
             platform: feed.platform,
+            feedName: feed.name,
             subreddit: String(item.subreddit || 'Zimbabwe'),
             author: String(item.author || ''),
             upvotes: parseNonNegativeInt(item.upvotes ?? item.score ?? 0),
@@ -1777,11 +1791,21 @@ async function fetchSocialSourceInternal(feed, { cacheTtl, cached }) {
         for (const item of items) {
           const text = item.record?.text || '';
           if (!isModelRelevantSocialItem(text)) continue;
+          const handle = String(item.author?.handle || '').trim();
+          const uriMatch = String(item.uri || '').match(/\/app\.bsky\.feed\.post\/([A-Za-z0-9_-]+)$/);
+          const webUrl = handle && uriMatch
+            ? `https://bsky.app/profile/${encodeURIComponent(handle)}/post/${encodeURIComponent(uriMatch[1])}`
+            : '';
           posts.push({
             text,
             createdAt: item.record?.createdAt || '',
-            url: item.uri || '',
-            platform: feed.platform
+            url: webUrl || item.uri || '',
+            platform: feed.platform,
+            feedName: feed.name,
+            author: handle ? `@${handle}` : String(item.author?.displayName || 'Bluesky'),
+            likeCount: parseNonNegativeInt(item.likeCount ?? 0),
+            repostCount: parseNonNegativeInt(item.repostCount ?? 0),
+            replyCount: parseNonNegativeInt(item.replyCount ?? 0)
           });
         }
       } else if (feed.type === 'mastodon') {
@@ -1789,17 +1813,27 @@ async function fetchSocialSourceInternal(feed, { cacheTtl, cached }) {
           for (const item of payloadData) {
             const plainText = decodeXmlEntities((item.content || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
             if (!isModelRelevantSocialItem(plainText)) continue;
+            const acct = String(item.account?.acct || item.account?.username || '').trim();
             posts.push({
               text: plainText,
               createdAt: item.created_at || '',
               url: item.url || '',
-              platform: feed.platform
+              platform: feed.platform,
+              feedName: feed.name,
+              author: acct ? `@${acct}` : String(item.account?.display_name || 'Mastodon'),
+              likeCount: parseNonNegativeInt(item.favourites_count ?? 0),
+              repostCount: parseNonNegativeInt(item.reblogs_count ?? 0),
+              replyCount: parseNonNegativeInt(item.replies_count ?? 0)
             });
           }
         }
       } else if (feed.type === 'reddit') {
         if (payloadText) {
-          posts.push(...parseRedditAtomFeed(payloadText).filter(item => isModelRelevantSocialItem(item.text)));
+          posts.push(
+            ...parseRedditAtomFeed(payloadText)
+              .filter(item => isModelRelevantSocialItem(item.text))
+              .map(item => ({ ...item, feedName: feed.name }))
+          );
         } else {
           for (const child of payloadData?.data?.children || []) {
             const item = child.data;
@@ -1808,9 +1842,15 @@ async function fetchSocialSourceInternal(feed, { cacheTtl, cached }) {
             if (!isModelRelevantSocialItem(text)) continue;
             posts.push({
               text,
+              title: decodeXmlEntities(String(item.title || '')).replace(/\s+/g, ' ').trim(),
               createdAt: item.created_utc ? new Date(item.created_utc * 1000).toISOString() : '',
               url: item.permalink ? `https://www.reddit.com${item.permalink}` : '',
-              platform: feed.platform
+              platform: feed.platform,
+              feedName: feed.name,
+              subreddit: String(item.subreddit || 'Zimbabwe'),
+              author: String(item.author || ''),
+              upvotes: parseNonNegativeInt(item.ups ?? item.score ?? 0),
+              comments: parseNonNegativeInt(item.num_comments ?? 0)
             });
           }
         }
@@ -1962,6 +2002,41 @@ async function getSocialHashtagTrendsInternal({ forceRefresh = false } = {}) {
   ];
 
   const results = await Promise.all(feeds.map(feed => fetchSocialSource(feed, { forceRefresh })));
+  const THEME_DEFS = [
+    {
+      id: 'economy',
+      label: 'Economy & FX',
+      regex: /\b(zig|zwg|rbz|reserve\s+bank|central\s+bank|inflation|cpi|monetary|interest\s+rate|exchange\s+rate|forex|dollariz|treasury|budget|mthuli|zimra|tax|vat|imtt|debt|arrears|imf|world\s+bank|fiscal|austerity|gdp|zse|vfex|banking|liquidity|economy|economic|tariff|subsidy)\b/i
+    },
+    {
+      id: 'governance',
+      label: 'Governance & ParlZim',
+      regex: /\b(parliament|parlzim|hansard|zanu|mnangagwa|chiwenga|chamisa|ccc|constitution|cab3|2030|term\s+extension|succession|politburo|election|by-election|zec|sadc|judiciary|court|cabinet|minister|opposition|legislation|bill|gazette|devolution|city\s+council|municipality|governance)\b/i
+    },
+    {
+      id: 'corruption',
+      label: 'Corruption & ZACC',
+      regex: /\b(corruption|corrupt|zacc|auditor[\s-]?general|oag|tender|procurement|praz|mutapa|looting|cartel|smuggl|illicit|gold\s+mafia|tagwirei|chivayo|wicknell|sakunda|geo\s+pomona|graft|bribery|embezzlement|clientelism|patronage|state\s+capture)\b/i
+    },
+    {
+      id: 'mining',
+      label: 'Mining & Energy',
+      regex: /\b(mining|mine|miners|lithium|gold|diamond|platinum|chrome|manhize|mineral|concession|zesa|zetdc|kariba|hwange|load\s+shedding|power\s+cut|electricity|blackout|energy|land\s+reform|title\s+deed|agriculture|tobacco|maize|drought|farmers?)\b/i
+    },
+    {
+      id: 'civic',
+      label: 'Civic & Livelihoods',
+      regex: /\b(protest|strike|stayaway|resistance|human\s+rights|pvo\s+bill|zctu|teachers|nurses|doctors|civil\s+serv|wages|salaries|diaspora|remittances|unemployment|vendors|informal|cost\s+of\s+living|water\s+crisis|hospital|healthcare|school\s+fees|demolitions|evictions|activis|civil\s+society|journalist|press\s+freedom)\b/i
+    }
+  ];
+  const classifyPostTheme = (text, feedName = '') => {
+    const sample = `${text || ''} ${feedName || ''}`;
+    for (const def of THEME_DEFS) {
+      if (def.regex.test(sample)) return def.id;
+    }
+    return 'general';
+  };
+
   const seen = new Set();
   const posts = [];
   for (const feed of results) {
@@ -1973,27 +2048,133 @@ async function getSocialHashtagTrendsInternal({ forceRefresh = false } = {}) {
       seen.add(id);
       const createdAt = post.createdAt ? new Date(post.createdAt) : null;
       if (!createdAt || Number.isNaN(createdAt.getTime())) continue;
-      posts.push({ ...post, createdAt });
+      const feedName = post.feedName || feed.name || post.platform;
+      const theme = classifyPostTheme(`${post.title || ''} ${post.text || ''}`, feedName);
+      posts.push({ ...post, feedName, theme, createdAt });
     }
   }
 
   const tagCounts = new Map();
+  const themeCounts = new Map([
+    ['economy', 0],
+    ['governance', 0],
+    ['corruption', 0],
+    ['mining', 0],
+    ['civic', 0],
+    ['general', 0]
+  ]);
+  const platformCounts = new Map();
+
   for (const post of posts) {
-    for (const match of new Set(post.text.match(HASHTAG_REGEX) || [])) {
+    themeCounts.set(post.theme, (themeCounts.get(post.theme) || 0) + 1);
+    platformCounts.set(post.platform, (platformCounts.get(post.platform) || 0) + 1);
+    const tagSourceText = `${post.text || ''} ${Array.isArray(post.hashtags) ? post.hashtags.join(' ') : ''}`;
+    for (const match of new Set(tagSourceText.match(HASHTAG_REGEX) || [])) {
       if (!isModelRelevantHashtag(match)) continue;
       const key = match.toLowerCase();
       if (!tagCounts.has(key)) {
-        tagCounts.set(key, { tag: match, mentions: 0, platforms: {} });
+        tagCounts.set(key, { tag: match, mentions: 0, platforms: {}, themes: {} });
       }
       const entry = tagCounts.get(key);
       entry.mentions++;
       entry.platforms[post.platform] = (entry.platforms[post.platform] || 0) + 1;
+      entry.themes[post.theme] = (entry.themes[post.theme] || 0) + 1;
     }
   }
 
   const hashtags = [...tagCounts.values()]
     .sort((a, b) => b.mentions - a.mentions || a.tag.localeCompare(b.tag))
-    .slice(0, 50);
+    .slice(0, 50)
+    .map(entry => {
+      const topTheme = Object.entries(entry.themes || {})
+        .sort((a, b) => b[1] - a[1])[0]?.[0] || 'general';
+      return {
+        tag: entry.tag,
+        mentions: entry.mentions,
+        platforms: entry.platforms,
+        theme: topTheme
+      };
+    });
+
+  const totalPostsSafe = Math.max(1, posts.length);
+  const themeLabelMap = {
+    economy: 'Economy & FX',
+    governance: 'Governance & ParlZim',
+    corruption: 'Corruption & ZACC',
+    mining: 'Mining & Energy',
+    civic: 'Civic & Livelihoods',
+    general: 'General Discourse'
+  };
+  const themeBreakdown = [...themeCounts.entries()]
+    .map(([id, count]) => ({
+      id,
+      label: themeLabelMap[id] || id,
+      count,
+      sharePct: Number(((count / totalPostsSafe) * 100).toFixed(1))
+    }))
+    .sort((a, b) => b.count - a.count);
+
+  const platformBreakdown = [...platformCounts.entries()]
+    .map(([platform, count]) => ({
+      platform,
+      count,
+      sharePct: Number(((count / totalPostsSafe) * 100).toFixed(1))
+    }))
+    .sort((a, b) => b.count - a.count);
+
+  const computePostEngagement = (post) => {
+    const views = Number(post.viewCount || 0);
+    const likes = Number(post.likeCount || 0);
+    const reposts = Number(post.repostCount || 0);
+    const comments = Number(post.commentCount || post.replyCount || post.comments || 0);
+    const upvotes = Number(post.upvotes || 0);
+    return Math.max(0, views + likes * 5 + reposts * 8 + upvotes * 6 + comments * 10);
+  };
+
+  // Build balanced multi-platform recentPosts stream (up to 32 per platform, max 140 total)
+  const postsByPlatform = new Map();
+  for (const post of posts) {
+    if (!postsByPlatform.has(post.platform)) postsByPlatform.set(post.platform, []);
+    postsByPlatform.get(post.platform).push(post);
+  }
+  const balancedRecent = [];
+  for (const [, list] of postsByPlatform.entries()) {
+    const sorted = [...list].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+      || computePostEngagement(b) - computePostEngagement(a));
+    balancedRecent.push(...sorted.slice(0, 32));
+  }
+  const recentPosts = balancedRecent
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+      || computePostEngagement(b) - computePostEngagement(a))
+    .slice(0, 140)
+    .map((post, idx) => {
+      const cleanText = String(post.text || post.title || '').replace(/\s+/g, ' ').trim();
+      const postTags = [...new Set((`${cleanText} ${Array.isArray(post.hashtags) ? post.hashtags.join(' ') : ''}`).match(HASHTAG_REGEX) || [])]
+        .filter(isModelRelevantHashtag)
+        .slice(0, 6);
+      const safeUrl = typeof post.url === 'string' && /^https:\/\//i.test(post.url) ? post.url : '';
+      return {
+        id: `${post.platform.toLowerCase()}-${idx}-${post.createdAt.getTime()}`,
+        platform: post.platform,
+        feedName: post.feedName || post.platform,
+        author: String(post.author || post.channelTitle || (post.subreddit ? `r/${post.subreddit}` : post.platform)),
+        title: String(post.title || '').trim() || null,
+        text: cleanText.length > 360 ? `${cleanText.slice(0, 357)}...` : cleanText,
+        url: safeUrl,
+        createdAt: post.createdAt.toISOString(),
+        hashtags: postTags,
+        theme: post.theme,
+        engagement: computePostEngagement(post),
+        metrics: {
+          views: Number(post.viewCount || 0),
+          likes: Number(post.likeCount || 0),
+          reposts: Number(post.repostCount || 0),
+          comments: Number(post.commentCount || post.replyCount || post.comments || 0),
+          upvotes: Number(post.upvotes || 0)
+        }
+      };
+    });
+
   const successfulSources = results.filter(result => !result.failed && !result.stale);
   const sampledPlatforms = [...new Set(successfulSources.map(result => result.platform))];
   
@@ -2072,6 +2253,9 @@ async function getSocialHashtagTrendsInternal({ forceRefresh = false } = {}) {
     sampledPlatforms,
     sources: sourceStatuses,
     hashtags,
+    themeBreakdown,
+    platformBreakdown,
+    recentPosts,
     x: xSummary,
     youtube: youtubeSummary,
     message: sampledPlatforms.length

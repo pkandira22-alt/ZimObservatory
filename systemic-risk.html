@@ -314,22 +314,28 @@
         </section>
 
         <!-- Social Media Trends -->
-        <section id="social-youtube-section" class="bg-cardbg/90 backdrop-blur border border-rose-500/30 rounded-xl p-6 shadow-lg space-y-5">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <section id="social-youtube-section" class="bg-cardbg/90 backdrop-blur border border-slate-700/80 rounded-xl p-6 shadow-lg space-y-5">
+            <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
                 <div>
-                    <h3 class="text-lg font-bold text-white">Social Media Trends</h3>
-                    <p id="social-youtube-subtitle" class="text-xs text-slate-400">Real-time Zimbabwe social media discourse across X, YouTube, Bluesky &amp; Mastodon (feeding the Bayesian social-volume posterior)</p>
+                    <h3 class="text-lg font-bold text-white">Social Media Trends &amp; Discourse Explorer</h3>
+                    <p id="social-youtube-subtitle" class="text-xs text-slate-400 mt-0.5">Interactive Zimbabwe political-economy discourse across Bluesky, X, YouTube, Mastodon &amp; Reddit feeding the Bayesian social-volume posterior</p>
                 </div>
-                <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <div class="flex flex-wrap items-center gap-2 self-start">
                     <select id="sr-social-platform-filter" aria-label="Filter Social Media Trends by platform" class="text-xs font-semibold px-2.5 py-1.5 rounded-md border border-slate-700 bg-slate-900 text-slate-200 focus:border-sky-400 focus:outline-none cursor-pointer">
                         <option value="all" selected>Platform: All</option>
-                        <option value="YouTube">Platform: YouTube</option>
-                        <option value="X">Platform: X</option>
                         <option value="Bluesky">Platform: Bluesky</option>
+                        <option value="X">Platform: X</option>
+                        <option value="YouTube">Platform: YouTube</option>
                         <option value="Mastodon">Platform: Mastodon</option>
                         <option value="Reddit">Platform: Reddit</option>
                     </select>
-                    <span id="youtube-tracker-badge" class="text-xs font-mono tabular-nums px-3 py-1.5 rounded-md border border-slate-700 bg-slate-900 text-slate-300">
+                    <button type="button" id="sr-social-refresh-btn" class="text-xs font-semibold px-3 py-1.5 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 hover:border-sky-400/60 text-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0">
+                        Refresh Feeds
+                    </button>
+                    <button type="button" id="sr-social-export-csv" class="text-xs font-semibold px-3 py-1.5 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 hover:border-emerald-400/60 text-emerald-300 transition-colors cursor-pointer whitespace-nowrap shrink-0">
+                        Export CSV
+                    </button>
+                    <span id="youtube-tracker-badge" class="text-xs font-mono tabular-nums text-slate-300 pl-1">
                         Syncing Social Media Trends...
                     </span>
                 </div>
@@ -338,15 +344,55 @@
             <div id="social-youtube-metrics" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
             <p id="sr-social-history" class="text-xs text-slate-400"></p>
 
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div class="bg-slate-900/60 border border-slate-800/80 rounded-lg p-4 space-y-3">
-                    <div class="text-xs font-semibold uppercase tracking-wider text-sky-300">Connected Feeds</div>
-                    <div id="sr-social-sources" class="flex flex-wrap gap-2"></div>
+            <!-- Interactive Search, Theme Filter & Active Selection Bar -->
+            <div class="bg-slate-900/70 border border-slate-800 rounded-lg p-3.5 space-y-3">
+                <div class="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center">
+                    <div class="relative flex-1 min-w-[200px]">
+                        <input
+                            type="search"
+                            id="sr-social-search"
+                            placeholder="Search posts, #hashtags, channels, or authors (e.g. ZiG, ZACC, parliament, RBZ)..."
+                            aria-label="Search social media posts and hashtags"
+                            class="w-full text-xs px-3 py-2 pr-16 rounded-md border border-slate-700 bg-slate-950 text-slate-100 placeholder-slate-500 focus:border-sky-400 focus:outline-none"
+                        />
+                        <button type="button" id="sr-social-search-clear" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-medium px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:text-white cursor-pointer">
+                            Clear
+                        </button>
+                    </div>
+                    <div id="sr-social-theme-tabs" role="tablist" aria-label="Filter by political-economy theme" class="flex flex-wrap items-center gap-1 p-1 bg-slate-950/90 border border-slate-800 rounded-lg"></div>
+                </div>
+                <div id="sr-social-active-filters" class="hidden flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80 text-xs">
+                    <div id="sr-social-active-summary" class="text-slate-300"></div>
+                    <button type="button" id="sr-social-reset-filters" class="text-xs font-semibold text-sky-300 hover:text-sky-200 underline underline-offset-2 cursor-pointer whitespace-nowrap">
+                        Reset all filters
+                    </button>
+                </div>
+            </div>
 
-                    <div class="pt-2 border-t border-slate-800/80 space-y-2">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                <!-- Left Rail: Theme Share, Clickable Feeds & Ranked Hashtags -->
+                <div class="lg:col-span-5 bg-slate-900/60 border border-slate-800/80 rounded-lg p-4 space-y-4">
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-semibold text-slate-200">Discourse Theme Share</span>
+                            <span id="sr-theme-total-note" class="text-[11px] font-mono tabular-nums text-slate-400"></span>
+                        </div>
+                        <div id="sr-theme-bar" class="h-2 w-full rounded-full overflow-hidden bg-slate-800 flex"></div>
+                        <div id="sr-theme-breakdown" class="grid grid-cols-2 gap-1.5 pt-1"></div>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-800/80 space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-semibold text-slate-200">Connected Feeds</span>
+                            <span class="text-[11px] text-slate-400">Click any feed to filter</span>
+                        </div>
+                        <div id="sr-social-sources" class="flex flex-wrap gap-1.5"></div>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-800/80 space-y-2">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-xs font-semibold uppercase tracking-wider text-sky-300">
-                                Ranked Zimbabwe Hashtags <span id="sr-hashtag-count" class="text-slate-400 font-mono"></span>
+                            <span class="text-xs font-semibold text-slate-200">
+                                Ranked Zimbabwe Hashtags <span id="sr-hashtag-count" class="text-slate-400 font-mono tabular-nums"></span>
                             </span>
                             <select id="sr-hashtag-rank" aria-label="Rank Zimbabwe hashtags" class="text-[11px] font-semibold px-2 py-1 rounded border border-slate-700 bg-slate-950 text-slate-200 focus:border-sky-400 focus:outline-none cursor-pointer">
                                 <option value="mentions" selected>Rank: Most Mentions</option>
@@ -354,37 +400,71 @@
                                 <option value="alpha">Rank: A–Z</option>
                             </select>
                         </div>
-                        <div id="sr-social-hashtags" class="max-h-48 overflow-y-auto pr-1 space-y-1.5"></div>
-                    </div>
-
-                    <div id="sr-x-card" class="pt-3 border-t border-slate-800/80 space-y-2">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-200">
-                                Recent Live X Posts (Zimbabwe) <span id="sr-x-count" class="text-slate-400 font-mono"></span>
-                            </span>
-                            <select id="sr-x-rank" aria-label="Rank live X posts" class="text-[11px] font-semibold px-2 py-1 rounded border border-slate-700 bg-slate-950 text-slate-200 focus:border-sky-400 focus:outline-none cursor-pointer">
-                                <option value="latest" selected>Rank: Latest First</option>
-                                <option value="hashtags">Rank: Most Hashtags</option>
-                                <option value="alpha">Rank: A–Z</option>
-                            </select>
-                        </div>
-                        <div id="sr-x-posts" class="max-h-72 overflow-y-auto pr-1 space-y-2"></div>
+                        <div id="sr-social-hashtags" class="max-h-64 overflow-y-auto pr-1 space-y-1.5"></div>
                     </div>
                 </div>
-                <div id="sr-yt-card" class="bg-slate-900/60 border border-slate-800/80 rounded-lg p-4 space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="text-xs font-semibold uppercase tracking-wider text-rose-300">
-                            Recent Live YouTube Videos (Zimbabwe) <span id="sr-yt-count" class="text-slate-400 font-mono"></span>
-                        </span>
-                        <select id="sr-yt-rank" aria-label="Rank live YouTube videos" class="text-[11px] font-semibold px-2 py-1 rounded border border-slate-700 bg-slate-950 text-slate-200 focus:border-rose-400 focus:outline-none cursor-pointer">
-                            <option value="engagement" selected>Rank: Engagement</option>
-                            <option value="views">Rank: Most Viewed</option>
-                            <option value="likes">Rank: Most Liked</option>
-                            <option value="comments">Rank: Most Discussed</option>
-                            <option value="latest">Rank: Latest Upload</option>
+
+                <!-- Right Workspace: Inspector + Unified Multi-Platform Stream Explorer -->
+                <div class="lg:col-span-7 bg-slate-900/60 border border-slate-800/80 rounded-lg p-4 space-y-3">
+                    <!-- Inline Signal Inspector Drawer (opens when user clicks a post/video) -->
+                    <div id="sr-social-inspector" class="hidden bg-slate-950/90 border border-sky-500/40 rounded-lg p-3.5 space-y-2.5">
+                        <div class="flex items-start justify-between gap-3">
+                            <div id="sr-inspector-meta" class="text-[11px] text-slate-400"></div>
+                            <button type="button" id="sr-inspector-close" class="text-xs font-medium text-slate-400 hover:text-white px-2 py-0.5 rounded bg-slate-800/80 cursor-pointer shrink-0">
+                                Close
+                            </button>
+                        </div>
+                        <div id="sr-inspector-title" class="text-sm font-semibold text-white leading-snug"></div>
+                        <p id="sr-inspector-body" class="text-xs text-slate-300 leading-relaxed"></p>
+                        <div id="sr-inspector-tags" class="flex flex-wrap gap-1.5"></div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                            <div id="sr-inspector-metrics" class="text-[11px] font-mono tabular-nums text-sky-300"></div>
+                            <div class="flex items-center gap-2">
+                                <button type="button" id="sr-inspector-copy" class="text-[11px] font-semibold px-2.5 py-1 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 cursor-pointer">
+                                    Copy Citation
+                                </button>
+                                <a id="sr-inspector-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-[11px] font-semibold px-2.5 py-1 rounded border border-sky-500/50 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 transition-colors">
+                                    Open Original Source ↗
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+                        <div id="sr-stream-mode-tabs" role="tablist" aria-label="Select social stream view" class="flex flex-wrap items-center gap-1 p-1 bg-slate-950/90 border border-slate-800 rounded-lg">
+                            <button type="button" data-stream-mode="all" class="px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap">
+                                All Streams <span id="sr-all-count" class="font-mono tabular-nums opacity-80"></span>
+                            </button>
+                            <button type="button" data-stream-mode="X" class="px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap">
+                                X <span id="sr-x-count" class="font-mono tabular-nums opacity-80"></span>
+                            </button>
+                            <button type="button" data-stream-mode="YouTube" class="px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap">
+                                YouTube <span id="sr-yt-count" class="font-mono tabular-nums opacity-80"></span>
+                            </button>
+                            <button type="button" data-stream-mode="Bluesky" class="px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap">
+                                Bluesky <span id="sr-bsky-count" class="font-mono tabular-nums opacity-80"></span>
+                            </button>
+                            <button type="button" data-stream-mode="Mastodon" class="px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap">
+                                Mastodon <span id="sr-masto-count" class="font-mono tabular-nums opacity-80"></span>
+                            </button>
+                            <button type="button" data-stream-mode="Reddit" class="px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap">
+                                Reddit <span id="sr-reddit-count" class="font-mono tabular-nums opacity-80"></span>
+                            </button>
+                        </div>
+                        <select id="sr-stream-sort" aria-label="Sort social stream" class="text-[11px] font-semibold px-2.5 py-1.5 rounded border border-slate-700 bg-slate-950 text-slate-200 focus:border-sky-400 focus:outline-none cursor-pointer">
+                            <option value="latest" selected>Sort: Latest First</option>
+                            <option value="engagement">Sort: Top Engagement</option>
+                            <option value="hashtags">Sort: Most Hashtags</option>
+                            <option value="alpha">Sort: A–Z</option>
                         </select>
                     </div>
-                    <div id="sr-youtube-videos" class="max-h-[520px] overflow-y-auto pr-1 space-y-2"></div>
+
+                    <div id="sr-stream-status-line" class="text-[11px] text-slate-400 flex items-center justify-between gap-2">
+                        <span>Click any item to inspect full details, theme classification, and source link.</span>
+                        <span id="sr-stream-showing" class="font-mono tabular-nums text-slate-300"></span>
+                    </div>
+
+                    <div id="sr-unified-stream" class="max-h-[540px] overflow-y-auto pr-1 space-y-2"></div>
                 </div>
             </div>
         </section>
@@ -1031,28 +1111,360 @@
 
         let latestSrSocialPayload = null;
         let srSocialControlsBound = false;
+        const srSocialState = {
+            platform: 'all',
+            feedName: '',
+            theme: 'all',
+            hashtag: '',
+            query: '',
+            sort: 'latest',
+            hashtagRank: 'mentions',
+            selectedPostId: ''
+        };
+
+        const SR_SOCIAL_THEME_META = {
+            all: { label: 'All Themes', barCls: 'bg-slate-500', textCls: 'text-slate-300' },
+            economy: { label: 'Economy & FX', barCls: 'bg-sky-400', textCls: 'text-sky-300' },
+            governance: { label: 'Governance & ParlZim', barCls: 'bg-indigo-400', textCls: 'text-indigo-300' },
+            corruption: { label: 'Corruption & ZACC', barCls: 'bg-amber-400', textCls: 'text-amber-300' },
+            mining: { label: 'Mining & Energy', barCls: 'bg-emerald-400', textCls: 'text-emerald-300' },
+            civic: { label: 'Civic & Livelihoods', barCls: 'bg-rose-400', textCls: 'text-rose-300' },
+            general: { label: 'General Discourse', barCls: 'bg-slate-400', textCls: 'text-slate-400' }
+        };
+
+        function isSafeSocialExternalUrl(url) {
+            if (typeof url !== 'string' || !url.trim()) return false;
+            try {
+                const parsed = new URL(url.trim());
+                if (parsed.protocol !== 'https:') return false;
+                const host = parsed.hostname.toLowerCase();
+                if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local')) return false;
+                return true;
+            } catch {
+                return false;
+            }
+        }
 
         function createSrRankBadge(rank) {
             const el = document.createElement('span');
             el.className = rank <= 3
-                ? 'inline-flex items-center justify-center min-w-[26px] h-5 px-1.5 rounded text-[10px] font-bold font-mono tabular-nums bg-amber-500/15 text-amber-300 border border-amber-500/40 shrink-0'
-                : 'inline-flex items-center justify-center min-w-[26px] h-5 px-1.5 rounded text-[10px] font-bold font-mono tabular-nums bg-slate-800 text-slate-300 border border-slate-700 shrink-0';
+                ? 'inline-flex items-center justify-center min-w-[26px] h-5 px-1.5 rounded text-[10px] font-bold font-mono tabular-nums bg-amber-500/15 text-amber-300 shrink-0'
+                : 'inline-flex items-center justify-center min-w-[26px] h-5 px-1.5 rounded text-[10px] font-bold font-mono tabular-nums bg-slate-800 text-slate-300 shrink-0';
             el.textContent = `#${rank}`;
             return el;
         }
 
+        function normalizeSocialExplorerPosts(social) {
+            const unified = [];
+            const seen = new Set();
+            const addItem = (item) => {
+                if (!item) return;
+                const key = item.url || `${item.platform}:${(item.title || item.text || '').slice(0, 90)}:${item.createdAt || ''}`;
+                if (seen.has(key)) return;
+                seen.add(key);
+                unified.push(item);
+            };
+
+            if (Array.isArray(social.recentPosts) && social.recentPosts.length) {
+                social.recentPosts.forEach(post => addItem({
+                    id: String(post.id || `${post.platform}-${unified.length}`),
+                    platform: post.platform || 'Social',
+                    feedName: post.feedName || post.platform || 'Social',
+                    author: post.author || post.platform || 'Observer',
+                    title: post.title || '',
+                    text: post.text || post.title || '',
+                    url: isSafeSocialExternalUrl(post.url) ? post.url : '',
+                    createdAt: post.createdAt || '',
+                    hashtags: Array.isArray(post.hashtags) ? post.hashtags : [],
+                    theme: post.theme || 'general',
+                    engagement: Number(post.engagement || 0),
+                    metrics: post.metrics || {}
+                }));
+            }
+
+            // Merge x.topPosts and youtube.topVideos as fallbacks if not already present
+            const xTop = social.x?.status === 'connected' && Array.isArray(social.x.topPosts) ? social.x.topPosts : [];
+            xTop.forEach((post, i) => addItem({
+                id: `x-top-${i}-${post.createdAt || ''}`,
+                platform: 'X',
+                feedName: 'X',
+                author: 'X (Zimbabwe)',
+                title: '',
+                text: post.text || 'Recent Zimbabwe X post',
+                url: isSafeXExternalUrl(post.url) ? post.url : '',
+                createdAt: post.createdAt || '',
+                hashtags: Array.isArray(post.hashtags) ? post.hashtags : [],
+                theme: 'general',
+                engagement: (post.hashtags?.length || 0) * 10,
+                metrics: {}
+            }));
+
+            const ytTop = social.youtube?.status === 'connected' && Array.isArray(social.youtube.topVideos) ? social.youtube.topVideos : [];
+            ytTop.forEach((video, i) => addItem({
+                id: `yt-top-${video.videoId || i}`,
+                platform: 'YouTube',
+                feedName: 'YouTube',
+                author: video.channelTitle || 'YouTube',
+                title: video.title || 'Untitled Broadcast',
+                text: video.title || 'Untitled Broadcast',
+                url: isSafeYouTubeWatchUrl(video.url) ? video.url : '',
+                createdAt: video.publishedAt || '',
+                hashtags: Array.isArray(video.hashtags) ? video.hashtags : [],
+                theme: 'general',
+                engagement: Number(video.viewCount || 0) + Number(video.likeCount || 0) * 5 + Number(video.commentCount || 0) * 10,
+                metrics: {
+                    views: Number(video.viewCount || 0),
+                    likes: Number(video.likeCount || 0),
+                    comments: Number(video.commentCount || 0)
+                }
+            }));
+
+            return unified;
+        }
+
+        function filterSocialExplorerPosts(posts) {
+            const q = srSocialState.query.trim().toLowerCase();
+            const tagLower = srSocialState.hashtag.trim().toLowerCase();
+            return posts.filter(item => {
+                if (srSocialState.platform !== 'all' && item.platform !== srSocialState.platform) return false;
+                if (srSocialState.feedName && item.feedName !== srSocialState.feedName) return false;
+                if (srSocialState.theme !== 'all' && item.theme !== srSocialState.theme) return false;
+                if (tagLower) {
+                    const hasTag = (item.hashtags || []).some(t => String(t).toLowerCase() === tagLower)
+                        || String(item.text || '').toLowerCase().includes(tagLower)
+                        || String(item.title || '').toLowerCase().includes(tagLower);
+                    if (!hasTag) return false;
+                }
+                if (q) {
+                    const haystack = `${item.title} ${item.text} ${item.author} ${item.platform} ${item.feedName} ${(item.hashtags || []).join(' ')}`.toLowerCase();
+                    if (!haystack.includes(q)) return false;
+                }
+                return true;
+            });
+        }
+
+        function sortSocialExplorerPosts(posts) {
+            const arr = [...posts];
+            arr.sort((a, b) => {
+                if (srSocialState.sort === 'engagement') {
+                    return (b.engagement - a.engagement) || String(b.createdAt).localeCompare(String(a.createdAt));
+                }
+                if (srSocialState.sort === 'hashtags') {
+                    return ((b.hashtags?.length || 0) - (a.hashtags?.length || 0)) || String(b.createdAt).localeCompare(String(a.createdAt));
+                }
+                if (srSocialState.sort === 'alpha') {
+                    return String(a.title || a.text).localeCompare(String(b.title || b.text));
+                }
+                return String(b.createdAt).localeCompare(String(a.createdAt)) || (b.engagement - a.engagement);
+            });
+            return arr;
+        }
+
+        function formatPostMetricText(item) {
+            const m = item.metrics || {};
+            const parts = [];
+            if (m.views > 0) parts.push(`${formatCompactCount(m.views)} views`);
+            if (m.upvotes > 0) parts.push(`${formatCompactCount(m.upvotes)} upvotes`);
+            if (m.likes > 0) parts.push(`${formatCompactCount(m.likes)} likes`);
+            if (m.reposts > 0) parts.push(`${formatCompactCount(m.reposts)} reposts`);
+            if (m.comments > 0) parts.push(`${formatCompactCount(m.comments)} comments`);
+            return parts.join(' · ');
+        }
+
+        function renderSrSocialInspector(item) {
+            const box = document.getElementById('sr-social-inspector');
+            if (!box) return;
+            if (!item) {
+                box.classList.add('hidden');
+                return;
+            }
+            box.classList.remove('hidden');
+            const metaEl = document.getElementById('sr-inspector-meta');
+            const titleEl = document.getElementById('sr-inspector-title');
+            const bodyEl = document.getElementById('sr-inspector-body');
+            const tagsEl = document.getElementById('sr-inspector-tags');
+            const metricsEl = document.getElementById('sr-inspector-metrics');
+            const linkEl = document.getElementById('sr-inspector-link');
+            const copyBtn = document.getElementById('sr-inspector-copy');
+
+            const themeInfo = SR_SOCIAL_THEME_META[item.theme] || SR_SOCIAL_THEME_META.general;
+            const dateStr = item.createdAt ? new Date(item.createdAt).toLocaleString() : 'Timestamp unavailable';
+            if (metaEl) {
+                metaEl.textContent = `${item.platform} · ${item.feedName} · ${item.author} · ${themeInfo.label} · ${dateStr}`;
+            }
+            if (titleEl) {
+                titleEl.textContent = item.title || `${item.platform} signal by ${item.author}`;
+            }
+            if (bodyEl) {
+                bodyEl.textContent = item.text || item.title || '';
+            }
+            if (tagsEl) {
+                tagsEl.replaceChildren();
+                (item.hashtags || []).forEach(tag => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'text-[11px] font-medium px-2 py-0.5 rounded bg-slate-900 border border-slate-700 hover:border-sky-400 text-sky-300 cursor-pointer';
+                    btn.textContent = tag;
+                    btn.addEventListener('click', () => {
+                        srSocialState.hashtag = srSocialState.hashtag === tag ? '' : tag;
+                        if (latestSrSocialPayload) renderSocialYouTubePanel(latestSrSocialPayload);
+                    });
+                    tagsEl.append(btn);
+                });
+            }
+            if (metricsEl) {
+                const metricStr = formatPostMetricText(item);
+                metricsEl.textContent = metricStr || `Theme pillar: ${themeInfo.label}`;
+            }
+            if (linkEl) {
+                if (isSafeSocialExternalUrl(item.url)) {
+                    linkEl.href = item.url;
+                    linkEl.classList.remove('hidden');
+                } else {
+                    linkEl.removeAttribute('href');
+                    linkEl.classList.add('hidden');
+                }
+            }
+            if (copyBtn) {
+                copyBtn.onclick = async () => {
+                    const citation = `[KUVHURA Social Telemetry] ${item.platform} (${item.author}, ${String(item.createdAt || '').slice(0, 10)}) — "${item.title || item.text}"${item.url ? ` ${item.url}` : ''}`;
+                    try {
+                        await navigator.clipboard.writeText(citation);
+                        copyBtn.textContent = 'Copied';
+                        setTimeout(() => { copyBtn.textContent = 'Copy Citation'; }, 1600);
+                    } catch {
+                        copyBtn.textContent = 'Copy unavailable';
+                        setTimeout(() => { copyBtn.textContent = 'Copy Citation'; }, 1600);
+                    }
+                };
+            }
+        }
+
+        function exportFilteredSocialCsv() {
+            if (!latestSrSocialPayload) return;
+            const rows = sortSocialExplorerPosts(filterSocialExplorerPosts(normalizeSocialExplorerPosts(latestSrSocialPayload)));
+            const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const header = ['date', 'platform', 'feed', 'theme', 'author', 'title', 'text', 'hashtags', 'engagement', 'url'];
+            const lines = [
+                header.join(','),
+                ...rows.map(r => [
+                    String(r.createdAt || '').slice(0, 19),
+                    r.platform,
+                    r.feedName,
+                    r.theme,
+                    r.author,
+                    r.title,
+                    r.text,
+                    (r.hashtags || []).join(' '),
+                    r.engagement,
+                    r.url
+                ].map(esc).join(','))
+            ];
+            const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `kuvhura-social-discourse-${new Date().toISOString().slice(0, 10)}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        async function refreshSrSocialLiveFeeds() {
+            const btn = document.getElementById('sr-social-refresh-btn');
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Refreshing...';
+            }
+            try {
+                const origin = window.location.hostname.endsWith('.github.io')
+                    ? String(window.KUVHURA_API_BASE_URL || '').replace(/\/+$/, '')
+                    : window.location.origin;
+                const resp = await fetch(`${origin}/api/social/hashtags?refresh=true`, { cache: 'no-store' });
+                if (resp.ok) {
+                    const fresh = await resp.json();
+                    if (fresh && typeof fresh === 'object') {
+                        renderSocialYouTubePanel(fresh);
+                    }
+                }
+            } catch {
+                // Keep existing telemetry on transient network error
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Refresh Feeds';
+                }
+            }
+        }
+
         function bindSrSocialControls() {
             if (srSocialControlsBound) return;
-            ['sr-social-platform-filter', 'sr-hashtag-rank', 'sr-x-rank', 'sr-yt-rank'].forEach(id => {
-                const sel = document.getElementById(id);
-                if (sel) {
-                    sel.addEventListener('change', () => {
-                        if (latestSrSocialPayload) {
-                            renderSocialYouTubePanel(latestSrSocialPayload);
-                        }
-                    });
-                }
+            const platformSel = document.getElementById('sr-social-platform-filter');
+            if (platformSel) {
+                platformSel.addEventListener('change', () => {
+                    srSocialState.platform = platformSel.value || 'all';
+                    srSocialState.feedName = '';
+                    if (latestSrSocialPayload) renderSocialYouTubePanel(latestSrSocialPayload);
+                });
+            }
+            const tagRankSel = document.getElementById('sr-hashtag-rank');
+            if (tagRankSel) {
+                tagRankSel.addEventListener('change', () => {
+                    srSocialState.hashtagRank = tagRankSel.value || 'mentions';
+                    if (latestSrSocialPayload) renderSocialYouTubePanel(latestSrSocialPayload);
+                });
+            }
+            const sortSel = document.getElementById('sr-stream-sort');
+            if (sortSel) {
+                sortSel.addEventListener('change', () => {
+                    srSocialState.sort = sortSel.value || 'latest';
+                    if (latestSrSocialPayload) renderSocialYouTubePanel(latestSrSocialPayload);
+                });
+            }
+            const searchInput = document.getElementById('sr-social-search');
+            const searchClear = document.getElementById('sr-social-search-clear');
+            if (searchInput) {
+                searchInput.addEventListener('input', () => {
+                    srSocialState.query = searchInput.value || '';
+                    if (searchClear) searchClear.classList.toggle('hidden', !srSocialState.query.trim());
+                    if (latestSrSocialPayload) renderSocialYouTubePanel(latestSrSocialPayload);
+                });
+            }
+            if (searchClear && searchInput) {
+                searchClear.addEventListener('click', () => {
+                    searchInput.value = '';
+                    srSocialState.query = '';
+                    searchClear.classList.add('hidden');
+                    if (latestSrSocialPayload) renderSocialYouTubePanel(latestSrSocialPayload);
+                });
+            }
+            document.querySelectorAll('#sr-stream-mode-tabs button[data-stream-mode]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const mode = btn.getAttribute('data-stream-mode') || 'all';
+                    srSocialState.platform = mode;
+                    srSocialState.feedName = '';
+                    if (platformSel) platformSel.value = mode;
+                    if (latestSrSocialPayload) renderSocialYouTubePanel(latestSrSocialPayload);
+                });
             });
+            document.getElementById('sr-social-reset-filters')?.addEventListener('click', () => {
+                srSocialState.platform = 'all';
+                srSocialState.feedName = '';
+                srSocialState.theme = 'all';
+                srSocialState.hashtag = '';
+                srSocialState.query = '';
+                if (platformSel) platformSel.value = 'all';
+                if (searchInput) searchInput.value = '';
+                if (searchClear) searchClear.classList.add('hidden');
+                if (latestSrSocialPayload) renderSocialYouTubePanel(latestSrSocialPayload);
+            });
+            document.getElementById('sr-inspector-close')?.addEventListener('click', () => {
+                srSocialState.selectedPostId = '';
+                renderSrSocialInspector(null);
+            });
+            document.getElementById('sr-social-refresh-btn')?.addEventListener('click', refreshSrSocialLiveFeeds);
+            document.getElementById('sr-social-export-csv')?.addEventListener('click', exportFilteredSocialCsv);
             srSocialControlsBound = true;
         }
 
@@ -1068,18 +1480,15 @@
             const sourcesEl = document.getElementById('sr-social-sources');
             const hashtagsEl = document.getElementById('sr-social-hashtags');
             const hashtagCountEl = document.getElementById('sr-hashtag-count');
-            const xCardEl = document.getElementById('sr-x-card');
-            const xCountEl = document.getElementById('sr-x-count');
-            const xPostsEl = document.getElementById('sr-x-posts');
-            const ytCardEl = document.getElementById('sr-yt-card');
-            const ytCountEl = document.getElementById('sr-yt-count');
-            const videosEl = document.getElementById('sr-youtube-videos');
-            if (!badge || !metricsEl || !sourcesEl || !hashtagsEl || !videosEl) return;
-
-            const platformFilter = document.getElementById('sr-social-platform-filter')?.value || 'all';
-            const hashtagRankBy = document.getElementById('sr-hashtag-rank')?.value || 'mentions';
-            const xRankBy = document.getElementById('sr-x-rank')?.value || 'latest';
-            const ytRankBy = document.getElementById('sr-yt-rank')?.value || 'engagement';
+            const streamEl = document.getElementById('sr-unified-stream');
+            const showingEl = document.getElementById('sr-stream-showing');
+            const themeTabsEl = document.getElementById('sr-social-theme-tabs');
+            const themeBarEl = document.getElementById('sr-theme-bar');
+            const themeBreakdownEl = document.getElementById('sr-theme-breakdown');
+            const themeTotalNoteEl = document.getElementById('sr-theme-total-note');
+            const activeBarEl = document.getElementById('sr-social-active-filters');
+            const activeSummaryEl = document.getElementById('sr-social-active-summary');
+            if (!badge || !metricsEl || !sourcesEl || !hashtagsEl || !streamEl) return;
 
             const yt = social.youtube || {};
             const xData = social.x || {};
@@ -1089,8 +1498,6 @@
             const rawHashtags = Array.isArray(social.hashtags) ? social.hashtags : [];
             const ytConnected = yt.status === 'connected';
             const xConnected = xData.status === 'connected';
-            const topVideos = ytConnected && Array.isArray(yt.topVideos) ? yt.topVideos : [];
-            const topXPosts = xConnected && Array.isArray(xData.topPosts) ? xData.topPosts : [];
 
             if (engineEl && barEl) {
                 if (connectedSources.length) {
@@ -1107,89 +1514,185 @@
                 }
             }
 
-            badge.textContent = (ytConnected || xConnected)
-                ? [
-                    xConnected ? `X: ${xData.postsSampled || 0}` : '',
-                    ytConnected ? `YouTube: ${yt.videosSampled || 0}` : ''
-                  ].filter(Boolean).join(' · ')
-                : connectedSources.length ? `${connectedSources.length} feeds connected` : 'No fresh feeds available';
+            const platformCount = Array.isArray(social.sampledPlatforms) ? social.sampledPlatforms.length : 0;
+            badge.textContent = connectedSources.length
+                ? `${social.scannedPosts ?? 0} posts · ${platformCount || connectedSources.length} platforms`
+                : 'No fresh feeds available';
             badge.className = connectedSources.length
-                ? 'text-xs font-mono tabular-nums px-3 py-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                : 'text-xs font-mono tabular-nums px-3 py-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-300';
+                ? 'text-xs font-mono tabular-nums text-emerald-300 pl-1'
+                : 'text-xs font-mono tabular-nums text-amber-300 pl-1';
+
+            const allPosts = normalizeSocialExplorerPosts(social);
+            const filteredPosts = sortSocialExplorerPosts(filterSocialExplorerPosts(allPosts));
+
+            const blueskyCount = sources.filter(s => s.platform === 'Bluesky').reduce((sum, s) => sum + Number(s.posts || 0), 0);
+            const mastoCount = sources.filter(s => s.platform === 'Mastodon').reduce((sum, s) => sum + Number(s.posts || 0), 0);
+            const redditCount = sources.filter(s => s.platform === 'Reddit').reduce((sum, s) => sum + Number(s.posts || 0), 0);
 
             metricsEl.replaceChildren();
             [
-                ['Total Social Sample', String(social.scannedPosts ?? 0), 'text-sky-300'],
-                ['X Posts Sampled', xConnected ? String(xData.postsSampled ?? 0) : '--', 'text-slate-100'],
-                ['YouTube Videos Sampled', ytConnected ? String(yt.videosSampled ?? 0) : '--', 'text-rose-300'],
-                ['YouTube Views / Likes', ytConnected ? `${formatCompactCount(yt.totalViews || 0)} / ${formatCompactCount(yt.totalLikes || 0)}` : '--', 'text-emerald-300']
-            ].forEach(([label, value, colorCls]) => {
+                ['Total Social Sample', String(social.scannedPosts ?? 0), `${platformCount} live platforms`, 'text-sky-300'],
+                ['Bluesky & Fediverse', `${blueskyCount} / ${mastoCount}`, `Reddit ${redditCount}`, 'text-indigo-300'],
+                ['X Posts Sampled', xConnected ? String(xData.postsSampled ?? 0) : '--', 'Political-economy stream', 'text-slate-100'],
+                ['YouTube Broadcasts', ytConnected ? `${yt.videosSampled ?? 0} vids` : '--', ytConnected ? `${formatCompactCount(yt.totalViews || 0)} views · ${formatCompactCount(yt.totalLikes || 0)} likes` : 'No fresh broadcasts', 'text-rose-300']
+            ].forEach(([label, value, sub, colorCls]) => {
                 const card = document.createElement('div');
                 card.className = 'bg-slate-900/70 border border-slate-800 rounded-lg p-3';
                 const lbl = document.createElement('div');
-                lbl.className = 'text-[11px] uppercase tracking-wider text-slate-400';
+                lbl.className = 'text-[11px] font-medium text-slate-400';
                 lbl.textContent = label;
                 const val = document.createElement('div');
-                val.className = `text-lg font-bold font-mono tabular-nums mt-1 ${colorCls}`;
+                val.className = `text-lg font-bold font-mono tabular-nums mt-0.5 ${colorCls}`;
                 val.textContent = value;
-                card.append(lbl, val);
+                const subEl = document.createElement('div');
+                subEl.className = 'text-[11px] text-slate-400 mt-0.5 truncate';
+                subEl.textContent = sub;
+                card.append(lbl, val, subEl);
                 metricsEl.append(card);
             });
 
-            sourcesEl.replaceChildren();
-            const availableSources = sources.filter(s => s.status !== 'offline' && s.status !== 'unavailable');
-            const displaySources = platformFilter === 'all'
-                ? availableSources
-                : availableSources.filter(s => s.platform === platformFilter);
-            displaySources.forEach(src => {
-                const pill = document.createElement('span');
-                const isOnline = isSourceOnline(src);
-                const isEmpty = src.status === 'empty' || (src.status === 'connected' && Number(src.posts || 0) === 0);
-                const isStale = src.status === 'stale';
-                const selected = platformFilter !== 'all' && src.platform === platformFilter;
-                pill.className = isOnline
-                    ? (selected
-                        ? 'text-[11px] px-2.5 py-1 rounded border border-sky-400/60 bg-sky-500/15 text-sky-200 font-semibold'
-                        : 'text-[11px] px-2.5 py-1 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 font-medium')
-                    : isEmpty
-                        ? 'text-[11px] px-2.5 py-1 rounded border border-slate-600/60 bg-slate-800/60 text-slate-300 font-medium'
-                        : isStale
-                            ? 'text-[11px] px-2.5 py-1 rounded border border-amber-500/40 bg-amber-500/10 text-amber-300 font-medium'
-                            : 'text-[11px] px-2.5 py-1 rounded border border-slate-700 bg-slate-800/70 text-slate-400';
-                const statusLabel = isOnline
-                    ? `${src.posts}`
-                    : isEmpty
-                        ? 'Empty'
-                        : isStale
-                            ? 'Cached'
-                            : src.status || 'Unavailable';
-                pill.textContent = `${src.name}: ${statusLabel}`;
-                if (src.reason || src.message) pill.title = src.reason || src.message;
-                sourcesEl.append(pill);
-            });
-            if (!displaySources.length) {
-                sourcesEl.textContent = platformFilter === 'all'
-                    ? 'No available sources (offline feeds excluded).'
-                    : 'No sources for the selected platform.';
+            // Theme Tabs & Share Bar
+            const themeBreakdown = Array.isArray(social.themeBreakdown) && social.themeBreakdown.length
+                ? social.themeBreakdown
+                : ['economy', 'governance', 'corruption', 'mining', 'civic', 'general'].map(id => ({
+                    id,
+                    label: SR_SOCIAL_THEME_META[id].label,
+                    count: allPosts.filter(p => p.theme === id).length,
+                    sharePct: allPosts.length ? Number(((allPosts.filter(p => p.theme === id).length / allPosts.length) * 100).toFixed(1)) : 0
+                }));
+
+            if (themeTabsEl) {
+                themeTabsEl.replaceChildren();
+                const tabItems = [{ id: 'all', label: 'All' }, ...themeBreakdown.filter(t => t.id !== 'general' && t.count > 0)];
+                tabItems.forEach(item => {
+                    const active = srSocialState.theme === item.id;
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = active
+                        ? 'px-2.5 py-1 text-[11px] font-semibold rounded-md bg-sky-500/20 text-sky-200 transition-colors cursor-pointer whitespace-nowrap'
+                        : 'px-2.5 py-1 text-[11px] font-medium rounded-md text-slate-400 hover:text-slate-100 transition-colors cursor-pointer whitespace-nowrap';
+                    btn.textContent = item.id === 'all' ? 'All Themes' : `${item.label.split(' ')[0]} (${item.count})`;
+                    btn.addEventListener('click', () => {
+                        srSocialState.theme = srSocialState.theme === item.id ? 'all' : item.id;
+                        renderSocialYouTubePanel(latestSrSocialPayload);
+                    });
+                    themeTabsEl.append(btn);
+                });
             }
 
+            if (themeBarEl && themeBreakdownEl) {
+                themeBarEl.replaceChildren();
+                themeBreakdownEl.replaceChildren();
+                const nonEmptyThemes = themeBreakdown.filter(t => t.count > 0);
+                if (themeTotalNoteEl) {
+                    themeTotalNoteEl.textContent = `${social.scannedPosts ?? allPosts.length} classified`;
+                }
+                nonEmptyThemes.forEach(item => {
+                    const meta = SR_SOCIAL_THEME_META[item.id] || SR_SOCIAL_THEME_META.general;
+                    const seg = document.createElement('button');
+                    seg.type = 'button';
+                    seg.style.width = `${Math.max(4, item.sharePct)}%`;
+                    seg.title = `${meta.label}: ${item.count} posts (${item.sharePct}%)`;
+                    seg.className = `${meta.barCls} h-full transition-opacity cursor-pointer ${srSocialState.theme !== 'all' && srSocialState.theme !== item.id ? 'opacity-30' : 'opacity-90 hover:opacity-100'}`;
+                    seg.addEventListener('click', () => {
+                        srSocialState.theme = srSocialState.theme === item.id ? 'all' : item.id;
+                        renderSocialYouTubePanel(latestSrSocialPayload);
+                    });
+                    themeBarEl.append(seg);
+
+                    const rowBtn = document.createElement('button');
+                    rowBtn.type = 'button';
+                    const isSelected = srSocialState.theme === item.id;
+                    rowBtn.className = isSelected
+                        ? 'flex items-center justify-between gap-2 px-2 py-1.5 rounded-md bg-sky-500/15 border border-sky-400/50 text-left text-[11px] cursor-pointer'
+                        : 'flex items-center justify-between gap-2 px-2 py-1.5 rounded-md bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 text-left text-[11px] cursor-pointer';
+                    const lbl = document.createElement('span');
+                    lbl.className = `truncate font-medium ${isSelected ? 'text-sky-200' : meta.textCls}`;
+                    lbl.textContent = meta.label;
+                    const stat = document.createElement('span');
+                    stat.className = 'font-mono tabular-nums text-slate-300 shrink-0';
+                    stat.textContent = `${item.sharePct}%`;
+                    rowBtn.append(lbl, stat);
+                    rowBtn.addEventListener('click', () => {
+                        srSocialState.theme = srSocialState.theme === item.id ? 'all' : item.id;
+                        renderSocialYouTubePanel(latestSrSocialPayload);
+                    });
+                    themeBreakdownEl.append(rowBtn);
+                });
+            }
+
+            // Active Filter Indicator Bar
+            const activeParts = [];
+            if (srSocialState.platform !== 'all') activeParts.push(`Platform: ${srSocialState.platform}`);
+            if (srSocialState.feedName) activeParts.push(`Feed: ${srSocialState.feedName}`);
+            if (srSocialState.theme !== 'all') activeParts.push(`Theme: ${(SR_SOCIAL_THEME_META[srSocialState.theme] || {}).label || srSocialState.theme}`);
+            if (srSocialState.hashtag) activeParts.push(`Hashtag: ${srSocialState.hashtag}`);
+            if (srSocialState.query.trim()) activeParts.push(`Search: "${srSocialState.query.trim()}"`);
+            if (activeBarEl && activeSummaryEl) {
+                if (activeParts.length) {
+                    activeBarEl.classList.remove('hidden');
+                    activeBarEl.classList.add('flex');
+                    activeSummaryEl.textContent = `Active filters (${filteredPosts.length} matches): ${activeParts.join(' · ')}`;
+                } else {
+                    activeBarEl.classList.add('hidden');
+                    activeBarEl.classList.remove('flex');
+                }
+            }
+
+            // Clickable Connected Feeds
+            sourcesEl.replaceChildren();
+            const availableSources = sources.filter(s => s.status !== 'offline' && s.status !== 'unavailable');
+            availableSources.forEach(src => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const isOnline = isSourceOnline(src);
+                const isFeedActive = srSocialState.feedName === src.name || (srSocialState.platform === src.platform && !srSocialState.feedName);
+                btn.className = isFeedActive
+                    ? 'text-[11px] px-2.5 py-1 rounded-md border border-sky-400/70 bg-sky-500/20 text-sky-100 font-semibold cursor-pointer transition-colors'
+                    : isOnline
+                        ? 'text-[11px] px-2.5 py-1 rounded-md border border-slate-700/90 bg-slate-950/80 hover:border-emerald-400/50 text-slate-200 font-medium cursor-pointer transition-colors'
+                        : 'text-[11px] px-2.5 py-1 rounded-md border border-slate-800 bg-slate-900/60 text-slate-400 cursor-pointer';
+                const statusLabel = isOnline ? `${src.posts}` : (src.status === 'stale' ? 'Cached' : '0');
+                btn.textContent = `${src.name}: ${statusLabel}`;
+                btn.title = src.reason || src.message || `Click to filter posts from ${src.name}`;
+                btn.addEventListener('click', () => {
+                    if (srSocialState.feedName === src.name) {
+                        srSocialState.feedName = '';
+                        srSocialState.platform = 'all';
+                    } else {
+                        srSocialState.feedName = src.name;
+                        srSocialState.platform = src.platform;
+                    }
+                    const sel = document.getElementById('sr-social-platform-filter');
+                    if (sel) sel.value = srSocialState.platform;
+                    renderSocialYouTubePanel(latestSrSocialPayload);
+                });
+                sourcesEl.append(btn);
+            });
+            if (!availableSources.length) {
+                sourcesEl.textContent = 'No available sources (offline feeds excluded).';
+            }
+
+            // Interactive Ranked Hashtags
             const filteredHashtags = rawHashtags
-                .filter(tag => platformFilter === 'all' || Boolean(tag.platforms && tag.platforms[platformFilter] > 0))
+                .filter(tag => srSocialState.platform === 'all' || Boolean(tag.platforms && tag.platforms[srSocialState.platform] > 0))
+                .filter(tag => srSocialState.theme === 'all' || !tag.theme || tag.theme === srSocialState.theme)
+                .filter(tag => !srSocialState.query.trim() || String(tag.tag).toLowerCase().includes(srSocialState.query.trim().toLowerCase()))
                 .map(tag => ({
                     ...tag,
-                    displayMentions: platformFilter === 'all'
+                    displayMentions: srSocialState.platform === 'all'
                         ? Number(tag.mentions || 0)
-                        : Number(tag.platforms?.[platformFilter] || 0),
+                        : Number(tag.platforms?.[srSocialState.platform] || 0),
                     platformCount: tag.platforms ? Object.keys(tag.platforms).length : 1
                 }));
 
             filteredHashtags.sort((a, b) => {
-                if (hashtagRankBy === 'reach') {
+                if (srSocialState.hashtagRank === 'reach') {
                     return (b.platformCount - a.platformCount)
                         || (b.displayMentions - a.displayMentions)
                         || String(a.tag).localeCompare(String(b.tag));
                 }
-                if (hashtagRankBy === 'alpha') {
+                if (srSocialState.hashtagRank === 'alpha') {
                     return String(a.tag).localeCompare(String(b.tag));
                 }
                 return (b.displayMentions - a.displayMentions)
@@ -1205,21 +1708,16 @@
             if (!filteredHashtags.length) {
                 const empty = document.createElement('span');
                 empty.className = 'text-xs text-slate-400';
-                empty.textContent = platformFilter === 'all'
-                    ? 'No hashtags found in the latest social sample.'
-                    : `No hashtags found for ${platformFilter} in the latest sample.`;
+                empty.textContent = 'No hashtags match the active filters.';
                 hashtagsEl.append(empty);
             } else {
                 filteredHashtags.forEach((tag, idx) => {
-                    const row = document.createElement('div');
-                    const hasYt = Boolean(tag.platforms && tag.platforms.YouTube);
-                    const hasX = Boolean(tag.platforms && tag.platforms.X);
-                    const borderCls = hasYt
-                        ? 'border-rose-500/35'
-                        : hasX
-                            ? 'border-slate-500/40'
-                            : 'border-sky-500/30';
-                    row.className = `flex items-center justify-between gap-2 bg-slate-950/70 border ${borderCls} rounded-md px-2.5 py-1.5 text-xs`;
+                    const isSelected = srSocialState.hashtag.toLowerCase() === String(tag.tag).toLowerCase();
+                    const row = document.createElement('button');
+                    row.type = 'button';
+                    row.className = isSelected
+                        ? 'w-full flex items-center justify-between gap-2 bg-sky-500/15 border border-sky-400/60 rounded-md px-2.5 py-1.5 text-xs text-left cursor-pointer transition-colors'
+                        : 'w-full flex items-center justify-between gap-2 bg-slate-950/70 border border-slate-800 hover:border-slate-600 rounded-md px-2.5 py-1.5 text-xs text-left cursor-pointer transition-colors';
 
                     const left = document.createElement('div');
                     left.className = 'flex items-center gap-2 min-w-0';
@@ -1243,151 +1741,179 @@
                     right.append(countEl);
 
                     row.append(left, right);
+                    row.addEventListener('click', () => {
+                        srSocialState.hashtag = isSelected ? '' : tag.tag;
+                        renderSocialYouTubePanel(latestSrSocialPayload);
+                    });
                     hashtagsEl.append(row);
                 });
             }
 
-            if (xCardEl) {
-                xCardEl.classList.toggle('hidden', platformFilter !== 'all' && platformFilter !== 'X');
-            }
-            if (ytCardEl) {
-                ytCardEl.classList.toggle('hidden', platformFilter !== 'all' && platformFilter !== 'YouTube');
-            }
+            // Update Stream Mode Tabs & Counts
+            const countByPlat = {
+                all: allPosts.length,
+                X: allPosts.filter(p => p.platform === 'X').length,
+                YouTube: allPosts.filter(p => p.platform === 'YouTube').length,
+                Bluesky: allPosts.filter(p => p.platform === 'Bluesky').length,
+                Mastodon: allPosts.filter(p => p.platform === 'Mastodon').length,
+                Reddit: allPosts.filter(p => p.platform === 'Reddit').length
+            };
+            const setTabCount = (id, n) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = n > 0 ? `(${n})` : '';
+            };
+            setTabCount('sr-all-count', countByPlat.all);
+            setTabCount('sr-x-count', countByPlat.X);
+            setTabCount('sr-yt-count', countByPlat.YouTube);
+            setTabCount('sr-bsky-count', countByPlat.Bluesky);
+            setTabCount('sr-masto-count', countByPlat.Mastodon);
+            setTabCount('sr-reddit-count', countByPlat.Reddit);
 
-            if (xPostsEl) {
-                xPostsEl.replaceChildren();
-                const rankedX = [...topXPosts];
-                rankedX.sort((a, b) => {
-                    if (xRankBy === 'hashtags') {
-                        return ((b.hashtags?.length || 0) - (a.hashtags?.length || 0))
-                            || String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
-                    }
-                    if (xRankBy === 'alpha') {
-                        return String(a.text || '').localeCompare(String(b.text || ''));
-                    }
-                    return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
-                });
-                if (xCountEl) {
-                    xCountEl.textContent = rankedX.length ? `(${rankedX.length})` : '';
-                }
-                if (!rankedX.length) {
-                    const emptyX = document.createElement('p');
-                    emptyX.className = 'text-xs text-slate-400';
-                    emptyX.textContent = 'Loading recent Zimbabwe X posts...';
-                    xPostsEl.append(emptyX);
-                } else {
-                    rankedX.forEach((post, idx) => {
-                        const row = document.createElement('div');
-                        row.className = 'bg-slate-950/70 border border-slate-800 rounded-md p-2.5 space-y-1';
-                        const head = document.createElement('div');
-                        head.className = 'flex items-start gap-2';
-                        const rankEl = createSrRankBadge(idx + 1);
-                        if (isSafeXExternalUrl(post.url)) {
-                            const a = document.createElement('a');
-                            a.href = post.url;
-                            a.target = '_blank';
-                            a.rel = 'noopener noreferrer';
-                            a.className = 'text-xs font-medium text-slate-100 hover:text-sky-300 transition block';
-                            a.textContent = post.text || 'Recent Zimbabwe X post';
-                            head.append(rankEl, a);
-                        } else {
-                            const txt = document.createElement('div');
-                            txt.className = 'text-xs font-medium text-slate-100';
-                            txt.textContent = post.text || 'Recent Zimbabwe X post';
-                            head.append(rankEl, txt);
-                        }
-                        row.append(head);
-
-                        const meta = document.createElement('div');
-                        meta.className = 'flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pl-8';
-                        const left = document.createElement('span');
-                        left.textContent = Array.isArray(post.hashtags) && post.hashtags.length
-                            ? post.hashtags.slice(0, 3).join(' ')
-                            : 'X (Zimbabwe)';
-                        const right = document.createElement('span');
-                        right.className = 'font-mono';
-                        right.textContent = post.createdAt ? String(post.createdAt).slice(0, 10) : '';
-                        meta.append(left, right);
-                        row.append(meta);
-                        xPostsEl.append(row);
-                    });
-                }
-            }
-
-            videosEl.replaceChildren();
-            const rankedVideos = [...topVideos];
-            rankedVideos.sort((a, b) => {
-                if (ytRankBy === 'views') {
-                    return (Number(b.viewCount || 0) - Number(a.viewCount || 0))
-                        || String(b.publishedAt || '').localeCompare(String(a.publishedAt || ''));
-                }
-                if (ytRankBy === 'likes') {
-                    return (Number(b.likeCount || 0) - Number(a.likeCount || 0))
-                        || (Number(b.viewCount || 0) - Number(a.viewCount || 0));
-                }
-                if (ytRankBy === 'comments') {
-                    return (Number(b.commentCount || 0) - Number(a.commentCount || 0))
-                        || (Number(b.viewCount || 0) - Number(a.viewCount || 0));
-                }
-                if (ytRankBy === 'latest') {
-                    return String(b.publishedAt || '').localeCompare(String(a.publishedAt || ''))
-                        || (Number(b.viewCount || 0) - Number(a.viewCount || 0));
-                }
-                const scoreB = Number(b.viewCount || 0) + Number(b.likeCount || 0) * 5 + Number(b.commentCount || 0) * 10;
-                const scoreA = Number(a.viewCount || 0) + Number(a.likeCount || 0) * 5 + Number(a.commentCount || 0) * 10;
-                return (scoreB - scoreA) || String(b.publishedAt || '').localeCompare(String(a.publishedAt || ''));
+            document.querySelectorAll('#sr-stream-mode-tabs button[data-stream-mode]').forEach(btn => {
+                const mode = btn.getAttribute('data-stream-mode');
+                const active = srSocialState.platform === mode;
+                btn.className = active
+                    ? 'px-2.5 py-1 text-xs font-semibold rounded-md bg-sky-500/20 text-sky-200 transition-colors cursor-pointer whitespace-nowrap'
+                    : 'px-2.5 py-1 text-xs font-medium rounded-md text-slate-400 hover:text-slate-100 transition-colors cursor-pointer whitespace-nowrap';
             });
 
-            if (ytCountEl) {
-                ytCountEl.textContent = rankedVideos.length ? `(${rankedVideos.length})` : '';
+            if (showingEl) {
+                showingEl.textContent = `${filteredPosts.length} of ${allPosts.length} items`;
             }
 
-            if (!rankedVideos.length) {
-                const empty = document.createElement('p');
-                empty.className = 'text-xs text-slate-400';
-                empty.textContent = 'Loading recent Zimbabwe YouTube broadcasts...';
-                videosEl.append(empty);
+            // Render Unified All-Platform Stream
+            streamEl.replaceChildren();
+            if (!filteredPosts.length) {
+                const empty = document.createElement('div');
+                empty.className = 'text-xs text-slate-400 py-8 text-center bg-slate-950/50 border border-slate-800/80 rounded-lg space-y-2';
+                const p = document.createElement('p');
+                p.textContent = 'No posts match the current search and filter combination.';
+                const resetBtn = document.createElement('button');
+                resetBtn.type = 'button';
+                resetBtn.className = 'text-xs font-semibold text-sky-300 hover:text-sky-200 underline cursor-pointer';
+                resetBtn.textContent = 'Reset filters';
+                resetBtn.addEventListener('click', () => {
+                    document.getElementById('sr-social-reset-filters')?.click();
+                });
+                empty.append(p, resetBtn);
+                streamEl.append(empty);
+                renderSrSocialInspector(null);
             } else {
-                rankedVideos.forEach((video, idx) => {
-                    const row = document.createElement('div');
-                    row.className = 'bg-slate-950/70 border border-slate-800 rounded-md p-2.5 space-y-1';
-                    const head = document.createElement('div');
-                    head.className = 'flex items-start gap-2';
-                    const rankEl = createSrRankBadge(idx + 1);
-                    if (isSafeYouTubeWatchUrl(video.url)) {
-                        const a = document.createElement('a');
-                        a.href = video.url;
-                        a.target = '_blank';
-                        a.rel = 'noopener noreferrer';
-                        a.className = 'text-xs font-semibold text-white hover:text-rose-300 transition block';
-                        a.textContent = video.title || 'Untitled Video';
-                        head.append(rankEl, a);
-                    } else {
-                        const titleDiv = document.createElement('div');
-                        titleDiv.className = 'text-xs font-semibold text-white';
-                        titleDiv.textContent = video.title || 'Untitled Video';
-                        head.append(rankEl, titleDiv);
-                    }
-                    row.append(head);
+                const selectedItem = filteredPosts.find(p => p.id === srSocialState.selectedPostId) || null;
+                renderSrSocialInspector(selectedItem);
 
-                    const meta = document.createElement('div');
-                    meta.className = 'flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pl-8';
-                    const left = document.createElement('span');
-                    const datePart = video.publishedAt ? ` · ${String(video.publishedAt).slice(0, 10)}` : '';
-                    left.textContent = `${video.channelTitle || 'YouTube'}${datePart}`;
-                    const right = document.createElement('span');
-                    right.className = 'font-mono text-sky-300';
-                    const parts = [
-                        `${formatCompactCount(video.viewCount || 0)} views`,
-                        `${formatCompactCount(video.likeCount || 0)} likes`
-                    ];
-                    if (yt.enrichedWithStats || (video.commentCount || 0) > 0) {
-                        parts.push(`${formatCompactCount(video.commentCount || 0)} comments`);
+                filteredPosts.slice(0, 80).forEach((item, idx) => {
+                    const isSelected = item.id === srSocialState.selectedPostId;
+                    const themeInfo = SR_SOCIAL_THEME_META[item.theme] || SR_SOCIAL_THEME_META.general;
+                    const card = document.createElement('article');
+                    card.className = isSelected
+                        ? 'bg-sky-500/10 border border-sky-400/60 rounded-lg p-3 space-y-1.5 cursor-pointer transition-colors'
+                        : 'bg-slate-950/70 border border-slate-800/90 hover:border-slate-600 rounded-lg p-3 space-y-1.5 cursor-pointer transition-colors';
+                    card.tabIndex = 0;
+                    card.setAttribute('role', 'button');
+                    card.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+
+                    const selectItem = () => {
+                        srSocialState.selectedPostId = isSelected ? '' : item.id;
+                        renderSocialYouTubePanel(latestSrSocialPayload);
+                    };
+                    card.addEventListener('click', (e) => {
+                        if (e.target.closest('a, button')) return;
+                        selectItem();
+                    });
+                    card.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            selectItem();
+                        }
+                    });
+
+                    // Quiet unboxed metadata line
+                    const topMeta = document.createElement('div');
+                    topMeta.className = 'flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400';
+                    const leftMeta = document.createElement('div');
+                    leftMeta.className = 'flex items-center gap-1.5 min-w-0';
+                    const rankEl = createSrRankBadge(idx + 1);
+                    const platTxt = document.createElement('span');
+                    platTxt.className = item.platform === 'YouTube'
+                        ? 'font-semibold text-rose-300'
+                        : item.platform === 'Bluesky'
+                            ? 'font-semibold text-sky-300'
+                            : item.platform === 'Mastodon'
+                                ? 'font-semibold text-indigo-300'
+                                : item.platform === 'Reddit'
+                                    ? 'font-semibold text-amber-300'
+                                    : 'font-semibold text-slate-200';
+                    platTxt.textContent = item.platform;
+                    const sep1 = document.createElement('span');
+                    sep1.textContent = '·';
+                    const authorEl = document.createElement('span');
+                    authorEl.className = 'truncate max-w-[160px] text-slate-300';
+                    authorEl.textContent = item.author;
+                    const sep2 = document.createElement('span');
+                    sep2.textContent = '·';
+                    const themeEl = document.createElement('span');
+                    themeEl.className = `${themeInfo.textCls}`;
+                    themeEl.textContent = themeInfo.label;
+                    leftMeta.append(rankEl, platTxt, sep1, authorEl, sep2, themeEl);
+
+                    const dateEl = document.createElement('span');
+                    dateEl.className = 'font-mono tabular-nums text-slate-400 shrink-0';
+                    dateEl.textContent = item.createdAt ? String(item.createdAt).slice(0, 10) : '';
+                    topMeta.append(leftMeta, dateEl);
+
+                    // Primary headline / text
+                    const bodyEl = document.createElement('div');
+                    bodyEl.className = 'text-xs font-medium text-slate-100 leading-relaxed pl-8';
+                    bodyEl.textContent = item.title && item.title !== item.text
+                        ? `${item.title} — ${item.text}`
+                        : (item.title || item.text);
+
+                    // Footer metadata & actions
+                    const footer = document.createElement('div');
+                    footer.className = 'flex flex-wrap items-center justify-between gap-2 text-[11px] pl-8 pt-0.5';
+                    const footLeft = document.createElement('div');
+                    footLeft.className = 'flex flex-wrap items-center gap-2 text-slate-400';
+                    const metricText = formatPostMetricText(item);
+                    if (metricText) {
+                        const mSpan = document.createElement('span');
+                        mSpan.className = 'font-mono tabular-nums text-sky-300';
+                        mSpan.textContent = metricText;
+                        footLeft.append(mSpan);
                     }
-                    right.textContent = parts.join(' · ');
-                    meta.append(left, right);
-                    row.append(meta);
-                    videosEl.append(row);
+                    if (Array.isArray(item.hashtags) && item.hashtags.length) {
+                        item.hashtags.slice(0, 3).forEach(tag => {
+                            const tagBtn = document.createElement('button');
+                            tagBtn.type = 'button';
+                            tagBtn.className = 'text-slate-400 hover:text-sky-300 cursor-pointer';
+                            tagBtn.textContent = tag;
+                            tagBtn.addEventListener('click', () => {
+                                srSocialState.hashtag = srSocialState.hashtag === tag ? '' : tag;
+                                renderSocialYouTubePanel(latestSrSocialPayload);
+                            });
+                            footLeft.append(tagBtn);
+                        });
+                    }
+
+                    const footRight = document.createElement('div');
+                    footRight.className = 'flex items-center gap-3 shrink-0';
+                    const inspectTxt = document.createElement('span');
+                    inspectTxt.className = 'text-slate-400 hover:text-slate-200';
+                    inspectTxt.textContent = isSelected ? 'Inspecting' : 'Inspect';
+                    footRight.append(inspectTxt);
+                    if (isSafeSocialExternalUrl(item.url)) {
+                        const ext = document.createElement('a');
+                        ext.href = item.url;
+                        ext.target = '_blank';
+                        ext.rel = 'noopener noreferrer';
+                        ext.className = 'text-sky-300 hover:text-sky-200 font-medium';
+                        ext.textContent = 'Source ↗';
+                        footRight.append(ext);
+                    }
+                    footer.append(footLeft, footRight);
+
+                    card.append(topMeta, bodyEl, footer);
+                    streamEl.append(card);
                 });
             }
         }

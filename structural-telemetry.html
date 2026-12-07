@@ -721,6 +721,31 @@
             return false;
         }
 
+        let showHoldoutNotes = false;
+
+        function getTargetPlainExplanation(target) {
+            if (!target) return "";
+            if (target.id === "inflation") {
+                return "High MAE reflects Zimbabwe's 2020–2023 hyperinflation and RTGS→ZiG currency transition inside the 10-year IMF WEO holdout window; the model honestly falls back to the 2026 reference baseline (4.0%) instead of claiming skill across a currency regime break.";
+            }
+            if (target.id === "gdp") {
+                return "Zimbabwe's annual real GDP swings sharply between El Niño droughts and harvest/mining rebounds, so simple time-series models did not beat persistence on the 10-year World Bank holdout.";
+            }
+            if (target.id === "gold") {
+                const skillPct = Number.isFinite(target.backtest?.skillVsNaive)
+                    ? `${(target.backtest.skillVsNaive * 100).toFixed(1)}%`
+                    : "";
+                return `Gold's 2024–2026 surge makes dollar errors large, yet the 12-month drift candidate beats naive persistence${skillPct ? ` by ${skillPct}` : ""}; marked provisional because monthly 12-month horizons overlap.`;
+            }
+            if (target.id === "phi") {
+                if (target.status === "collecting_history") {
+                    return `Live daily snapshots are accumulating (${target.liveDays || 0}/${target.requiredDays || 15} days); reconstructed history is excluded from holdout scoring.`;
+                }
+                return "Rolling 1-day holdout on persisted Φ_bayes snapshots; recalibrated daily snapshots will replace flat pre-calibration baselines as live days accrue.";
+            }
+            return target.reason || "";
+        }
+
         function formatHoldoutSummary(report) {
             if (!report || !Array.isArray(report.targets)) {
                 return "Out-of-sample rolling holdout backtest syncing from /api/forecast...";
@@ -750,10 +775,75 @@
                 : "Out-of-sample holdout report loaded.";
         }
 
-        function formatMacroStat(value, year) {
+        function formatMacroStat(value, year, suffix = "%") {
             if (!Number.isFinite(Number(value))) return "—";
-            const formatted = `${Number(value).toFixed(1)}%`;
+            const formatted = `${Number(value).toFixed(1)}${suffix}`;
             return year ? `${formatted} <span style="color:#64748b; font-weight:500;">(${escapeHtml(year)})</span>` : formatted;
+        }
+
+        function buildHoldoutTargetCardsHtml(report) {
+            if (!report || !Array.isArray(report.targets)) return "";
+            const byId = Object.fromEntries(report.targets.map(t => [t.id, t]));
+            const specs = [
+                { id: "gdp", title: "GDP Growth", prefix: "", unit: "%", maeSuffix: " pts" },
+                { id: "inflation", title: "IMF CPI Inflation", prefix: "", unit: "%", maeSuffix: " pts" },
+                { id: "gold", title: "Gold Futures (12m)", prefix: "$", unit: "", maeSuffix: "" },
+                { id: "phi", title: "Durability (Φ_bayes)", prefix: "", unit: "", maeSuffix: " pts" }
+            ];
+
+            const cards = specs.map(spec => {
+                const t = byId[spec.id];
+                if (!t) return "";
+                const obsVal = Number.isFinite(Number(t.latestObserved?.value))
+                    ? `${spec.prefix}${Number(t.latestObserved.value).toLocaleString(undefined, { maximumFractionDigits: 1 })}${spec.unit}`
+                    : "—";
+                const obsPeriod = t.latestObserved?.period ? ` (${escapeHtml(t.latestObserved.period)})` : "";
+
+                let maeText = "Collecting history";
+                let statusText = "Collecting";
+                let statusColor = "#94A3B8";
+                if (t.backtest && Number.isFinite(t.backtest.holdoutMAE)) {
+                    maeText = `MAE ${spec.prefix}${Number(t.backtest.holdoutMAE).toFixed(2)}${spec.maeSuffix}`;
+                    if (t.status === "provisional_candidate") {
+                        const skillPct = Number.isFinite(t.backtest.skillVsNaive) ? ` (+${(t.backtest.skillVsNaive * 100).toFixed(1)}% vs naive)` : "";
+                        statusText = `Provisional${skillPct}`;
+                        statusColor = "#38BDF8";
+                    } else if (t.status === "validated_candidate") {
+                        statusText = "Validated skill";
+                        statusColor = "#4ADE80";
+                    } else {
+                        statusText = "Baseline only";
+                        statusColor = "#FBBF24";
+                    }
+                } else if (t.status === "collecting_history" && Number.isFinite(t.liveDays)) {
+                    maeText = `${t.liveDays}/${t.requiredDays || 15} live days`;
+                    statusText = "Collecting live window";
+                    statusColor = "#94A3B8";
+                }
+
+                const noteHtml = showHoldoutNotes
+                    ? `<div style="margin-top:8px; padding-top:7px; border-top:1px solid rgba(148,163,184,0.16); font-size:11px; color:#94A3B8; line-height:1.45;">${escapeHtml(getTargetPlainExplanation(t))}</div>`
+                    : "";
+
+                return `
+                    <div style="background: rgba(7, 11, 20, 0.8); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 8px; padding: 10px 12px; text-align: left;">
+                        <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px;">
+                            <span style="font-size:11px; font-weight:700; color:#CBD5E1;">${escapeHtml(spec.title)}</span>
+                            <span style="font-size:10px; font-weight:600; color:${statusColor};">${escapeHtml(statusText)}</span>
+                        </div>
+                        <div style="margin-top:5px; font-size:15px; font-weight:800; font-family:monospace; font-variant-numeric:tabular-nums; color:#F8FAFC;">
+                            ${escapeHtml(maeText)}
+                        </div>
+                        <div style="margin-top:3px; font-size:11px; color:#94A3B8; font-variant-numeric:tabular-nums;">
+                            Latest: <strong style="color:#E2E8F0;">${escapeHtml(obsVal)}</strong>${obsPeriod}
+                        </div>
+                        ${noteHtml}
+                    </div>
+                `;
+            }).filter(Boolean);
+
+            if (!cards.length) return "";
+            return `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px; margin-top:10px;">${cards.join("")}</div>`;
         }
 
         function updateForecastDisplay(data) {
@@ -766,19 +856,41 @@
             if (forecastCard) {
                 const updatedText = state.updatedAt ? ` · Updated ${escapeHtml(new Date(state.updatedAt).toLocaleString())}` : "";
                 const telemetryNote = state.telemetry && typeof state.telemetry.scannedPosts === "number"
-                    ? ` · ${Number(state.telemetry.scannedPosts).toLocaleString()} live social posts sampled across ${state.telemetry.sampledPlatforms?.length || 0} platforms`
+                    ? ` · ${Number(state.telemetry.scannedPosts).toLocaleString()} live social posts across ${state.telemetry.sampledPlatforms?.length || 0} platforms`
                     : "";
-                const holdoutSummary = formatHoldoutSummary(latestOutOfSampleForecast);
+                const holdoutCardsHtml = buildHoldoutTargetCardsHtml(latestOutOfSampleForecast);
+                const holdoutFallback = holdoutCardsHtml
+                    ? ""
+                    : `<div style="font-size: 12.5px; color: #f8fafc; line-height: 1.5; margin-top: 6px;">${escapeHtml(formatHoldoutSummary(latestOutOfSampleForecast))}.</div>`;
                 const macro = state.layer2Macro;
                 const years = macro?.years || {};
+                const extraMacroParts = [];
+                if (Number.isFinite(Number(macro?.RBZ_Policy_Rate_Pct))) {
+                    extraMacroParts.push(`RBZ Policy Rate <strong style="color:#f8fafc;">${formatMacroStat(macro.RBZ_Policy_Rate_Pct, years.RBZ_Policy_Rate_Pct)}</strong>`);
+                }
+                if (Number.isFinite(Number(macro?.Remittances_USD_M))) {
+                    extraMacroParts.push(`Remittances <strong style="color:#f8fafc;">$${Number(macro.Remittances_USD_M).toLocaleString(undefined, { maximumFractionDigits: 1 })}M</strong>`);
+                }
+                const extraMacroSuffix = extraMacroParts.length ? ` · ${extraMacroParts.join(" · ")}` : "";
                 const macroLine = macro
-                    ? `<div style="font-size: 11px; color: #94a3b8; margin-top: 6px;">Layer 2 Macro (World Bank ZWE): GDP Growth <strong style="color:#f8fafc;">${formatMacroStat(macro.GDP_Growth, years.GDP_Growth)}</strong> · CPI Inflation <strong style="color:#f8fafc;">${formatMacroStat(macro.Inflation, years.Inflation)}</strong> · External Debt/GNI <strong style="color:#f8fafc;">${formatMacroStat(macro.Debt_GNI, years.Debt_GNI)}</strong></div>`
+                    ? `<div style="font-size: 11px; color: #94a3b8; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(148,163,184,0.14); text-align: left;">Layer 2 Macro (IMF WEO · World Bank · RBZ ZWE): GDP Growth <strong style="color:#f8fafc;">${formatMacroStat(macro.GDP_Growth, years.GDP_Growth)}</strong> · CPI Inflation <strong style="color:#f8fafc;">${formatMacroStat(macro.Inflation, years.Inflation)}</strong> · External Debt/GNI <strong style="color:#f8fafc;">${formatMacroStat(macro.Debt_GNI, years.Debt_GNI)}</strong>${extraMacroSuffix}</div>`
                     : "";
+                forecastCard.style.padding = "14px";
                 forecastCard.innerHTML = `
-                    <div style="font-size: 11px; color: #4ADE80; font-weight: 700; margin-bottom: 6px;">LIVE TELEMETRY ACTIVE${updatedText}</div>
-                    <div style="font-size: 12.5px; color: #f8fafc; line-height: 1.5;">${escapeHtml(holdoutSummary)}${escapeHtml(telemetryNote)}.</div>
+                    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; text-align:left;">
+                        <div style="font-size: 11px; color: #4ADE80; font-weight: 700;">LIVE TELEMETRY ACTIVE${updatedText}<span style="color:#94A3B8; font-weight:500;">${escapeHtml(telemetryNote)}</span></div>
+                        <button type="button" id="toggleHoldoutExplainBtn" style="font-size:11px; font-weight:600; color:#38BDF8; background:rgba(15,23,42,0.9); border:1px solid rgba(56,189,248,0.35); border-radius:6px; padding:4px 10px; cursor:pointer;">
+                            ${showHoldoutNotes ? "Hide MAE explanations" : "Explain holdout MAE"}
+                        </button>
+                    </div>
+                    ${holdoutCardsHtml}
+                    ${holdoutFallback}
                     ${macroLine}
                 `;
+                document.getElementById("toggleHoldoutExplainBtn")?.addEventListener("click", () => {
+                    showHoldoutNotes = !showHoldoutNotes;
+                    updateForecastDisplay(lastForecastDisplayState);
+                });
             }
         }
 
