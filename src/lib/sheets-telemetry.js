@@ -54,6 +54,32 @@ export function buildTelemetryGroups(data, at = new Date().toISOString()) {
         modelAllowed ? (parameter?.lineage || 'Model estimate') : '', 'KUVHURA model');
     }
   }
+  const adjustedPhiVal = Number.isFinite(Number(data.spatial?.summary?.adjustedPhi))
+    ? Number(data.spatial.summary.adjustedPhi)
+    : null;
+  add('Telemetry_Regime_Durability', ['adjustedPhi'], 'adjustedPhi (Φ_adj)',
+    modelAllowed ? adjustedPhiVal : null, 'Ratio', '', modelStatus,
+    modelAllowed ? 'Proportional attenuation Φ * (1 - dragFraction)' : '', 'KUVHURA model (recalibrated 2026-12-07)');
+
+  const praxisRVal = Number.isFinite(Number(model?.praxisInputs?.R)) ? Number(model.praxisInputs.R) : null;
+  const praxisAVal = Number.isFinite(Number(model?.praxisInputs?.A)) ? Number(model.praxisInputs.A) : null;
+  const praxisYieldPctVal = Number.isFinite(Number(data.spatial?.summary?.praxisYieldPct))
+    ? Number(data.spatial.summary.praxisYieldPct)
+    : (Number.isFinite(Number(model?.derived?.praxis))
+      ? Number(((Number(model.derived.praxis) / (Number(model.derived.praxis) + 1)) * 100).toFixed(1))
+      : null);
+  add('Telemetry_Phi_Praxis', ['R'], 'R (Critical Reflection / Civic Mobilization)',
+    modelAllowed ? praxisRVal : null, 'score (1-10)', '', modelStatus,
+    modelAllowed ? (surveySource === 'field_survey' ? 'Field survey' : 'Dynamic macro/civic proxy') : '', 'KUVHURA model (recalibrated 2026-12-07)');
+  add('Telemetry_Phi_Praxis', ['A'], 'A (Collective Action Capacity)',
+    modelAllowed ? praxisAVal : null, 'score (1-10)', '', modelStatus,
+    modelAllowed ? (surveySource === 'field_survey' ? 'Field survey' : 'Dynamic AL-coupled proxy') : '', 'KUVHURA model (recalibrated 2026-12-07)');
+  add('Telemetry_Phi_Praxis', ['praxisYieldPct'], 'praxisYieldPct (Yp % bounded saturation)',
+    modelAllowed ? praxisYieldPctVal : null, '%', '', modelStatus,
+    modelAllowed ? 'Michaelis-Menten saturation Yp/(Yp+1)*100 (50% = parity)' : '', 'KUVHURA model (recalibrated 2026-12-07)');
+  add('Telemetry_Phi_Praxis', ['praxisSource'], 'praxisSource',
+    modelAllowed ? (surveySource || null) : null, '', '', modelStatus,
+    modelAllowed ? 'Switches automatically to field_survey at n >= 5' : '', 'KUVHURA model');
 
   for (const item of data.epu?.series || []) {
     if (typeof item.period !== 'string') continue;
@@ -97,9 +123,10 @@ export function buildTelemetryGroups(data, at = new Date().toISOString()) {
   }
   for (const province of data.spatial?.provinces || []) {
     if (!province?.id) continue;
-    for (const metric of ['iefr', 'rsr', 'clp', 'socialMentions', 'landPortalMatches']) {
+    for (const metric of ['iefr', 'rsr', 'clp', 'socialMentions', 'landPortalMatches', 'fewsIpcMean', 'corruptionCasesCount', 'miningReportsCount']) {
+      if (['fewsIpcMean', 'corruptionCasesCount', 'miningReportsCount'].includes(metric) && province[metric] === undefined) continue;
       add('Telemetry_Spatial', [province.id, metric], `${province.name} ${metric}`, province[metric],
-        '', '', province.status, 'Model estimate', 'KUVHURA provincial telemetry');
+        '', '', province.status, province.lineage || 'Live Multi-Source Empirical', 'KUVHURA provincial telemetry');
     }
   }
   for (const item of data.zimstat?.spatial_reports || []) {
@@ -143,9 +170,10 @@ export function buildTelemetryGroups(data, at = new Date().toISOString()) {
     data.social?.updatedAt, data.social?.available ? 'available' : 'unavailable', 'Public post sample', 'KUVHURA social');
   for (const item of data.timeline?.timeline || []) {
     if (!item.date) continue;
-    for (const metric of ['phi', 'fsi', 'markov_crisis_prob', 'social_volume', 'engagement_score_proxy', 'hansard_friction', 'treasury_friction']) {
+    for (const metric of ['phi', 'structural_phi', 'fsi', 'markov_crisis_prob', 'macro_volatility_proxy', 'social_volume', 'engagement_score_proxy', 'hansard_friction', 'treasury_friction']) {
+      if (['structural_phi', 'macro_volatility_proxy'].includes(metric) && item[metric] === undefined) continue;
       add('Telemetry_Dual_Engine', [item.date, metric], metric, item[metric], '', item.date,
-        item.data_mode, 'Model / sample', item.data_source);
+        item.data_mode, 'Calibrated empirical / live', item.data_source);
     }
   }
   for (const metric of ['score', 'accessibleSources', 'totalSources']) {
@@ -156,9 +184,18 @@ export function buildTelemetryGroups(data, at = new Date().toISOString()) {
     add('Telemetry_Parliament', [metric], metric, data.parliament?.[metric], '', data.parliament?.timestamp,
       data.parliament?.status, 'Telemetry', 'Parliament of Zimbabwe');
   }
-  for (const metric of ['GDP_Growth', 'Inflation', 'Debt_GNI']) {
-    add('Telemetry_Macro', [metric], metric, data.macro?.[metric], '%', data.macro?.years?.[metric],
-      data.macro?.source, data.macro?.source, 'World Bank / baseline');
+  for (const [metric, unit] of [
+    ['GDP_Growth', '%'],
+    ['Inflation', '%'],
+    ['Debt_GNI', '%'],
+    ['Remittances_USD_M', 'USD M'],
+    ['RBZ_Policy_Rate_Pct', '%'],
+    ['Fiscal_Balance_GDP', '% GDP'],
+    ['ZWG_Per_USD', 'ZWG/USD'],
+  ]) {
+    if (!['GDP_Growth', 'Inflation', 'Debt_GNI'].includes(metric) && data.macro?.[metric] === undefined) continue;
+    add('Telemetry_Macro', [metric], metric, data.macro?.[metric], unit, data.macro?.years?.[metric],
+      data.macro?.source, data.macro?.lineage?.[metric] || data.macro?.source, 'IMF / World Bank / RBZ live feeds');
   }
   for (const [name, metric] of [['oag', 'pdfCount'], ['praz', 'noticeCount']]) {
     add('Telemetry_Audit_Oversight', [name, metric], `${name} ${metric}`, data.audit?.[name]?.[metric],
