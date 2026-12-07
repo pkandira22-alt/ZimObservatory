@@ -2339,7 +2339,13 @@ async function hydratePersistedTimelineOnce() {
         windowDays: TIMELINE_WINDOW_DAYS
       });
       if (Array.isArray(empiricalEntries) && empiricalEntries.length > 0) {
-        TELEMETRY_TIMELINE.splice(0, TELEMETRY_TIMELINE.length, ...empiricalEntries.slice(-TIMELINE_WINDOW_DAYS));
+        const sliced = empiricalEntries.slice(-TIMELINE_WINDOW_DAYS);
+        for (const item of sliced) {
+          if (item?.persisted && item?.recalibrated_from_legacy) {
+            writeLocalDailySnapshotFallback(item);
+          }
+        }
+        TELEMETRY_TIMELINE.splice(0, TELEMETRY_TIMELINE.length, ...sliced);
         hasHydratedPersistedTimeline = true;
         return;
       }
@@ -5678,6 +5684,7 @@ async function refreshDualEngineTimelineDataInternal({ allowPersistence = true, 
       engagement_score_proxy: engagementProxy,
       sampled_platforms: sampledPlatforms,
       telemetry_source: `Node social telemetry${platformSuffix}`,
+      calibration_version: 'v2_2026_12_07',
       updated_at: updatedAt
     };
     if (hansardScore !== null) {

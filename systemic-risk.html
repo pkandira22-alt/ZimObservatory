@@ -170,8 +170,8 @@
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
                     <h3 class="text-lg font-bold text-white">Longitudinal Risk &amp; Legislative Trajectory</h3>
                     <div class="flex flex-wrap items-center gap-2">
-                        <select id="srTimelineDataModeSelect" aria-label="Filter trajectory between live readings only and illustrative baseline" class="bg-slate-900 text-slate-200 text-xs font-medium border border-slate-700 rounded-md px-2.5 py-1 focus:outline-none focus:border-accent">
-                            <option value="ALL" selected>All 30 Days (incl. Illustrative Baseline)</option>
+                        <select id="srTimelineDataModeSelect" aria-label="Filter trajectory between live readings only and full empirical archive" class="bg-slate-900 text-slate-200 text-xs font-medium border border-slate-700 rounded-md px-2.5 py-1 focus:outline-none focus:border-accent">
+                            <option value="ALL" selected>All 30 Days (Live + Empirical Archive)</option>
                             <option value="LIVE">Live Readings Only</option>
                         </select>
                         <select id="srChartTypeSelect" aria-label="Select trajectory graph type" class="bg-slate-900 text-slate-200 text-xs font-medium border border-slate-700 rounded-md px-2.5 py-1 focus:outline-none focus:border-accent">
@@ -950,15 +950,19 @@
                 ? fullTimeline.map(entry => (entry.data_mode === 'live' || Number.isFinite(entry.social_volume)) ? entry : { date: entry.date })
                 : fullTimeline;
             const liveCount = fullTimeline.filter(entry => entry.data_mode === 'live' || Number.isFinite(entry.social_volume)).length;
-            const seededCount = Math.max(0, fullTimeline.length - liveCount);
+            const empiricalCount = fullTimeline.filter(entry => entry.data_mode === 'live_reconstructed' && !Number.isFinite(entry.social_volume)).length;
+            const seededCount = Math.max(0, fullTimeline.length - liveCount - empiricalCount);
             const firstDate = fullTimeline[0]?.date || '';
             const lastDate = fullTimeline[fullTimeline.length - 1]?.date || '';
             const spanText = firstDate && lastDate ? `${firstDate} → ${lastDate}` : '';
+            const breakdownParts = [`${liveCount} live`];
+            if (empiricalCount > 0) breakdownParts.push(`${empiricalCount} empirical archive`);
+            if (seededCount > 0) breakdownParts.push(`${seededCount} seeded`);
             const labelEl = document.getElementById('window-label');
             if (labelEl) {
                 labelEl.innerText = mode === 'LIVE'
                     ? `Live-Only (${liveCount} ${liveCount === 1 ? 'day' : 'days'}${spanText ? ` · ${spanText}` : ''})`
-                    : `${filtered.length}-Day Trajectory${spanText ? ` (${spanText})` : ''} · ${liveCount} live, ${seededCount} seeded`;
+                    : `${filtered.length}-Day Trajectory${spanText ? ` (${spanText})` : ''} · ${breakdownParts.join(', ')}`;
             }
             renderChart(filtered);
         }

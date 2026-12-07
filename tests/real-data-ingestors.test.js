@@ -235,3 +235,58 @@ test('buildEmpirical30DayTimeline reconstructs 30 days from real daily news sign
   assert.equal(dec06.persisted, true);
   assert.equal(dec06.phi, 48.2);
 });
+
+test('buildEmpirical30DayTimeline retroactively recalibrates legacy 5.0/25% floor-locked snapshots from recorded inputs', async () => {
+  resetIngestorCaches();
+  const { computeCalibratedBayesianPosterior, computeCalibratedMarkovProjection } = await import('../src/lib/model-calibration.js');
+  const refDate = new Date('2026-12-07T00:00:00Z');
+
+  const legacySnapshots = [
+    {
+      date: '2026-12-04',
+      phi: 5.0,
+      markov_crisis_prob: 25.13,
+      social_volume: 920,
+      engagement_score_proxy: 480,
+      sampled_platforms: ['Bluesky', 'Mastodon', 'Reddit', 'X', 'YouTube'],
+      macro_volatility_proxy: 34.5,
+      hansard_friction: 51.2,
+      treasury_friction: 51.4,
+      data_mode: 'live',
+      telemetry_source: 'Node social telemetry'
+    },
+    {
+      date: '2026-12-05',
+      phi: 5.0,
+      markov_crisis_prob: 25.08,
+      social_volume: 1050,
+      engagement_score_proxy: 510,
+      sampled_platforms: ['Bluesky', 'Mastodon', 'Reddit', 'X', 'YouTube'],
+      macro_volatility_proxy: 36.2,
+      hansard_friction: 51.2,
+      treasury_friction: 51.4,
+      data_mode: 'live',
+      telemetry_source: 'Node social telemetry'
+    }
+  ];
+
+  const timeline = await buildEmpirical30DayTimeline({
+    fetchImpl: async () => makeResponse('<?xml version="1.0"?><rss><channel></channel></rss>'),
+    referenceDate: refDate,
+    persistedSnapshots: legacySnapshots,
+    liveMacro: { GDP_Growth: 5.0, Inflation: 4.0, Debt_GNI: 31.6, RBZ_Policy_Rate_Pct: 27.5 },
+    computeBayesianPosteriorFn: computeCalibratedBayesianPosterior,
+    computeMarkovPathProjectionFn: computeCalibratedMarkovProjection,
+    windowDays: 10
+  });
+
+  const dec04 = timeline.find(e => e.date === '2026-12-04');
+  const dec05 = timeline.find(e => e.date === '2026-12-05');
+  assert.ok(dec04.phi > 20, `expected legacy 5.0 floor-locked snapshot to recalibrate above 20, got ${dec04.phi}`);
+  assert.ok(dec05.phi > 20, `expected legacy 5.0 floor-locked snapshot to recalibrate above 20, got ${dec05.phi}`);
+  assert.equal(dec04.recalibrated_from_legacy, true);
+  assert.equal(dec04.calibration_version, 'v2_2026_12_07');
+  assert.equal(dec04.social_volume, 920);
+  assert.equal(dec04.hansard_friction, 51.2);
+});
+

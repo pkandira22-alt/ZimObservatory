@@ -993,9 +993,94 @@ async function buildEmpirical30DayTimeline({
   let runningCrisisProb = Number(Math.max(14, Math.min(48, 12 + baseMacroProxy * 0.55)).toFixed(2));
   const timeline = [];
 
+  const TIMELINE_CALIBRATION_VERSION = 'v2_2026_12_07';
+
   for (const dateStr of dates) {
     const persisted = persistedByDate.get(dateStr);
     if (persisted) {
+      const alreadyCalibrated = persisted.calibration_version === TIMELINE_CALIBRATION_VERSION;
+      const canRecalibrateLegacy = !alreadyCalibrated
+        && typeof computeBayesianPosteriorFn === 'function'
+        && Number.isFinite(Number(persisted.social_volume));
+
+      if (canRecalibrateLegacy) {
+        const vol = Math.max(0, Number(persisted.social_volume) || 0);
+        const eng = Math.max(0, Number(persisted.engagement_score_proxy) || 0);
+        const platformCount = Math.max(
+          1,
+          Array.isArray(persisted.sampled_platforms) && persisted.sampled_platforms.length > 0
+            ? persisted.sampled_platforms.length
+            : 5
+        );
+        const snapMacroProxy = Number.isFinite(Number(persisted.macro_volatility_proxy))
+          ? Number(persisted.macro_volatility_proxy)
+          : baseMacroProxy;
+        const macroAnchor = Number(Math.max(22, Math.min(62, 62 - snapMacroProxy * 0.55)).toFixed(2));
+        const structPhi = Number.isFinite(Number(persisted.structural_phi))
+          ? Number(persisted.structural_phi)
+          : null;
+        const durabilityAnchor = structPhi !== null
+          ? Number(((0.60 * macroAnchor) + (0.40 * Math.max(5, Math.min(95, structPhi)))).toFixed(2))
+          : macroAnchor;
+        const volMid = Math.max(300, platformCount * 220);
+        const engMid = Math.max(450, platformCount * 360);
+        const snapSignalIntensity = Number((
+          0.55 * (vol / (vol + volMid))
+          + 0.45 * (eng / (eng + engMid))
+        ).toFixed(3));
+        const hansard = Number.isFinite(Number(persisted.hansard_friction))
+          ? Number(persisted.hansard_friction)
+          : null;
+        const treasury = Number.isFinite(Number(persisted.treasury_friction))
+          ? Number(persisted.treasury_friction)
+          : null;
+
+        const recalPhi = computeBayesianPosteriorFn(
+          runningPhi,
+          vol,
+          eng,
+          durabilityAnchor,
+          { platformCount }
+        );
+        const recalCrisis = typeof computeMarkovPathProjectionFn === 'function'
+          ? computeMarkovPathProjectionFn(runningCrisisProb, {
+            macroStressProxy: snapMacroProxy,
+            signalIntensity: snapSignalIntensity,
+            currentPhi: recalPhi,
+            structuralPhi: structPhi,
+            hansardScore: hansard,
+            treasuryScore: treasury
+          })
+          : runningCrisisProb;
+        const recalFsi = hansard !== null
+          ? Number((0.35 * (100 - recalPhi) + 0.30 * recalCrisis + 0.20 * snapMacroProxy + 0.15 * hansard).toFixed(2))
+          : Number((0.40 * (100 - recalPhi) + 0.35 * recalCrisis + 0.25 * snapMacroProxy).toFixed(2));
+        const recalState = typeof stateForPhiFn === 'function'
+          ? stateForPhiFn(recalPhi)
+          : (recalPhi > 60 ? 'Stable Consolidation' : recalPhi > 35 ? 'Latent Friction' : recalPhi > 20 ? 'Accelerated Degradation' : 'Acute Systemic Crisis');
+        const recalWarning = typeof classifyFragilityStateFn === 'function'
+          ? classifyFragilityStateFn(recalFsi)
+          : (recalFsi <= 25 ? 'Stable Consolidation' : recalFsi <= 50 ? 'Latent Friction' : recalFsi <= 75 ? 'Accelerated Degradation' : 'Acute Systemic Crisis');
+
+        runningPhi = recalPhi;
+        runningCrisisProb = recalCrisis;
+
+        timeline.push({
+          ...persisted,
+          phi: recalPhi,
+          markov_crisis_prob: recalCrisis,
+          fsi: recalFsi,
+          state: recalState,
+          warning_level: recalWarning,
+          calibration_version: TIMELINE_CALIBRATION_VERSION,
+          recalibrated_from_legacy: true,
+          persisted: true,
+          data_mode: persisted.data_mode || 'live',
+          data_source: persisted.data_source || persisted.telemetry_source || 'Persisted Live Snapshot'
+        });
+        continue;
+      }
+
       runningPhi = Number(persisted.phi);
       if (Number.isFinite(Number(persisted.markov_crisis_prob))) {
         runningCrisisProb = Number(persisted.markov_crisis_prob);
