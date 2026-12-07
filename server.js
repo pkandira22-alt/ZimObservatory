@@ -70,6 +70,15 @@ import {
   prepareStudioAttachment,
   runOwnerResearchStudio,
 } from './src/lib/owner-research-studio.js';
+import {
+  fetchLiveZimbabweMacro,
+  fetchRealCorruptionIncidents,
+  appendPersistedUserCorruptionReport,
+  fetchFewsNetProvincialStress,
+  fetchLiveMineralAndSpatialReports,
+  buildEmpirical30DayTimeline,
+  readJsonStore
+} from './src/lib/real-data-ingestors.js';
 
 dns.setDefaultResultOrder('ipv4first');
 
@@ -338,111 +347,49 @@ app.use((req, res, next) => {
   next();
 });
 
-// In-memory reports store
-const initialReports = [
-  {
-    id: "COR-HRE-001",
-    period: "2026-Q1",
-    locality: "Harare Central Business District",
-    entity: "City of Harare Parking Enforcement",
-    category: "Municipal",
-    typology: "Parking Clamping Extortion Ring",
-    narrative: "Traffic marshals and municipal police issuing bogus fines and demanding cash payoffs to avoid impound lots.",
-    evidence: "Whistleblower Receipts & Audio Log",
-    amount: 850,
-    praxisLink: "Rent Extraction (E)",
-    status: "Verified",
-    created_at: new Date(Date.now() - 3600000 * 24 * 5).toISOString()
-  },
-  {
-    id: "COR-BYO-002",
-    period: "2026-Q1",
-    locality: "Bulawayo Provincial Licensing Depot",
-    entity: "Vehicle Inspection Department (VID)",
-    category: "Line Ministry",
-    typology: "Certificate of Fitness Bribery Syndicate",
-    narrative: "Operators forced to pay $120 bribe per commercial vehicle to obtain fitness certificates without physical inspection.",
-    evidence: "Affidavit & Transaction Ledger",
-    amount: 2400,
-    praxisLink: "Patronage (Pr)",
-    status: "Documented",
-    created_at: new Date(Date.now() - 3600000 * 24 * 4).toISOString()
-  },
-  {
-    id: "COR-MUT-003",
-    period: "2026-Q2",
-    locality: "Mutare Border Corridor",
-    entity: "ZIMRA Customs Clearance Unit",
-    category: "Syndicate",
-    typology: "Border Smuggling Protection Racket",
-    narrative: "Fuel and transit contraband cleared without duty under forged transit bonds with high-level military escort.",
-    evidence: "Customs Entry Logs & Discrepancy Sheets",
-    amount: 45000,
-    praxisLink: "Rent Extraction (E)",
-    status: "Verified",
-    created_at: new Date(Date.now() - 3600000 * 24 * 3).toISOString()
-  },
-  {
-    id: "COR-KWE-004",
-    period: "2026-Q2",
-    locality: "Kwekwe Mining District",
-    entity: "Joint Police-Militia Gold Cartel",
-    category: "Syndicate",
-    typology: "Artisanal Mineral Arbitrage",
-    narrative: "Artisanal miners forced to sell gold at 45% below market spot price to syndicate agents.",
-    evidence: "Video Footage & Parallel Exchange Slips",
-    amount: 12500,
-    praxisLink: "Rent Extraction (E)",
-    status: "Validated",
-    created_at: new Date(Date.now() - 3600000 * 24 * 2).toISOString()
-  },
-  {
-    id: "COR-BUL-005",
-    period: "2026-Q3",
-    locality: "Highlanders Hub, Bulawayo",
-    entity: "Traffic Police Roadblock Detachment",
-    category: "Police",
-    typology: "Roadblock Shake-Down",
-    narrative: "Informal kombi drivers extorted $10 USD daily per vehicle under threat of impoundment.",
-    evidence: "Hidden Camera & EcoCash Log",
-    amount: 350,
-    praxisLink: "Social Control (C)",
-    status: "Documented",
-    created_at: new Date(Date.now() - 3600000 * 24 * 1).toISOString()
-  },
-  {
-    id: "COR-CHW-006",
-    period: "2026-Q3",
-    locality: "Chiweshe Communal Lands",
-    entity: "District Agricultural Extension Officer",
-    category: "Line Ministry",
-    typology: "Inputs Black Market Resale",
-    narrative: "Drought relief seed packs stolen from warehouse and sold in informal shops across Mvurwi.",
-    evidence: "Forged Lists & Photos of Stock",
-    amount: 4200,
-    praxisLink: "Patronage (Pr)",
-    status: "Verified",
-    created_at: new Date(Date.now() - 3600000 * 12).toISOString()
-  },
-  {
-    id: "COR-CHI-007",
-    period: "2026-Q4",
-    locality: "Chitungwiza Unit L",
-    entity: "Chitungwiza Municipal Housing Officials",
-    category: "Municipal",
-    typology: "Illegal Stand Allocation",
-    narrative: "Wetland stands allocated for $3,000 USD without title deeds; later subjected to demolition.",
-    evidence: "Bank Statement & Fake Offer Letter",
-    amount: 9000,
-    praxisLink: "Power Asymmetry (P)",
-    status: "Court Record",
-    created_at: new Date(Date.now() - 3600000 * 3).toISOString()
-  }
-];
-
-let reports = [...initialReports];
+// Live disk-backed & auto-ingested corruption ledger (replaces hardcoded starter cases)
+let reports = [];
+let lastCorruptionRefreshAt = 0;
+let corruptionRefreshInFlight = null;
+const CORRUPTION_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 const attachments = [];
 const geminiChatRequests = new Map();
+
+function getObservatoryStorageDir() {
+  return process.env.TIMELINE_STORAGE_DIR?.trim() || PRIVATE_UPLOAD_DIR;
+}
+
+async function refreshLiveCorruptionLedger({ forceRefresh = false } = {}) {
+  const now = Date.now();
+  if (!forceRefresh && reports.length > 0 && (now - lastCorruptionRefreshAt) < CORRUPTION_REFRESH_INTERVAL_MS) {
+    return reports;
+  }
+  if (corruptionRefreshInFlight) return corruptionRefreshInFlight;
+  corruptionRefreshInFlight = (async () => {
+    try {
+      const storageDir = getObservatoryStorageDir();
+      const oagDocs = Array.isArray(latestAuditOversightStatus?.recentFindings)
+        ? latestAuditOversightStatus.recentFindings
+        : (Array.isArray(latestAuditOversightStatus?.documents) ? latestAuditOversightStatus.documents : []);
+      const fetched = await fetchRealCorruptionIncidents({
+        storageDir,
+        oagAuditItems: oagDocs,
+        forceRefresh
+      });
+      if (Array.isArray(fetched)) {
+        reports = fetched;
+        lastCorruptionRefreshAt = Date.now();
+      }
+      return reports;
+    } catch (err) {
+      console.warn(`[CORRUPTION] Live ledger refresh warning: ${err?.message || err}`);
+      return reports;
+    } finally {
+      corruptionRefreshInFlight = null;
+    }
+  })();
+  return corruptionRefreshInFlight;
+}
 
 function calculateRiskWeight(category, amount) {
   const categoryWeights = {
@@ -628,12 +575,58 @@ const VERIFIED_ZIMSTAT_BASELINE_REPORTS = [
   }
 ];
 
+let liveMineralSpatialSnapshot = null;
+let liveMineralSpatialInFlight = null;
+
+async function refreshLiveMineralAndSpatialSnapshot({ forceRefresh = false, fewsData = null } = {}) {
+  if (!forceRefresh && liveMineralSpatialSnapshot && liveMineralSpatialSnapshot.source === 'live_multi_feed') {
+    const ageMs = Date.now() - Date.parse(liveMineralSpatialSnapshot.spatial_updated_at || 0);
+    if (Number.isFinite(ageMs) && ageMs < 60 * 60 * 1000) {
+      return liveMineralSpatialSnapshot;
+    }
+  }
+  if (liveMineralSpatialInFlight) return liveMineralSpatialInFlight;
+  liveMineralSpatialInFlight = (async () => {
+    try {
+      const storageDir = getObservatoryStorageDir();
+      const snapshot = await fetchLiveMineralAndSpatialReports({
+        storageDir,
+        fewsData,
+        archivedBaselineReports: VERIFIED_ZIMSTAT_BASELINE_REPORTS,
+        forceRefresh
+      });
+      if (snapshot && Array.isArray(snapshot.spatial_reports) && snapshot.spatial_reports.length > 0) {
+        liveMineralSpatialSnapshot = snapshot;
+        loadInitialExtractionReports();
+      }
+      return liveMineralSpatialSnapshot || getZimstatSpatialTelemetrySnapshot();
+    } catch (err) {
+      console.warn(`[EXTRACTION] Live mineral/spatial refresh failed: ${err?.message || err}`);
+      return getZimstatSpatialTelemetrySnapshot();
+    } finally {
+      liveMineralSpatialInFlight = null;
+    }
+  })();
+  return liveMineralSpatialInFlight;
+}
+
 function getZimstatSpatialTelemetrySnapshot() {
+  if (liveMineralSpatialSnapshot && Array.isArray(liveMineralSpatialSnapshot.spatial_reports) && liveMineralSpatialSnapshot.spatial_reports.length > 0) {
+    return liveMineralSpatialSnapshot;
+  }
+
+  // Check disk-persisted live spatial snapshot before falling back to ZIMSTAT Q1 IMP archive
+  const diskLive = readJsonStore(getObservatoryStorageDir(), 'spatial_telemetry_live.json', null);
+  if (diskLive && Array.isArray(diskLive.spatial_reports) && diskLive.spatial_reports.length > 0) {
+    liveMineralSpatialSnapshot = diskLive;
+    return diskLive;
+  }
+
   const mergedSpatial = new Map(
     VERIFIED_ZIMSTAT_BASELINE_REPORTS.map(item => [item.id, { ...item }])
   );
   let spatialUpdatedAt = VERIFIED_ZIMSTAT_BASELINE_REPORTS[0]?.updated_at || new Date().toISOString();
-  let sourceMode = 'verified_baseline';
+  let sourceMode = 'verified_zimstat_archive';
 
   try {
     const cachePath = path.join(__dirname, 'telemetry_cache.json');
@@ -652,7 +645,7 @@ function getZimstatSpatialTelemetrySnapshot() {
       }
     }
   } catch (err) {
-    console.warn(`[EXTRACTION] Could not read telemetry_cache.json, using verified baseline: ${err.message}`);
+    console.warn(`[EXTRACTION] Could not read telemetry_cache.json, using ZIMSTAT archive: ${err.message}`);
   }
 
   const spatialReports = [...mergedSpatial.values()];
@@ -2263,17 +2256,17 @@ function mergePersistedSnapshotsIntoTimeline(persistedEntries, referenceDate = n
     byDate.set(entry.date, { ...entry });
   });
   TELEMETRY_TIMELINE.forEach(entry => {
-    if (entry && typeof entry.date === 'string' && Number.isFinite(entry.social_volume)) {
+    if (entry && typeof entry.date === 'string' && (Number.isFinite(entry.social_volume) || entry.data_mode === 'live_reconstructed' || entry.data_mode === 'live')) {
       byDate.set(entry.date, { ...entry });
     }
   });
   if (Array.isArray(persistedEntries)) {
     persistedEntries.forEach(entry => {
-      if (entry && typeof entry.date === 'string' && Number.isFinite(entry.social_volume)) {
+      if (entry && typeof entry.date === 'string' && (Number.isFinite(entry.social_volume) || entry.data_mode === 'live_reconstructed' || entry.data_mode === 'live')) {
         const existing = byDate.get(entry.date);
         const existingIsLive = existing && Number.isFinite(existing.social_volume);
         const mergedEntry = existingIsLive ? mergeSnapshotEntryFields(existing, entry) : { ...entry };
-        byDate.set(entry.date, { ...mergedEntry, persisted: true });
+        byDate.set(entry.date, { ...mergedEntry, persisted: Boolean(entry.persisted || existing?.persisted) });
       }
     });
   }
@@ -2316,6 +2309,29 @@ async function hydratePersistedTimelineOnce() {
       if (!localDates.has(item.date)) {
         writeLocalDailySnapshotFallback(item);
       }
+    }
+
+    // Reconstruct the 30-day empirical timeline from real daily Zimbabwe press signals + IMF/WB macro + persisted live snapshots
+    try {
+      const liveMacro = await fetchLayer2MacroTelemetry().catch(() => null);
+      const empiricalEntries = await buildEmpirical30DayTimeline({
+        storageDir: getObservatoryStorageDir(),
+        referenceDate: new Date(),
+        persistedSnapshots: combined,
+        liveMacro,
+        computeBayesianPosteriorFn: computeBayesianPosterior,
+        computeMarkovPathProjectionFn: computeMarkovPathProjection,
+        classifyFragilityStateFn: classifyFragilityState,
+        stateForPhiFn: stateForPhi,
+        windowDays: TIMELINE_WINDOW_DAYS
+      });
+      if (Array.isArray(empiricalEntries) && empiricalEntries.length > 0) {
+        TELEMETRY_TIMELINE.splice(0, TELEMETRY_TIMELINE.length, ...empiricalEntries.slice(-TIMELINE_WINDOW_DAYS));
+        hasHydratedPersistedTimeline = true;
+        return;
+      }
+    } catch (err) {
+      console.warn('Empirical 30-day timeline reconstruction warning:', err?.message || err);
     }
 
     mergePersistedSnapshotsIntoTimeline(combined);
@@ -2531,8 +2547,10 @@ function stateForPhi(phi) {
   return 'Acute Systemic Crisis';
 }
 
+const LIVE_MACRO_SOURCES = new Set(['world_bank_v2', 'imf_worldbank_live', 'imf_datamapper_v1', 'disk_cached_live']);
+
 function computeMacroStressProxy(layer2Macro) {
-  if (!layer2Macro || layer2Macro.source !== 'world_bank_v2') return null;
+  if (!layer2Macro || !LIVE_MACRO_SOURCES.has(layer2Macro.source)) return null;
   const growth = Number(layer2Macro.GDP_Growth);
   const inflation = Number(layer2Macro.Inflation);
   const debtGni = Number(layer2Macro.Debt_GNI);
@@ -2550,54 +2568,44 @@ async function fetchLayer2MacroTelemetry() {
   if (layer2MacroCache.data && layer2MacroCache.expiresAt > now) {
     return layer2MacroCache.data;
   }
-  const indicators = {
-    GDP_Growth: 'NY.GDP.MKTP.KD.ZG',
-    Inflation: 'FP.CPI.TOTL.ZG',
-    Debt_GNI: 'DT.DOD.DECT.GN.ZS'
+
+  const fallback = { GDP_Growth: 5.0, Inflation: 4.0, Debt_GNI: 33.5 };
+  let live = null;
+  try {
+    live = await fetchLiveZimbabweMacro({ storageDir: getObservatoryStorageDir() });
+  } catch (err) {
+    console.warn(`[MACRO] Live Zimbabwe macro fetch failed: ${err?.message || err}`);
+  }
+
+  const hasCoreLive = Boolean(
+    live
+    && LIVE_MACRO_SOURCES.has(live.source)
+    && Number.isFinite(Number(live.GDP_Growth))
+    && Number.isFinite(Number(live.Inflation))
+  );
+
+  const result = {
+    GDP_Growth: Number.isFinite(Number(live?.GDP_Growth)) ? Number(live.GDP_Growth) : (lastLiveWorldBankMacro?.GDP_Growth ?? fallback.GDP_Growth),
+    Inflation: Number.isFinite(Number(live?.Inflation)) ? Number(live.Inflation) : (lastLiveWorldBankMacro?.Inflation ?? fallback.Inflation),
+    Debt_GNI: Number.isFinite(Number(live?.Debt_GNI)) ? Number(live.Debt_GNI) : (Number.isFinite(Number(live?.Debt_GDP)) ? Number(live.Debt_GDP) : (lastLiveWorldBankMacro?.Debt_GNI ?? fallback.Debt_GNI)),
+    Debt_GDP: Number.isFinite(Number(live?.Debt_GDP)) ? Number(live.Debt_GDP) : (lastLiveWorldBankMacro?.Debt_GDP ?? null),
+    Fiscal_Balance_GDP: Number.isFinite(Number(live?.Fiscal_Balance_GDP)) ? Number(live.Fiscal_Balance_GDP) : (lastLiveWorldBankMacro?.Fiscal_Balance_GDP ?? null),
+    Remittances_USD_M: Number.isFinite(Number(live?.Remittances_USD_M)) ? Number(live.Remittances_USD_M) : (lastLiveWorldBankMacro?.Remittances_USD_M ?? null),
+    RBZ_Policy_Rate_Pct: Number.isFinite(Number(live?.RBZ_Policy_Rate_Pct)) ? Number(live.RBZ_Policy_Rate_Pct) : (lastLiveWorldBankMacro?.RBZ_Policy_Rate_Pct ?? null),
+    Official_ZWG_Per_USD: Number.isFinite(Number(live?.Official_ZWG_Per_USD)) ? Number(live.Official_ZWG_Per_USD) : (lastLiveWorldBankMacro?.Official_ZWG_Per_USD ?? null),
+    FX_Premium_Pct: Number.isFinite(Number(live?.FX_Premium_Pct)) ? Number(live.FX_Premium_Pct) : (lastLiveWorldBankMacro?.FX_Premium_Pct ?? null),
+    years: { ...(lastLiveWorldBankMacro?.years || {}), ...(live?.years || {}) },
+    lineage: { ...(lastLiveWorldBankMacro?.lineage || {}), ...(live?.lineage || {}) },
+    sources: Array.isArray(live?.sources) && live.sources.length ? live.sources : (lastLiveWorldBankMacro?.sources || []),
+    source: hasCoreLive ? live.source : (lastLiveWorldBankMacro ? 'disk_cached_live' : 'fallback_baseline'),
+    updatedAt: live?.updatedAt || new Date().toISOString()
   };
-  const fallback = { GDP_Growth: 8.3, Inflation: 5.2, Debt_GNI: 37.9 };
-  const result = { years: {} };
-  let usedFallback = false;
 
-  await Promise.all(Object.entries(indicators).map(async ([key, code]) => {
-    try {
-      const response = await fetch(`https://api.worldbank.org/v2/country/ZWE/indicator/${code}?format=json&mrv=1`, {
-        headers: { 'User-Agent': 'KUVHURA-Observatory/1.0' },
-        signal: AbortSignal.timeout(6500)
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const payload = await response.json();
-      const row = Array.isArray(payload) && Array.isArray(payload[1]) && payload[1][0] ? payload[1][0] : null;
-      const val = row ? row.value : null;
-      if (val !== null && val !== undefined && Number.isFinite(Number(val))) {
-        result[key] = Number(Number(val).toFixed(2));
-        if (row?.date) result.years[key] = String(row.date);
-        return;
-      }
-      if (lastLiveWorldBankMacro && Number.isFinite(lastLiveWorldBankMacro[key])) {
-        result[key] = lastLiveWorldBankMacro[key];
-        if (lastLiveWorldBankMacro.years?.[key]) result.years[key] = lastLiveWorldBankMacro.years[key];
-        return;
-      }
-      result[key] = fallback[key];
-      usedFallback = true;
-    } catch {
-      if (lastLiveWorldBankMacro && Number.isFinite(lastLiveWorldBankMacro[key])) {
-        result[key] = lastLiveWorldBankMacro[key];
-        if (lastLiveWorldBankMacro.years?.[key]) result.years[key] = lastLiveWorldBankMacro.years[key];
-        return;
-      }
-      result[key] = fallback[key];
-      usedFallback = true;
-    }
-  }));
-
-  result.source = usedFallback ? 'fallback_baseline' : 'world_bank_v2';
-  if (!usedFallback) {
-    lastLiveWorldBankMacro = { ...result, years: { ...result.years } };
+  if (hasCoreLive) {
+    lastLiveWorldBankMacro = { ...result, years: { ...result.years }, lineage: { ...result.lineage } };
   }
   layer2MacroCache = {
-    expiresAt: now + (usedFallback ? LAYER2_FALLBACK_TTL_MS : LAYER2_MACRO_TTL_MS),
+    expiresAt: now + (hasCoreLive ? LAYER2_MACRO_TTL_MS : LAYER2_FALLBACK_TTL_MS),
     data: result
   };
   return result;
@@ -5495,8 +5503,14 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', uptime: process.uptime() });
 });
 
-app.get('/api/reports', (req, res) => {
-  res.json(reports);
+app.get('/api/reports', async (req, res) => {
+  try {
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const current = await refreshLiveCorruptionLedger({ forceRefresh });
+    res.json(current);
+  } catch (err) {
+    res.json(reports);
+  }
 });
 
 app.get('/api/extraction-reports', (req, res) => {
@@ -5551,25 +5565,38 @@ app.post('/api/extraction-reports', (req, res) => {
 
 app.post('/api/reports', (req, res) => {
   const payload = req.body || {};
+  const cleanStr = (val, fallback, maxLen = 280) => {
+    const s = typeof val === 'string' ? val.trim() : '';
+    return (s || fallback).slice(0, maxLen);
+  };
+  const parsedAmt = payload.amount === null || payload.amount === undefined || payload.amount === ''
+    ? null
+    : (Number.isFinite(Number(payload.amount)) && Number(payload.amount) >= 0 ? Number(payload.amount) : null);
   const report = {
-    id: payload.id || `BE-${Date.now()}`,
-    period: payload.period || 'Live Backend',
-    locality: payload.locality || 'Unspecified locality',
-    entity: payload.entity || 'Backend flagged report',
-    category: payload.category || 'Municipal',
-    typology: payload.typology || 'Backend flagged corruption',
-    narrative: payload.narrative || 'Reported via backend ingestion pipeline',
-    evidence: payload.evidence || 'Live backend submission',
-    amount: Number(payload.amount) || 0,
-    praxisLink: payload.praxisLink || 'Power Asymmetry (P)',
-    status: payload.status || 'Live Backend',
+    id: cleanStr(payload.id, `SUB-${Date.now().toString(36).toUpperCase()}`, 48),
+    period: cleanStr(payload.period, new Date().toISOString().slice(0, 10), 24),
+    locality: cleanStr(payload.locality, 'Unspecified locality', 120),
+    entity: cleanStr(payload.entity, 'Submitted entity', 160),
+    category: cleanStr(payload.category, 'Municipal', 60),
+    typology: cleanStr(payload.typology, 'Field Reported Incident', 120),
+    narrative: cleanStr(payload.narrative, 'Reported via KUVHURA field submission pipeline', 1200),
+    evidence: cleanStr(payload.evidence, 'User / Field submission', 240),
+    amount: parsedAmt,
+    praxisLink: cleanStr(payload.praxisLink, 'Power Asymmetry (P)', 80),
+    status: cleanStr(payload.status, 'User Submitted', 48),
+    lineage: 'User Submission',
+    origin: 'user_submitted',
     created_at: new Date().toISOString()
   };
   reports.unshift(report);
-  res.status(201).json({ message: 'Report saved', report });
+  appendPersistedUserCorruptionReport(getObservatoryStorageDir(), report);
+  res.status(201).json({ message: 'Report saved and persisted', report });
 });
 
-app.get('/api/risk', (req, res) => {
+app.get('/api/risk', async (req, res) => {
+  try {
+    if (reports.length === 0) await refreshLiveCorruptionLedger();
+  } catch { /* ignore */ }
   res.json(fetchRiskHotspots());
 });
 
@@ -6476,7 +6503,8 @@ function computeLiveModelParameters({
   const ooniObs = observations.filter(obs => obs && obs.series === 'narrative-throttling' && obs.metric === 'ooni_anomalies');
   const recentOoniCount = ooniObs.slice(-4).reduce((sum, item) => sum + (Number(item.value) || 0), 0);
 
-  const wbLive = layer2Macro?.source === 'world_bank_v2';
+  const macroLive = LIVE_MACRO_SOURCES.has(layer2Macro?.source);
+  const macroSourceLabel = macroLive ? (layer2Macro.sources?.join(' + ') || layer2Macro.source) : 'baseline';
   const inflationPct = Number.isFinite(Number(layer2Macro?.Inflation))
     ? Number(layer2Macro.Inflation)
     : (latestCpiObs ? Number(latestCpiObs.value) : 32.4);
@@ -6486,9 +6514,23 @@ function computeLiveModelParameters({
   const debtGniPct = Number.isFinite(Number(layer2Macro?.Debt_GNI))
     ? Number(layer2Macro.Debt_GNI)
     : 37.9;
-  const fxPremiumPct = latestFxPremium ? Number(latestFxPremium.value) : 38.6;
-  const remittancesUsdM = latestRemittance ? Number(latestRemittance.value) : 2150;
-  const realPayIndex = latestRealPay ? Number(latestRealPay.value) : 52.1;
+  const fiscalBalanceGdp = Number.isFinite(Number(layer2Macro?.Fiscal_Balance_GDP))
+    ? Number(layer2Macro.Fiscal_Balance_GDP)
+    : null;
+  const rbzPolicyRatePct = Number.isFinite(Number(layer2Macro?.RBZ_Policy_Rate_Pct))
+    ? Number(layer2Macro.RBZ_Policy_Rate_Pct)
+    : null;
+  const fxPremiumPct = Number.isFinite(Number(layer2Macro?.FX_Premium_Pct))
+    ? Number(layer2Macro.FX_Premium_Pct)
+    : (latestFxPremium ? Number(latestFxPremium.value) : 38.6);
+  const hasLiveRemittance = Number.isFinite(Number(layer2Macro?.Remittances_USD_M)) && Number(layer2Macro.Remittances_USD_M) > 0;
+  const remittancesUsdM = hasLiveRemittance
+    ? Number(layer2Macro.Remittances_USD_M)
+    : (latestRemittance ? Number(latestRemittance.value) : 2150);
+  // Adjust civil-service real purchasing power index using live CPI & RBZ policy rate when available
+  const baseRealPay = latestRealPay ? Number(latestRealPay.value) : 52.1;
+  const cpiPayDrift = macroLive ? clampRange((15 - Math.min(inflationPct, 100)) * 0.14, -8.5, 4.5) : 0;
+  const realPayIndex = Number(clampRange(baseRealPay + cpiPayDrift, 25, 100).toFixed(1));
 
   const treasuryScore = (treasuryTelemetry?.status === 'available' && Number.isFinite(Number(treasuryTelemetry.score)))
     ? Number(treasuryTelemetry.score)
@@ -6507,12 +6549,13 @@ function computeLiveModelParameters({
   const eSocialAdj = totalPosts >= 10 ? clampRange((bucketShares.rentMiningFx - 0.28) * 2.2, -0.6, 0.8) : 0;
   const valE = round1(clampRange(baselines.E + eFxAdj + eDebtAdj + eTreasAdj + eSocialAdj, 1.5, 9.9));
 
-  // 2. Pr (Clientelist Patronage Redistribution): CPI/inflation pressure + GDP strain + Treasury score + patronage social share
+  // 2. Pr (Clientelist Patronage Redistribution): CPI/inflation pressure + GDP strain + Treasury/IMF fiscal balance + patronage social share
   const prInflAdj = clampRange((Math.min(inflationPct, 150) - 30) / 80, -0.6, 0.9);
   const prGdpAdj = clampRange((4.0 - gdpGrowthPct) / 10, -0.4, 0.6);
+  const prFiscalAdj = fiscalBalanceGdp !== null ? clampRange((-fiscalBalanceGdp) / 8.0, -0.35, 0.45) : 0;
   const prTreasAdj = treasuryScore !== null ? clampRange((treasuryScore - 55) / 55, -0.5, 0.7) : 0;
   const prSocialAdj = totalPosts >= 10 ? clampRange((bucketShares.patronageClientelism - 0.22) * 2.4, -0.5, 0.8) : 0;
-  const valPr = round1(clampRange(baselines.Pr + prInflAdj + prGdpAdj + prTreasAdj + prSocialAdj, 1.5, 9.9));
+  const valPr = round1(clampRange(baselines.Pr + prInflAdj + prGdpAdj + prFiscalAdj + prTreasAdj + prSocialAdj, 1.5, 9.9));
 
   // 3. CL (Coercive Enforcement Liquidity): ParlZim Hansard friction + OONI throttling + coercion/security social share
   const clHansardAdj = hansardScore !== null ? clampRange((hansardScore - 55) / 45, -0.8, 0.8) : 0;
@@ -6521,8 +6564,8 @@ function computeLiveModelParameters({
   const valCL = round1(clampRange(baselines.CL + clHansardAdj + clOoniAdj + clSocialAdj, 1.5, 9.9));
 
   // 4. DB (Diaspora Remittance Decoupling): World Bank Remittances ($M) + diaspora social share
-  // $1,400M -> ~5.6, $2,150M -> ~7.1, $2,600M -> ~8.0
-  const dbRemitBase = clampRange(4.8 + ((remittancesUsdM - 1000) / 500), 3.0, 9.2);
+  // $1,400M -> ~5.6, $2,150M -> ~7.1, $3,500M -> ~8.9
+  const dbRemitBase = clampRange(4.8 + ((remittancesUsdM - 1000) / 600), 3.0, 9.2);
   const dbSocialAdj = totalPosts >= 10 ? clampRange((bucketShares.diasporaRemittances - 0.06) * 4.0, -0.4, 0.7) : 0;
   const valDB = round1(clampRange(dbRemitBase + dbSocialAdj, 1.5, 9.8));
 
@@ -6601,7 +6644,7 @@ function computeLiveModelParameters({
 
   const alDrivers = [
     `Civic/Informal autonomy ${(bucketShares.civicAutonomy * 100).toFixed(1)}% (${bucketCounts.civicAutonomy}/${totalPosts})`,
-    `Real pay idx ${realPayIndex.toFixed(1)}`,
+    `Real pay idx ${realPayIndex.toFixed(1)}${macroLive ? ' (CPI-adjusted)' : ''}`,
     `Diaspora spillover DB=${valDB.toFixed(1)}`
   ];
   if (hasSurveyResponses) {
@@ -6619,21 +6662,21 @@ function computeLiveModelParameters({
       E: makeDriverMeta(
         valE,
         baselines.E,
-        treasuryScore !== null || totalPosts > 0 ? 'Live Empirical' : 'Baseline Proxy',
+        macroLive || treasuryScore !== null || totalPosts > 0 ? 'Live Empirical' : 'Baseline Proxy',
         [
           treasuryScore !== null ? `Treasury F_treas ${treasuryScore.toFixed(1)}` : `FX spread ${fxPremiumPct.toFixed(1)}%`,
-          `Debt/GNI ${debtGniPct.toFixed(1)}%${wbLive ? ' (WB live)' : ''}`,
-          `Rent/Mining/FX signal ${(bucketShares.rentMiningFx * 100).toFixed(1)}% (${bucketCounts.rentMiningFx}/${totalPosts})`
+          `Debt ${debtGniPct.toFixed(1)}% (${layer2Macro?.lineage?.Debt_GNI || layer2Macro?.lineage?.Debt_GDP || 'baseline'})`,
+          rbzPolicyRatePct !== null ? `RBZ Policy Rate ${rbzPolicyRatePct}% (${layer2Macro?.years?.RBZ_Policy_Rate_Pct || 'live'})` : `Rent/Mining/FX signal ${(bucketShares.rentMiningFx * 100).toFixed(1)}% (${bucketCounts.rentMiningFx}/${totalPosts})`
         ]
       ),
       Pr: makeDriverMeta(
         valPr,
         baselines.Pr,
-        wbLive || treasuryScore !== null || totalPosts > 0 ? 'Live Empirical' : 'Baseline Proxy',
+        macroLive || treasuryScore !== null || totalPosts > 0 ? 'Live Empirical' : 'Baseline Proxy',
         [
-          `CPI ${inflationPct.toFixed(1)}%${wbLive ? ' (WB live)' : ''}`,
-          `GDP ${gdpGrowthPct.toFixed(1)}%`,
-          `Patronage/Cost signal ${(bucketShares.patronageClientelism * 100).toFixed(1)}% (${bucketCounts.patronageClientelism}/${totalPosts})`
+          `CPI ${inflationPct.toFixed(1)}% (${layer2Macro?.lineage?.Inflation || 'baseline'})`,
+          `GDP ${gdpGrowthPct.toFixed(1)}% (${layer2Macro?.lineage?.GDP_Growth || 'baseline'})`,
+          fiscalBalanceGdp !== null ? `Fiscal balance ${fiscalBalanceGdp >= 0 ? '+' : ''}${fiscalBalanceGdp.toFixed(1)}% GDP (IMF)` : `Patronage/Cost signal ${(bucketShares.patronageClientelism * 100).toFixed(1)}% (${bucketCounts.patronageClientelism}/${totalPosts})`
         ]
       ),
       CL: makeDriverMeta(
@@ -6649,15 +6692,15 @@ function computeLiveModelParameters({
       AL: makeDriverMeta(
         valAL,
         baselines.AL,
-        hasSurveyResponses ? 'Live Empirical + Field Survey' : (totalPosts > 0 ? 'Live Empirical' : 'Baseline Proxy'),
+        hasSurveyResponses ? 'Live Empirical + Field Survey' : (macroLive || totalPosts > 0 ? 'Live Empirical' : 'Baseline Proxy'),
         alDrivers
       ),
       DB: makeDriverMeta(
         valDB,
         baselines.DB,
-        latestRemittance ? 'Live Empirical' : 'Baseline Proxy',
+        hasLiveRemittance || latestRemittance ? 'Live Empirical' : 'Baseline Proxy',
         [
-          `WB Remittances $${Math.round(remittancesUsdM).toLocaleString()}M (${latestRemittance?.period || 'baseline'})`,
+          `WB Remittances $${Math.round(remittancesUsdM).toLocaleString()}M (${layer2Macro?.years?.Remittances_USD_M || latestRemittance?.period || 'baseline'})`,
           `Diaspora signal ${(bucketShares.diasporaRemittances * 100).toFixed(1)}% (${bucketCounts.diasporaRemittances}/${totalPosts})`
         ]
       )
@@ -6700,7 +6743,14 @@ function computeLiveModelParameters({
       Debt_GNI: round1(debtGniPct),
       Inflation: round1(inflationPct),
       GDP_Growth: round1(gdpGrowthPct),
-      source: wbLive ? 'world_bank_v2' : 'baseline'
+      Fiscal_Balance_GDP: fiscalBalanceGdp,
+      Remittances_USD_M: round1(remittancesUsdM),
+      RBZ_Policy_Rate_Pct: rbzPolicyRatePct,
+      Official_ZWG_Per_USD: layer2Macro?.Official_ZWG_Per_USD ?? null,
+      years: layer2Macro?.years || {},
+      lineage: layer2Macro?.lineage || {},
+      sources: layer2Macro?.sources || [],
+      source: macroSourceLabel
     },
     derived: {
       phi,
@@ -6853,10 +6903,16 @@ function computeStructuralProvincialTelemetry({
   treasuryTelemetry = null,
   landPortalData = null,
   liveModelParams = null,
-  latestTimelineEntry = null
+  latestTimelineEntry = null,
+  fewsNetData = null,
+  corruptionIncidents = [],
+  spatialReports = []
 } = {}) {
   const posts = Array.isArray(socialPosts) ? socialPosts : [];
   const lpSignals = Array.isArray(landPortalData?.signals) ? landPortalData.signals : [];
+  const corruptionList = Array.isArray(corruptionIncidents) && corruptionIncidents.length > 0 ? corruptionIncidents : reports;
+  const spatialList = Array.isArray(spatialReports) ? spatialReports : [];
+  const fewsProvinces = fewsNetData?.provinces && typeof fewsNetData.provinces === 'object' ? fewsNetData.provinces : {};
 
   const treasuryScore = (treasuryTelemetry?.status === 'available' && Number.isFinite(Number(treasuryTelemetry.score)))
     ? Number(treasuryTelemetry.score)
@@ -6878,7 +6934,10 @@ function computeStructuralProvincialTelemetry({
     let fiscalMentions = 0;
     let coercionMentions = 0;
     let landMentions = 0;
+    let corruptionCasesCount = 0;
+    let miningReportsCount = 0;
     const themeHits = {};
+    const dataSources = [];
 
     for (const post of posts) {
       const text = String(post?.text || '');
@@ -6904,20 +6963,66 @@ function computeStructuralProvincialTelemetry({
       }
     }
 
-    totalProvinceMatches += socialMentions + landPortalMatches;
+    // Live geo-tagged ZACC / OAG / PRAZ corruption incidents
+    for (const incident of corruptionList) {
+      const blob = `${incident?.locality || ''} ${incident?.entity || ''} ${incident?.narrative || ''}`;
+      if (incident?.provinceId === prov.id || prov.regex.test(blob)) {
+        corruptionCasesCount += 1;
+        themeHits['Informal / Fiscal'] = (themeHits['Informal / Fiscal'] || 0) + 1;
+        if (incident?.category === 'Police' || incident?.category === 'Judicial') {
+          coercionMentions += 1;
+          themeHits['Coercion / Security'] = (themeHits['Coercion / Security'] || 0) + 1;
+        }
+        if (incident?.category === 'Syndicate') {
+          miningMentions += 1;
+        }
+      }
+    }
+
+    // Live geo-tagged mining & spatial reports
+    for (const sp of spatialList) {
+      const blob = `${sp?.location_name || ''} ${sp?.location || ''} ${sp?.commodity || ''} ${sp?.source_title || ''}`;
+      if (prov.regex.test(blob)) {
+        miningReportsCount += 1;
+        if (!/livelihood|food/i.test(String(sp?.commodity || ''))) {
+          miningMentions += 1;
+          themeHits['Extraction / Mining'] = (themeHits['Extraction / Mining'] || 0) + 1;
+        }
+      }
+    }
+
+    // Live FEWS NET IPC sub-national livelihood/food-security phase for this province
+    const fewsProv = fewsProvinces[prov.id] || null;
+    const fewsIpcMean = fewsProv && Number.isFinite(Number(fewsProv.meanIpcPhase)) ? Number(fewsProv.meanIpcPhase) : null;
+    const fewsIpcMax = fewsProv && Number.isFinite(Number(fewsProv.maxIpcPhase)) ? Number(fewsProv.maxIpcPhase) : null;
+    const fewsDistrictCount = fewsProv ? Number(fewsProv.districtCount || 0) : 0;
+    const fewsIefrAdj = fewsIpcMean !== null ? clampRange((fewsIpcMean - 1.5) * 0.28, -0.15, 0.70) : 0;
+    const fewsRsrAdj = fewsIpcMean !== null ? clampRange((fewsIpcMean - 1.5) * 0.18, -0.10, 0.45) : 0;
+
+    if (fewsIpcMean !== null) {
+      dataSources.push(`FEWS NET IPC ${fewsIpcMean} (${fewsDistrictCount} zones)`);
+      themeHits['Civic / Service Delivery'] = (themeHits['Civic / Service Delivery'] || 0) + Math.max(1, Math.round(fewsIpcMean));
+    }
+    if (corruptionCasesCount > 0) dataSources.push(`ZACC/OAG Press (${corruptionCasesCount})`);
+    if (miningReportsCount > 0) dataSources.push(`Mining/Spatial (${miningReportsCount})`);
+    if (socialMentions > 0) dataSources.push(`Civic Stream (${socialMentions})`);
+    if (landPortalMatches > 0) dataSources.push(`LandPortal (${landPortalMatches})`);
+
+    const signalCount = socialMentions + landPortalMatches + corruptionCasesCount + miningReportsCount + (fewsDistrictCount > 0 ? 1 : 0);
+    totalProvinceMatches += signalCount;
 
     const iefr = round2(clampRange(
-      prov.baseIefr + nationalIefrFactor + Math.min(0.45, fiscalMentions * 0.06 + socialMentions * 0.015),
+      prov.baseIefr + nationalIefrFactor + fewsIefrAdj + Math.min(0.55, fiscalMentions * 0.06 + socialMentions * 0.015 + corruptionCasesCount * 0.12),
       1.1,
       4.5
     ));
     const rsr = round2(clampRange(
-      prov.baseRsr + nationalLandPortalBoost + Math.min(0.55, miningMentions * 0.07 + landMentions * 0.05 + landPortalMatches * 0.09),
+      prov.baseRsr + nationalLandPortalBoost + fewsRsrAdj + Math.min(0.60, miningMentions * 0.07 + landMentions * 0.05 + landPortalMatches * 0.09 + miningReportsCount * 0.08),
       0.8,
       3.8
     ));
     const clp = round2(clampRange(
-      prov.baseClp + nationalClpFactor + Math.min(0.16, coercionMentions * 0.025 + socialMentions * 0.005),
+      prov.baseClp + nationalClpFactor + Math.min(0.18, coercionMentions * 0.025 + socialMentions * 0.005 + corruptionCasesCount * 0.018),
       0.30,
       0.98
     ));
@@ -6938,9 +7043,16 @@ function computeStructuralProvincialTelemetry({
       iefrDelta: round2(iefr - prov.baseIefr),
       rsrDelta: round2(rsr - prov.baseRsr),
       clpDelta: round2(clp - prov.baseClp),
-      signalCount: socialMentions + landPortalMatches,
+      signalCount,
       socialMentions,
       landPortalMatches,
+      corruptionCasesCount,
+      miningReportsCount,
+      fewsIpcMean,
+      fewsIpcMax,
+      fewsDistrictCount,
+      dataSources,
+      lineage: dataSources.length > 0 ? 'Live Multi-Source Empirical' : 'National Macro Adjusted',
       profile: prov.primaryProfile,
       topThemes,
       status: classifyProvincialStatus(iefr, rsr, clp)
@@ -6973,6 +7085,10 @@ function computeStructuralProvincialTelemetry({
     scannedPosts: posts.length,
     geoMatchedSignals: totalProvinceMatches,
     landPortalRecords: lpSignals.length,
+    fewsNetReportingDate: fewsNetData?.reportingDate || null,
+    fewsNetMatchedRows: fewsNetData?.matchedRows || 0,
+    liveCorruptionRecords: corruptionList.length,
+    liveSpatialRecords: spatialList.length,
     sampledPlatforms: Array.isArray(socialPayload?.sampledPlatforms) ? socialPayload.sampledPlatforms : [],
     layer2Macro: layer2Macro || null,
     summary: {
@@ -7006,14 +7122,19 @@ async function gatherLiveModelAndStructuralInputs() {
     ? (fetchMinistryOfFinanceTracker().catch(() => {}), Promise.resolve(cachedTreasury))
     : fetchMinistryOfFinanceTracker().catch(() => null);
 
-  const [socialPayload, layer2Macro, timeSeries, hansardTelemetry, treasuryTelemetry, surveyTelemetry] = await Promise.all([
+  const storageDir = getObservatoryStorageDir();
+  const [socialPayload, layer2Macro, timeSeries, hansardTelemetry, treasuryTelemetry, surveyTelemetry, fewsNetData, corruptionIncidents] = await Promise.all([
     getSocialHashtagTrends().catch(() => null),
     fetchLayer2MacroTelemetry().catch(() => null),
     getPoliticalEconomyTimeSeriesData().catch(() => null),
     fetchSemanticHansardTelemetry().catch(() => null),
     treasuryPromise,
-    fetchLiveSurveyTelemetry().catch(() => null)
+    fetchLiveSurveyTelemetry().catch(() => null),
+    fetchFewsNetProvincialStress({ storageDir }).catch(() => null),
+    refreshLiveCorruptionLedger().catch(() => [])
   ]);
+
+  const spatialSnapshot = await refreshLiveMineralAndSpatialSnapshot({ fewsData: fewsNetData }).catch(() => getZimstatSpatialTelemetrySnapshot());
 
   const socialPosts = Array.isArray(socialCache?.posts) ? socialCache.posts : [];
   const landPortalData = readLandPortalSignalsFromCache();
@@ -7030,7 +7151,10 @@ async function gatherLiveModelAndStructuralInputs() {
     treasuryTelemetry,
     surveyTelemetry,
     landPortalData,
-    latestTimelineEntry
+    latestTimelineEntry,
+    fewsNetData,
+    corruptionIncidents,
+    spatialReports: Array.isArray(spatialSnapshot?.spatial_reports) ? spatialSnapshot.spatial_reports : []
   };
 }
 
@@ -8110,9 +8234,10 @@ app.get('/api/maps/tiles/:style/:z/:x/:y.png', async (req, res) => {
   });
 });
 
-app.get('/api/zimstat/spatial-telemetry', (req, res) => {
+app.get('/api/zimstat/spatial-telemetry', async (req, res) => {
   try {
-    const snapshot = getZimstatSpatialTelemetrySnapshot();
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const snapshot = await refreshLiveMineralAndSpatialSnapshot({ forceRefresh });
     res.json(snapshot);
   } catch (err) {
     console.warn('Error reading ZIMSTAT telemetry snapshot:', err.message);
@@ -12031,6 +12156,12 @@ if (process.argv.includes('--update-treasury-cache')) {
     setTimeout(() => {
       refreshDualEngineTimelineData({ allowPersistence: true }).catch(err => {
         console.warn(`Initial timeline warmup warning: ${err.message}`);
+      });
+      refreshLiveCorruptionLedger().catch(err => {
+        console.warn(`Initial corruption ledger warmup warning: ${err.message}`);
+      });
+      refreshLiveMineralAndSpatialSnapshot().catch(err => {
+        console.warn(`Initial mineral/spatial warmup warning: ${err.message}`);
       });
     }, 1500).unref();
     setInterval(() => {
