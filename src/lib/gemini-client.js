@@ -119,6 +119,7 @@ export function buildGeminiGenerationConfig({
   model = DEFAULT_GEMINI_MODEL,
   systemInstruction,
   interactive = true,
+  thinkingLevel = null,
   temperature = 0.2,
   responseMimeType,
 } = {}) {
@@ -127,8 +128,11 @@ export function buildGeminiGenerationConfig({
   if (systemInstruction) config.systemInstruction = systemInstruction;
   if (responseMimeType) config.responseMimeType = responseMimeType;
   if (isGemini4Series) {
-    if (interactive) {
-      config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+    const resolvedLevel = thinkingLevel && ThinkingLevel[thinkingLevel]
+      ? ThinkingLevel[thinkingLevel]
+      : (interactive ? ThinkingLevel.LOW : null);
+    if (resolvedLevel) {
+      config.thinkingConfig = { thinkingLevel: resolvedLevel };
     }
   } else if (typeof temperature === 'number') {
     config.temperature = temperature;

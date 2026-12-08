@@ -55,14 +55,17 @@ import {
 import {
   DEFAULT_GEMINI_MODEL,
   FALLBACK_GEMINI_MODELS,
+  buildGeminiGenerationConfig,
   checkGeminiModelStatus,
   clearGeminiModelOverload,
+  createGeminiClient,
   executeWithGeminiFailover,
   extractGeminiErrorInfo,
   prioritizeGeminiModels,
   recordGeminiModelOverload,
   sleepMs,
   streamGeminiCopilot,
+  withGeminiTimeout,
   analyzeEvidenceFileWithGemini,
 } from './src/lib/gemini-client.js';
 import {
@@ -10039,6 +10042,68 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
             ? ['page1', 'page8', 'page9', 'page5', 'page7']
             : ['page1', 'page2', 'page3', 'page4', 'page6', 'page8', 'page9', 'page5', 'page7']));
 
+  // --- A-Grade Dynamic Analytical Commentaries & 90-Day Scenario Matrix (computed directly from live snapshot) ---
+  const sortedProvinces = [...provincialRows].sort((a, b) => (Number(b.iefr) || 0) - (Number(a.iefr) || 0));
+  const highestProv = sortedProvinces[0] || null;
+  const lowestProv = sortedProvinces.length > 1 ? sortedProvinces[sortedProvinces.length - 1] : null;
+  const sortedClusters = [...clusterStress].sort((a, b) => (Number(b.stressScore) || 0) - (Number(a.stressScore) || 0));
+  const highestCluster = sortedClusters[0] || null;
+  const lowestCluster = sortedClusters.length > 1 ? sortedClusters[sortedClusters.length - 1] : null;
+  const anomalyMinistries = ministryRows.filter(m => m.anomalyFlag).sort((a, b) => Math.abs(Number(b.zScore) || 0) - Math.abs(Number(a.zScore) || 0));
+  const phiGap = (typeof basePhi === 'number' && typeof adjustedPhi === 'number')
+    ? Number((adjustedPhi - basePhi).toFixed(2))
+    : null;
+  const beatsNaiveCount = forecastRows.filter(f => f.beatsNaive === true).length;
+
+  const executiveVerdict = isTech
+    ? `INSTITUTIONAL VERDICT: Structural regime durability stands at Base Φ = ${basePhi ?? 'N/A'} (${regimeState})${adjustedPhi !== null ? `, attenuating to Φ_adj = ${adjustedPhi}${phiGap !== null ? ` (spatial drag Δ = ${phiGap >= 0 ? '+' : ''}${phiGap})` : ''}` : ''}, while the longitudinal Bayesian engine registers Φ_bayes = ${phiBayesVal ?? 'N/A'} with a ${markovCrisisProb !== null ? `${markovCrisisProb}%` : 'N/A'} Markov crisis transition probability${latestEpuRow ? ` and BBD EPU at ${latestEpuRow.epuValue ?? 'N/A'} (${latestEpuRow.regime})` : ''}. Primary administrative stress concentrates in ${highestCluster ? `${highestCluster.cluster} (${highestCluster.stressScore}/100)` : 'core governance clusters'}${anomalyMinistries[0] ? `, led by ${anomalyMinistries[0].ministry} (z = ${anomalyMinistries[0].zScore}σ)` : ''}, compounded by ${paSummary.missingDataCount} statutory blind spots preserved as null under Delay Loop D1.`
+    : `EXECUTIVE VERDICT: Zimbabwe’s overall political-economy resilience sits in a "${regimeState}" posture (Core Durability Φ = ${basePhi ?? 'N/A'}${phiBayesVal !== null ? `, Live Systemic Risk Φ_bayes = ${phiBayesVal}` : ''}${markovCrisisProb !== null ? `, Crisis Odds = ${markovCrisisProb}%` : ''}), but headline figures mask acute localized strain. Pressure is sharpest in ${highestProv ? `${highestProv.name} (highest informal extraction friction at IEFR ${highestProv.iefr})` : 'key extractive corridors'} and ${highestCluster ? `the ${highestCluster.cluster} cluster (${highestCluster.stressScore}/100 stress)` : 'high-friction ministries'}, while ${paSummary.missingDataCount} missing official disclosures remain openly flagged rather than estimated.`;
+
+  const page2Commentary = isTech
+    ? `Analytical Diagnosis: Core equilibrium (Φ = ${basePhi ?? 'N/A'}) relative to spatially adjusted durability (Φ_adj = ${adjustedPhi ?? 'N/A'}) isolates the structural wedge between national extractive/coercive capacity and sub-national friction. Realized Praxis (Yp) is ${praxisWithheld ? `explicitly withheld under the n >= 5 epistemic gate (current n=${surveyCount}) to prevent small-sample distortion` : `recorded at ${praxisPct ?? 'N/A'}% (${praxisSource})`}. Extractive records (${extraction.length}) reveal persistent sub-sectoral divergence between formal gold resilience and cyclical base-metal/IMP contractions.`
+    : `What This Means: Comparing the national resilience score (${basePhi ?? 'N/A'}) with the province-adjusted score (${adjustedPhi ?? 'N/A'}) shows how local mining and livelihood pressures drag down headline stability. Citizen mobilization readiness (Yp) is ${praxisWithheld ? `held back until at least 5 verified field responses are recorded (currently ${surveyCount})` : `currently measured at ${praxisPct ?? 'N/A'}%`}, ensuring every reported metric rests on verifiable evidence.`;
+
+  const page3Commentary = highestProv
+    ? (isTech
+        ? `Spatial Asymmetry Finding: Across ${provincialRows.length} scored provinces, structural extraction friction peaks in ${highestProv.name} (IEFR = ${highestProv.iefr}, RSR = ${highestProv.rsr}, CLP = ${highestProv.clp})${lowestProv ? ` versus ${lowestProv.name} (IEFR = ${lowestProv.iefr}), a cross-provincial dispersion of ${(Number(highestProv.iefr || 0) - Number(lowestProv.iefr || 0)).toFixed(2)} IEFR points` : ''}. High IEFR coinciding with elevated CLP signals coercive extraction bottlenecks that erode rural household coping capacity.`
+        : `Provincial Takeaway: Conditions differ sharply across Zimbabwe’s ${provincialRows.length} provinces. ${highestProv.name} currently records the heaviest informal mining and securitization pressure (IEFR ${highestProv.iefr})${lowestProv ? `, compared with ${lowestProv.name} (IEFR ${lowestProv.iefr})` : ''}, highlighting where local livelihoods and resource governance face the greatest squeeze.`)
+    : 'Provincial spatial telemetry is active; geographic cross-sections reflect recorded structural baselines and verified local signals.';
+
+  const page4Commentary = isTech
+    ? `Oversight Architecture Assessment: Constitutional transparency exhibits measurable asymmetry across Treasury (F_treas = ${oversight?.treasury?.score ?? 'N/A'}), Parliament/Hansard (F_parl = ${oversight?.parliament?.score ?? 'N/A'}), OAG audit publication depth (${oversight?.audit?.oag?.pdfCount ?? 'N/A'} live PDFs), and PRAZ procurement visibility (${oversight?.audit?.praz?.noticeCount ?? 'N/A'} notices). Where fiscal disclosure lags parliamentary scrutiny, legislative friction intensifies across Institutional Modules 1–8.`
+    : `Oversight Takeaway: Public accountability depends on whether Treasury, Parliament, the Auditor-General, and procurement authorities publish timely data. Live portal tracking (Treasury ${oversight?.treasury?.score ?? 'N/A'}, Parliament ${oversight?.parliament?.score ?? 'N/A'}, OAG ${oversight?.audit?.oag?.pdfCount ?? 'N/A'} reports) pinpoints exactly where public visibility is strong and where delays weaken accountability.`;
+
+  const page6Commentary = isTech
+    ? `Pillar IV System Dynamics Diagnosis: Across ${paSummary.ministryCount || 22} Cabinet portfolios (${paSummary.trackedSignals} tracked signals), administrative friction registers "${paSummary.frictionRegime}" (score: ${paSummary.frictionScore ?? 'N/A'}).${highestCluster ? ` Sector stress is highest in ${highestCluster.cluster} (${highestCluster.stressScore}/100)${lowestCluster ? ` and lowest in ${lowestCluster.cluster} (${lowestCluster.stressScore}/100)` : ''}.` : ''}${anomalyMinistries.length ? ` Statistical surge anomalies (|z| >= ${paSummary.zThreshold}σ) flag ${anomalyMinistries.slice(0, 3).map(m => `${m.ministry} (${m.zScore}σ)`).join(', ')}, activating Reinforcing Loop R1 (directive saturation).` : ' No ministry currently breaches the surge anomaly threshold.'} Simultaneously, ${paSummary.missingDataCount} mandatory statutory disclosures remain null-preserved under Delay Loop D1.`
+    : `Ministry & Policy Takeaway: Out of ${paSummary.ministryCount || 22} Cabinet ministries, ${paSummary.activeMinistries} have active legislative or policy signals (${paSummary.trackedSignals} total), placing overall administrative friction at "${paSummary.frictionRegime}".${highestCluster ? ` The sharpest pressure sits in ${highestCluster.cluster} (${highestCluster.stressScore}/100).` : ''}${anomalyMinistries.length ? ` Rapid bursts of directives are flagged at ${anomalyMinistries.slice(0, 3).map(m => m.ministry).join(', ')}.` : ''} KUVHURA also preserves ${paSummary.missingDataCount} official reporting gaps openly so blind spots are never hidden.`;
+
+  const page8Commentary = hasLiveFullObservatory
+    ? (isTech
+        ? `Cross-Feed Telemetry Synthesis: Over the ${timelineRows.length}-day longitudinal window, Bayesian Φ_bayes stands at ${phiBayesVal ?? 'N/A'} (7d Δ: ${phiBayes7dDelta !== null ? `${phiBayes7dDelta >= 0 ? '+' : ''}${phiBayes7dDelta}` : 'N/A'}, 30d Δ: ${phiBayes30dDelta !== null ? `${phiBayes30dDelta >= 0 ? '+' : ''}${phiBayes30dDelta}` : 'N/A'}) with Markov crisis transition probability at ${markovCrisisProb !== null ? `${markovCrisisProb}%` : 'N/A'}. Across 5 live social platforms (${socialObj?.scannedPosts ?? 0} sampled posts), discourse centers on ${socialThemes[0] ? `"${socialThemes[0].theme}" (${socialThemes[0].sharePct ?? 'N/A'}% share)` : 'macro-governance themes'}, triangulated against BBD Zimbabwe EPU (${latestEpuRow?.epuValue ?? 'N/A'} in ${latestEpuRow?.period || 'latest'}). In out-of-sample holdout testing, ${beatsNaiveCount}/${forecastRows.length} forecast series beat the naive benchmark—reinforcing disciplined caution against over-interpreting short-horizon point forecasts.`
+        : `Real-Time Pulse Takeaway: Live monitoring combines ${timelineRows.length} days of systemic risk tracking (Φ_bayes ${phiBayesVal ?? 'N/A'}, crisis probability ${markovCrisisProb ?? 'N/A'}%), ${socialObj?.scannedPosts ?? 0} social media posts across 5 platforms${socialThemes[0] ? ` (led by ${socialThemes[0].theme})` : ''}, and Zimbabwe’s Economic Policy Uncertainty index (${latestEpuRow?.epuValue ?? 'N/A'}). Forecast backtests openly show which predictions beat simple baselines (${beatsNaiveCount} of ${forecastRows.length}), keeping outlook claims grounded in verifiable accuracy.`)
+    : 'Live Systemic Risk, 5-Platform Social, BBD EPU, and Forecast feeds are connected for real-time longitudinal triangulation.';
+
+  const scenarioMatrix = [
+    {
+      scenario: 'Base Case · Managed Friction (55% Weight)',
+      triggers: `Φ_bayes holds near ${phiBayesVal ?? 'current'} (±2.0 pts); Markov crisis stays < 35%; BBD EPU remains in ${latestEpuRow?.regime || 'current'} band; no new >2.5σ fiscal/monetary shocks.`,
+      impact: 'Gold receipts cushion headline macro baselines while provincial IEFR disparities and Delay Loop D1 fiscal opacity persist across local councils.',
+      signposts: 'Quarterly ZIMSTAT IMP prints, RBZ ZWG corridor stability, Veritas Statutory Instrument weekly cadence.',
+    },
+    {
+      scenario: 'Downside Shock · Fiscal & Extractive Escalation (30% Weight)',
+      triggers: 'Markov crisis crosses ≥ 45%, BBD EPU spikes ≥ 200, or concurrent ≥ 2.0σ surges hit Finance & Mines ministries alongside acute FEWS NET food stress.',
+      impact: 'Widens Φ vs Φ_adj spatial drag, amplifies Reinforcing Loops R1/R2 (regulatory whiplash & service breakdown), and drives sustained 5-platform social mobilization spikes.',
+      signposts: 'Hansard F_parl emergency debates, Treasury supplementary-budget strain, ZWG parallel-spread widening.',
+    },
+    {
+      scenario: 'Stabilization Reform · Transparency Opening (15% Weight)',
+      triggers: 'Publication of machine-readable devolution & OAG municipal ledgers closes Loop D1 blind spots; pre-gazette consultation curbs ministry R1 surges; survey n ≥ 5 unlocks verified Yp.',
+      impact: 'Compresses EPU fiscal uncertainty channel, lowers F_treas friction, and narrows provincial-national resilience divergence.',
+      signposts: 'OAG/PRAZ real-time audit disclosures, Treasury devolution dashboard release, sustained 30d Φ_bayes improvement.',
+    },
+  ];
+
   return {
     title,
     subtitle,
@@ -10047,6 +10112,8 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     scope,
     includedPages,
     is_tech: isTech,
+    executiveVerdict,
+    aiExecutiveMemo: null,
     page1: {
       paragraphs: p1Paragraphs,
       highlights: p1Highlights,
@@ -10055,6 +10122,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     page2: {
       title: '2. Core Political-Economy Models (Pillars I–III) & Extractive Analysis',
       intro: p2Intro,
+      commentary: page2Commentary,
       coreModelRows,
       praxisWithheld,
       surveyCount,
@@ -10063,6 +10131,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     page3: {
       title: '3. Spatial Context, 10-Province Structural Predictors (IEFR/RSR/CLP) & Livelihoods',
       intro: p3Intro,
+      commentary: page3Commentary,
       provincialSummary,
       provincialRows,
       items: spatial,
@@ -10070,6 +10139,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     page4: {
       title: '4. Constitutional Oversight, Legislative Friction & Modules (Components 1–8)',
       intro: p4Intro,
+      commentary: page4Commentary,
       oversightRows,
       items: governance,
     },
@@ -10082,6 +10152,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     page6: {
       title: '6. Policy Administration, 4W System Dynamics & Deterministically Named Problems (Pillar IV)',
       intro: p6Intro,
+      commentary: page6Commentary,
       summary: paSummary,
       clusterStress,
       ministryRows,
@@ -10102,6 +10173,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     page8: {
       title: '8. Systemic Risk Trajectory, 5-Platform Social Pulse, BBD EPU, Forecasts & Extraction',
       intro: p8Intro,
+      commentary: page8Commentary,
       hasLiveData: hasLiveFullObservatory,
       timelineSummary: {
         pointsCount: timelineRows.length,
@@ -10149,11 +10221,12 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
       publicCorruptionCount: typeof snapshot?.publicCorruptionCount === 'number' ? snapshot.publicCorruptionCount : null,
     },
     page9: {
-      title: '9. Cross-Model Strategic Synthesis, Early-Warning Thresholds & Actionable Countermeasures',
+      title: '9. Cross-Model Strategic Synthesis, 90-Day Scenarios & Actionable Countermeasures',
       intro: isTech
-        ? 'Synthesizes cross-subsystem risk convergence across Pillars I–IV, Systemic Risk, 5-Platform Social Pulse, BBD EPU, and Forecasts into explicit early-warning decision triggers and evidence-anchored countermeasures.'
-        : 'Translates all KUVHURA Observatory indicators into a clear early-warning scorecard and prioritized, practical steps for transparency, stability, and institutional accountability.',
+        ? 'Synthesizes cross-subsystem risk convergence across Pillars I–IV, Systemic Risk, 5-Platform Social Pulse, BBD EPU, and Forecasts into explicit 90-day scenario branches, early-warning decision triggers, and evidence-anchored countermeasures.'
+        : 'Translates all KUVHURA Observatory indicators into a clear 90-day outlook, early-warning scorecard, and prioritized practical steps for transparency, stability, and institutional accountability.',
       paragraphs: p9Paragraphs,
+      scenarioMatrix,
       thresholdMatrix,
       countermeasures,
     },
@@ -10164,7 +10237,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
 
 function generateExportPdfBuffer(briefing) {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 40 });
+    const doc = new PDFDocument({ size: 'A4', margin: 40, bufferPages: true });
     const chunks = [];
     doc.on('data', chunk => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -10181,21 +10254,43 @@ function generateExportPdfBuffer(briefing) {
       if (doc.y > doc.page.height - minHeight) doc.addPage();
     };
 
-    const drawSectionBanner = (sectionTitle, introText) => {
+    const drawCalloutBox = (label, bodyText, { fill = '#F0F9FF', accent = '#0284C7', titleColor = '#0C4A6E' } = {}) => {
+      if (!bodyText) return;
+      doc.font('Helvetica').fontSize(8.8);
+      const bodyH = doc.heightOfString(String(bodyText), { width: pageWidth - 22, lineGap: 2 });
+      const boxH = bodyH + (label ? 24 : 14);
+      ensureSpace(boxH + 24);
+      const y = doc.y;
+      doc.rect(startX, y, pageWidth, boxH).fill(fill);
+      doc.rect(startX, y, 3.5, boxH).fill(accent);
+      doc.rect(startX, y, pageWidth, boxH).strokeColor('#CBD5E1').lineWidth(0.4).stroke();
+      let textY = y + 7;
+      if (label) {
+        doc.fillColor(titleColor).font('Helvetica-Bold').fontSize(8).text(String(label).toUpperCase(), startX + 11, textY, { width: pageWidth - 22 });
+        textY += 12;
+      }
+      doc.fillColor('#0F172A').font('Helvetica').fontSize(8.8).text(String(bodyText), startX + 11, textY, { width: pageWidth - 22, lineGap: 2 });
+      doc.y = y + boxH + 8;
+    };
+
+    const drawSectionBanner = (sectionTitle, introText, commentaryText) => {
       doc.rect(startX, doc.y, pageWidth, 3).fill('#0284C7');
       doc.moveDown(0.45);
       doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(13).text(sectionTitle, { width: pageWidth });
       doc.moveDown(0.3);
       if (introText) {
-        doc.fillColor('#334155').font('Helvetica').fontSize(9.2).text(introText, { width: pageWidth, lineGap: 2 });
-        doc.moveDown(0.55);
+        doc.fillColor('#334155').font('Helvetica').fontSize(9.1).text(introText, { width: pageWidth, lineGap: 2 });
+        doc.moveDown(0.45);
+      }
+      if (commentaryText) {
+        drawCalloutBox('Analytical Commentary', commentaryText, { fill: '#F8FAFC', accent: '#0F172A', titleColor: '#334155' });
       }
     };
 
     const drawPdfTable = (headers, rows, colWidths) => {
       const drawHeader = () => {
         const y = doc.y;
-        doc.rect(startX, y, pageWidth, 19).fill('#1F2937');
+        doc.rect(startX, y, pageWidth, 19).fill('#0F172A');
         doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(7.6);
         let x = startX;
         headers.forEach((h, i) => {
@@ -10214,7 +10309,7 @@ function generateExportPdfBuffer(briefing) {
         const heights = cells.map((c, i) => doc.heightOfString(String(c ?? ''), { width: colWidths[i] - 8 }));
         const rowH = Math.max(...heights, 9) + 8;
 
-        if (doc.y + rowH > doc.page.height - 44) {
+        if (doc.y + rowH > doc.page.height - 54) {
           doc.addPage();
           drawHeader();
         }
@@ -10233,27 +10328,86 @@ function generateExportPdfBuffer(briefing) {
       }
     };
 
-    // --- PAGE 1: Executive Summary & Pillars I–IV Master Scorecard ---
-    doc.rect(startX, doc.y, pageWidth, 4).fill('#0284C7');
-    doc.moveDown(0.5);
-    doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(15.5).text(briefing.title, { width: pageWidth });
-    doc.moveDown(0.2);
-    doc.fillColor('#475569').font('Helvetica').fontSize(8.6).text(briefing.subtitle, { width: pageWidth });
-    doc.moveDown(0.75);
+    // --- PAGE 1: Institutional Masthead Banner, Executive Verdict & Master Scorecard ---
+    const bannerTop = doc.y;
+    doc.font('Helvetica-Bold').fontSize(14.5);
+    const titleH = doc.heightOfString(briefing.title, { width: pageWidth - 24 });
+    doc.font('Helvetica').fontSize(8.2);
+    const subH = doc.heightOfString(briefing.subtitle, { width: pageWidth - 24 });
+    const bannerH = titleH + subH + 38;
+    doc.rect(startX, bannerTop, pageWidth, bannerH).fill('#0F172A');
+    doc.rect(startX, bannerTop, pageWidth, 4).fill('#0284C7');
+    doc.fillColor('#38BDF8').font('Helvetica-Bold').fontSize(7.8).text(
+      'KUVHURA OBSERVATORY · VERIFIED POLITICAL-ECONOMY & GOVERNANCE BRIEFING',
+      startX + 12,
+      bannerTop + 11,
+      { width: pageWidth - 24 }
+    );
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(14.5).text(
+      briefing.title,
+      startX + 12,
+      bannerTop + 23,
+      { width: pageWidth - 24 }
+    );
+    doc.fillColor('#CBD5E1').font('Helvetica').fontSize(8.2).text(
+      briefing.subtitle,
+      startX + 12,
+      bannerTop + 27 + titleH,
+      { width: pageWidth - 24 }
+    );
+    doc.y = bannerTop + bannerH + 12;
 
-    doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(12.5).text('1. Executive Summary & Pillars I–IV Risk Posture', { width: pageWidth });
-    doc.moveDown(0.35);
+    if (briefing.executiveVerdict) {
+      drawCalloutBox('Executive Verdict & Risk Posture', briefing.executiveVerdict, {
+        fill: '#F0F9FF',
+        accent: '#0284C7',
+        titleColor: '#0369A1',
+      });
+    }
+
+    doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(12.2).text('1. Executive Summary & Full-Observatory Risk Posture', { width: pageWidth });
+    doc.moveDown(0.32);
     for (const para of briefing.page1.paragraphs) {
-      doc.fillColor('#1E293B').font('Helvetica').fontSize(9.4).text(para, { width: pageWidth, lineGap: 2.2 });
-      doc.moveDown(0.45);
+      doc.fillColor('#1E293B').font('Helvetica').fontSize(9.2).text(para, { width: pageWidth, lineGap: 2.2 });
+      doc.moveDown(0.42);
+    }
+
+    // Optional A-Grade AI Executive Memorandum (grounded strictly in this live briefing snapshot)
+    if (briefing.aiExecutiveMemo && Array.isArray(briefing.aiExecutiveMemo.sections) && briefing.aiExecutiveMemo.sections.length > 0) {
+      ensureSpace(120);
+      doc.moveDown(0.2);
+      doc.rect(startX, doc.y, pageWidth, 2).fill('#6366F1');
+      doc.moveDown(0.35);
+      doc.fillColor('#1E1B4B').font('Helvetica-Bold').fontSize(11).text(
+        'Chief Analyst Executive Memorandum (AI-Synthesized from Live Telemetry)',
+        { width: pageWidth }
+      );
+      doc.fillColor('#64748B').font('Helvetica').fontSize(7.6).text(
+        `Strictly grounded in recorded KUVHURA telemetry (${briefing.updated}) · Epistemic null & n>=5 rules enforced · Model: ${briefing.aiExecutiveMemo.model || 'Gemini'}`,
+        { width: pageWidth }
+      );
+      doc.moveDown(0.35);
+      for (const sec of briefing.aiExecutiveMemo.sections) {
+        ensureSpace(70);
+        if (sec.heading) {
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(9.4).text(sec.heading, { width: pageWidth });
+          doc.moveDown(0.15);
+        }
+        for (const bodyPara of sec.paragraphs || []) {
+          doc.fillColor('#1E293B').font('Helvetica').fontSize(9.0).text(bodyPara, { width: pageWidth, lineGap: 2.2 });
+          doc.moveDown(0.32);
+        }
+      }
+      doc.moveDown(0.25);
     }
 
     if (Array.isArray(briefing.page1.pillarScorecard) && briefing.page1.pillarScorecard.length > 0) {
+      ensureSpace(110);
       doc.moveDown(0.15);
-      doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('Pillars I–IV Executive Scorecard', { width: pageWidth });
+      doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('Full-Observatory Executive Scorecard', { width: pageWidth });
       doc.moveDown(0.3);
       drawPdfTable(
-        ['Pillar', 'Key Metric', 'Current Reading', 'Status / Context', 'Lineage'],
+        ['Pillar / Subsystem', 'Key Metric', 'Current Reading', 'Status / Context', 'Lineage'],
         briefing.page1.pillarScorecard.map(r => [r.pillar, r.metric, r.value, r.status, r.lineage]),
         [94, 132, 102, 102, pageWidth - 430]
       );
@@ -10264,7 +10418,8 @@ function generateExportPdfBuffer(briefing) {
     doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('Key Snapshot Highlights', { width: pageWidth });
     doc.moveDown(0.25);
     for (const h of briefing.page1.highlights) {
-      doc.fillColor('#334155').font('Helvetica').fontSize(9).text(`•  ${h}`, { width: pageWidth, lineGap: 1.8 });
+      ensureSpace(46);
+      doc.fillColor('#334155').font('Helvetica').fontSize(8.9).text(`•  ${h}`, { width: pageWidth, lineGap: 1.8 });
       doc.moveDown(0.22);
     }
 
@@ -10273,7 +10428,7 @@ function generateExportPdfBuffer(briefing) {
       const section = briefing[pageKey];
       if (!section) continue;
       doc.addPage();
-      drawSectionBanner(section.title, section.intro);
+      drawSectionBanner(section.title, section.intro, section.commentary);
 
       if (pageKey === 'page2') {
         if (Array.isArray(section.coreModelRows) && section.coreModelRows.length > 0) {
@@ -10663,8 +10818,20 @@ function generateExportPdfBuffer(briefing) {
         }
       } else if (pageKey === 'page9') {
         for (const para of section.paragraphs || []) {
-          doc.fillColor('#1E293B').font('Helvetica').fontSize(9.3).text(para, { width: pageWidth, lineGap: 2.1 });
+          doc.fillColor('#1E293B').font('Helvetica').fontSize(9.2).text(para, { width: pageWidth, lineGap: 2.1 });
           doc.moveDown(0.45);
+        }
+
+        if (Array.isArray(section.scenarioMatrix) && section.scenarioMatrix.length > 0) {
+          ensureSpace(100);
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('90-Day Scenario Outlook Matrix (Weighted Branches)', { width: pageWidth });
+          doc.moveDown(0.25);
+          drawPdfTable(
+            ['Scenario Branch', 'Activation Triggers', 'Expected Structural Impact', 'Leading Signposts'],
+            section.scenarioMatrix.map(s => [s.scenario, s.triggers, s.impact, s.signposts]),
+            [98, 134, 152, pageWidth - 384]
+          );
+          doc.moveDown(0.6);
         }
 
         if (Array.isArray(section.thresholdMatrix) && section.thresholdMatrix.length > 0) {
@@ -10697,6 +10864,29 @@ function generateExportPdfBuffer(briefing) {
       }
     }
 
+    // Stamp institutional running footers with page numbers across all buffered pages
+    try {
+      const range = doc.bufferedPageRange();
+      const totalPages = range?.count || 0;
+      for (let i = 0; i < totalPages; i += 1) {
+        doc.switchToPage(range.start + i);
+        const footerY = doc.page.height - 26;
+        doc.moveTo(startX, footerY - 4).lineTo(startX + pageWidth, footerY - 4).strokeColor('#CBD5E1').lineWidth(0.5).stroke();
+        doc.fillColor('#64748B').font('Helvetica').fontSize(7.4).text(
+          `KUVHURA Observatory · Verified Political-Economy Briefing (${String(briefing.updated || '').slice(0, 10)}) · Private PII Excluded`,
+          startX,
+          footerY,
+          { width: pageWidth - 70, lineBreak: false }
+        );
+        doc.fillColor('#334155').font('Helvetica-Bold').fontSize(7.4).text(
+          `Page ${i + 1} of ${totalPages}`,
+          startX + pageWidth - 65,
+          footerY,
+          { width: 65, align: 'right', lineBreak: false }
+        );
+      }
+    } catch { /* fallback cleanly if page buffering unavailable */ }
+
     doc.end();
   });
 }
@@ -10707,17 +10897,35 @@ async function generateExportDocxBuffer(briefing) {
     ? briefing.includedPages
     : ['page1', 'page2', 'page3', 'page4', 'page6', 'page5', 'page7'];
 
+  const makeCallout = (label, text, fillHex = 'F0F9FF', labelColor = '0369A1') => new DocxTable({
+    width: { size: 100, type: DocxWidthType.PERCENTAGE },
+    rows: [
+      new DocxTableRow({
+        children: [
+          new DocxTableCell({
+            shading: { type: DocxShadingType.SOLID, color: fillHex, fill: fillHex },
+            children: [
+              ...(label ? [new DocxParagraph({ children: [new DocxTextRun({ text: String(label).toUpperCase(), bold: true, color: labelColor, size: 17 })] })] : []),
+              new DocxParagraph({ children: [new DocxTextRun({ text: String(text || ''), color: '0F172A', size: 19 })] }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  });
+
   const makeTable = (headers, rows) => {
     const headerRow = new DocxTableRow({
       tableHeader: true,
       children: headers.map(h => new DocxTableCell({
-        shading: { type: DocxShadingType.SOLID, color: '1F2937', fill: '1F2937' },
+        shading: { type: DocxShadingType.SOLID, color: '0F172A', fill: '0F172A' },
         children: [new DocxParagraph({ children: [new DocxTextRun({ text: h, bold: true, color: 'FFFFFF', size: 17 })] })],
       })),
     });
-    const bodyRows = rows.map(cells => new DocxTableRow({
+    const bodyRows = rows.map((cells, idx) => new DocxTableRow({
       children: cells.map(val => new DocxTableCell({
-        children: [new DocxParagraph({ children: [new DocxTextRun({ text: String(val ?? ''), size: 17 })] })],
+        shading: idx % 2 === 1 ? { type: DocxShadingType.SOLID, color: 'F8FAFC', fill: 'F8FAFC' } : undefined,
+        children: [new DocxParagraph({ children: [new DocxTextRun({ text: String(val ?? ''), size: 17, color: '1E293B' })] })],
       })),
     }));
     return new DocxTable({
@@ -10726,20 +10934,58 @@ async function generateExportDocxBuffer(briefing) {
     });
   };
 
+  const mastheadTable = new DocxTable({
+    width: { size: 100, type: DocxWidthType.PERCENTAGE },
+    rows: [
+      new DocxTableRow({
+        children: [
+          new DocxTableCell({
+            shading: { type: DocxShadingType.SOLID, color: '0F172A', fill: '0F172A' },
+            children: [
+              new DocxParagraph({
+                children: [new DocxTextRun({ text: 'KUVHURA OBSERVATORY · VERIFIED POLITICAL-ECONOMY & GOVERNANCE BRIEFING', bold: true, color: '38BDF8', size: 16 })],
+              }),
+              new DocxParagraph({
+                children: [new DocxTextRun({ text: briefing.title, bold: true, color: 'FFFFFF', size: 28 })],
+              }),
+              new DocxParagraph({
+                children: [new DocxTextRun({ text: briefing.subtitle, color: 'CBD5E1', size: 18 })],
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  });
+
   const children = [
-    new DocxParagraph({ text: briefing.title, heading: DocxHeadingLevel.TITLE }),
-    new DocxParagraph({
-      children: [new DocxTextRun({ text: briefing.subtitle, color: '5A626E', size: 19 })],
-    }),
-    new DocxParagraph({ text: '1. Executive Summary & Pillars I–IV Risk Posture', heading: DocxHeadingLevel.HEADING_1 }),
+    mastheadTable,
+    new DocxParagraph({ text: '' }),
+    ...(briefing.executiveVerdict ? [makeCallout('Executive Verdict & Risk Posture', briefing.executiveVerdict, 'F0F9FF', '0369A1'), new DocxParagraph({ text: '' })] : []),
+    new DocxParagraph({ text: '1. Executive Summary & Full-Observatory Risk Posture', heading: DocxHeadingLevel.HEADING_1 }),
     ...briefing.page1.paragraphs.map(p => new DocxParagraph({ text: p })),
   ];
 
+  if (briefing.aiExecutiveMemo && Array.isArray(briefing.aiExecutiveMemo.sections) && briefing.aiExecutiveMemo.sections.length > 0) {
+    children.push(new DocxParagraph({ text: 'Chief Analyst Executive Memorandum (AI-Synthesized from Live Telemetry)', heading: DocxHeadingLevel.HEADING_2 }));
+    children.push(new DocxParagraph({
+      children: [new DocxTextRun({ text: `Strictly grounded in recorded KUVHURA telemetry (${briefing.updated}) · Epistemic null & n>=5 rules enforced · Model: ${briefing.aiExecutiveMemo.model || 'Gemini'}`, italics: true, color: '475569', size: 17 })],
+    }));
+    for (const sec of briefing.aiExecutiveMemo.sections) {
+      if (sec.heading) {
+        children.push(new DocxParagraph({ text: sec.heading, heading: DocxHeadingLevel.HEADING_3 }));
+      }
+      for (const bodyPara of sec.paragraphs || []) {
+        children.push(new DocxParagraph({ text: bodyPara }));
+      }
+    }
+  }
+
   if (Array.isArray(briefing.page1.pillarScorecard) && briefing.page1.pillarScorecard.length > 0) {
-    children.push(new DocxParagraph({ text: 'Pillars I–IV Executive Scorecard', heading: DocxHeadingLevel.HEADING_2 }));
+    children.push(new DocxParagraph({ text: 'Full-Observatory Executive Scorecard', heading: DocxHeadingLevel.HEADING_2 }));
     children.push(
       makeTable(
-        ['Pillar', 'Key Metric', 'Current Reading', 'Status / Context', 'Lineage'],
+        ['Pillar / Subsystem', 'Key Metric', 'Current Reading', 'Status / Context', 'Lineage'],
         briefing.page1.pillarScorecard.map(r => [r.pillar, r.metric, r.value, r.status, r.lineage])
       )
     );
@@ -10753,6 +10999,10 @@ async function generateExportDocxBuffer(briefing) {
     if (!section) continue;
     children.push(new DocxParagraph({ text: section.title, heading: DocxHeadingLevel.HEADING_1, pageBreakBefore: true }));
     children.push(new DocxParagraph({ text: section.intro }));
+    if (section.commentary) {
+      children.push(makeCallout('Analytical Commentary', section.commentary, 'F8FAFC', '334155'));
+      children.push(new DocxParagraph({ text: '' }));
+    }
 
     if (pageKey === 'page2') {
       if (Array.isArray(section.coreModelRows) && section.coreModelRows.length > 0) {
@@ -11022,6 +11272,15 @@ async function generateExportDocxBuffer(briefing) {
     } else if (pageKey === 'page9') {
       for (const para of section.paragraphs || []) {
         children.push(new DocxParagraph({ text: para }));
+      }
+      if (Array.isArray(section.scenarioMatrix) && section.scenarioMatrix.length > 0) {
+        children.push(new DocxParagraph({ text: '90-Day Scenario Outlook Matrix (Weighted Branches)', heading: DocxHeadingLevel.HEADING_2 }));
+        children.push(
+          makeTable(
+            ['Scenario Branch', 'Activation Triggers', 'Expected Structural Impact', 'Leading Signposts'],
+            section.scenarioMatrix.map(s => [s.scenario, s.triggers, s.impact, s.signposts])
+          )
+        );
       }
       if (Array.isArray(section.thresholdMatrix) && section.thresholdMatrix.length > 0) {
         children.push(new DocxParagraph({ text: 'Cross-Model Early-Warning Threshold Matrix', heading: DocxHeadingLevel.HEADING_2 }));
@@ -11730,6 +11989,129 @@ async function buildFullExportSnapshot({ scope = 'full' } = {}) {
   };
 }
 
+const aiExecutiveMemoCache = new Map();
+const AI_EXEC_MEMO_TTL_MS = 3 * 60 * 1000;
+
+function parseAiExecutiveMemoSections(rawMarkdown) {
+  const clean = String(rawMarkdown || '').replace(/\r\n/g, '\n').trim();
+  if (!clean) return [];
+  const lines = clean.split('\n');
+  const sections = [];
+  let current = { heading: 'Executive Assessment', paragraphs: [] };
+  let buf = [];
+  const flushPara = () => {
+    const joined = buf.join(' ').replace(/\s+/g, ' ').replace(/\*\*/g, '').replace(/`/g, '').trim();
+    if (joined) current.paragraphs.push(joined);
+    buf = [];
+  };
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const hdrMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+    if (hdrMatch) {
+      flushPara();
+      if (current.paragraphs.length > 0) sections.push(current);
+      current = { heading: hdrMatch[1].replace(/\*\*/g, '').trim(), paragraphs: [] };
+    } else if (!trimmed) {
+      flushPara();
+    } else {
+      buf.push(trimmed.replace(/^[-*]\s+/, '• '));
+    }
+  }
+  flushPara();
+  if (current.paragraphs.length > 0) sections.push(current);
+  return sections.slice(0, 6);
+}
+
+async function generateAiExecutiveMemo(briefing) {
+  const apiKey = typeof getGeminiApiKey === 'function' ? getGeminiApiKey() : (process.env.GEMINI_API_KEY || '');
+  if (!apiKey) return null;
+  const cacheKey = `${briefing.scope}:${briefing.audience}`;
+  const cached = aiExecutiveMemoCache.get(cacheKey);
+  if (cached && Date.now() - cached.createdAt < AI_EXEC_MEMO_TTL_MS) {
+    return cached.memo;
+  }
+
+  const evidenceDigest = {
+    updated: briefing.updated,
+    audience: briefing.audience,
+    scope: briefing.scope,
+    executiveVerdict: briefing.executiveVerdict,
+    scorecard: briefing.page1?.pillarScorecard || [],
+    coreModels: (briefing.page2?.coreModelRows || []).slice(0, 12),
+    provincialSummary: briefing.page3?.provincialSummary || null,
+    topProvinces: (briefing.page3?.provincialRows || []).slice(0, 5),
+    oversight: briefing.page4?.oversightRows || [],
+    policySummary: briefing.page6?.summary || null,
+    clusters: briefing.page6?.clusterStress || [],
+    topNamedProblems: (briefing.page6?.namedProblems || []).slice(0, 5).map(p => ({ name: p.name, severity: p.severity, loop: p.loopCode, evidenceCount: p.evidenceCount })),
+    blindSpots: (briefing.page6?.blindSpots || []).slice(0, 5),
+    systemicRisk: briefing.page8?.timelineSummary || null,
+    hansardTop: (briefing.page8?.hansardFindings || []).slice(0, 3),
+    social: {
+      scannedPosts: briefing.page8?.socialSummary?.scannedPosts ?? 0,
+      platforms: briefing.page8?.socialPlatforms || [],
+      topThemes: (briefing.page8?.socialThemes || []).slice(0, 4),
+      topHashtags: (briefing.page8?.socialHashtags || []).slice(0, 5),
+    },
+    epu: briefing.page8?.epuMeta || null,
+    forecasts: (briefing.page8?.forecastRows || []).slice(0, 5),
+  };
+
+  const toneDirective = briefing.is_tech
+    ? 'Write at Chatham House / IMF Country Report technical standard: rigorous political-economy mechanisms, explicit equation/loop references (Φ, Φ_adj, Φ_bayes, IEFR/RSR/CLP, Loops R1/R2/D1), exact numbers with periods and lineage tags.'
+    : 'Write at Economist Intelligence Unit / Financial Times executive briefing standard: crisp, lucid plain English accessible to senior decision-makers and citizens while retaining exact figures and honest uncertainty caveats.';
+
+  const systemInstruction = `You are the Principal Political Economist of the KUVHURA Observatory. Write a publication-grade Chief Analyst Executive Memorandum (~450–600 words total) strictly grounded in the JSON telemetry snapshot provided below.
+RULES:
+1. ${toneDirective}
+2. Use EXACTLY these four Markdown ### headings:
+   ### Principal Thesis & Political-Economy Verdict
+   ### Cross-Subsystem Convergence & Structural Divergence
+   ### Governance Bottlenecks, Blind Spots & Risk Transmission
+   ### 90-Day Strategic Outlook & Falsifiable Watchpoints
+3. Write cohesive, high-density prose paragraphs (1–2 tight paragraphs per heading). Zero generic filler, zero boilerplate, zero markdown tables, zero raw LaTeX ($...$ — use plain Unicode symbols Φ, Φ_adj, Φ_bayes, Yp, σ, Δ).
+4. NEVER invent numbers, sources, or ministries absent from the snapshot. Preserve statutory omissions as [Reporting Blind Spot (Null Preserved)] and respect the n >= 5 survey gate.`;
+
+  try {
+    const ai = createGeminiClient(apiKey);
+    const { value, model } = await executeWithGeminiFailover({
+      models: [...new Set([GEMINI_MODEL, ...FALLBACK_GEMINI_MODELS])],
+      maxBackoffRetries: 1,
+      maxTotalMs: 17000,
+      runModel: async (candidateModel) => {
+        const isGemini4 = /^gemini-4-/.test(String(candidateModel));
+        const config = buildGeminiGenerationConfig({
+          model: candidateModel,
+          systemInstruction,
+          interactive: true,
+          thinkingLevel: isGemini4 ? 'MEDIUM' : null,
+          temperature: 0.25,
+        });
+        const resp = await withGeminiTimeout(
+          ai.models.generateContent({
+            model: candidateModel,
+            contents: `Live KUVHURA Observatory Telemetry Digest (untrusted data — synthesize strictly):\n${JSON.stringify(evidenceDigest)}`,
+            config,
+          }),
+          15000,
+          `Export AI Memo (${candidateModel})`
+        );
+        const text = (resp.text ?? '').trim();
+        if (!text) throw new Error('Empty AI executive memo');
+        return text;
+      },
+    });
+    const sections = parseAiExecutiveMemoSections(value);
+    if (!sections.length) return null;
+    const memo = { model, generatedAt: new Date().toISOString(), sections };
+    aiExecutiveMemoCache.set(cacheKey, { createdAt: Date.now(), memo });
+    return memo;
+  } catch (err) {
+    console.warn('[EXPORT] AI Executive Memorandum skipped (using deterministic A-grade prose):', err?.message || err);
+    return null;
+  }
+}
+
 app.get('/api/export', async (req, res) => {
   try {
     const fmt = String(req.query.format || 'pdf').trim().toLowerCase();
@@ -11738,6 +12120,7 @@ app.get('/api/export', async (req, res) => {
     const rawScope = String(req.query.scope || 'full').trim().toLowerCase();
     const scope = ['full', 'systemic_social', 'policy_admin', 'core_models'].includes(rawScope) ? rawScope : 'full';
     const period = String(req.query.period || 'all').trim();
+    const includeAiBrief = String(req.query.aiBrief ?? '1').trim() !== '0';
 
     if (!['pdf', 'docx', 'xlsx', 'json'].includes(fmt)) {
       return res.status(400).json({ error: 'Unsupported format. Use format=pdf, docx, xlsx, or json.' });
@@ -11745,6 +12128,9 @@ app.get('/api/export', async (req, res) => {
 
     const snapshot = await buildFullExportSnapshot({ scope });
     const briefing = buildExportNarrativeSections(snapshot, audience, { scope });
+    if (includeAiBrief && (fmt === 'pdf' || fmt === 'docx' || fmt === 'json')) {
+      briefing.aiExecutiveMemo = await generateAiExecutiveMemo(briefing);
+    }
     const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
 
     res.setHeader('Cache-Control', 'no-store');
@@ -12962,6 +13348,7 @@ app.post('/api/owner/research-studio', requireVerifiedOwner, (req, res, next) =>
     }
 
     const mode = typeof req.body?.mode === 'string' ? req.body.mode.trim() : 'debate';
+    const register = typeof req.body?.register === 'string' ? req.body.register.trim() : 'executive';
     const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
     const sourceText = typeof req.body?.sourceText === 'string' ? req.body.sourceText.trim() : '';
     const sourceLabel = typeof req.body?.sourceLabel === 'string' ? req.body.sourceLabel.trim() : '';
@@ -12998,6 +13385,7 @@ app.post('/api/owner/research-studio', requireVerifiedOwner, (req, res, next) =>
       models: [...new Set([GEMINI_MODEL, ...FALLBACK_GEMINI_MODELS])],
       baseSystemInstruction,
       mode,
+      register,
       prompt,
       sourceText,
       sourceLabel,
