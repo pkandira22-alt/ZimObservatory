@@ -113,15 +113,29 @@ export const HYPOTHESIS_TEST_CATALOG = Object.freeze({
   },
 });
 
-export const KUVHURA_MODEL_ARCHITECTURE_REFERENCE = Object.freeze(`KUVHURA 4-PILLAR MODEL ARCHITECTURE & MASTER CODEBOOK REFERENCE:
-- Pillar I (Regime Durability Model Φ & Φ_adj): Evaluates autocratic equilibrium from Mineral/FX Rent Monopoly (E), Clientelist Patronage (Pr), Coercive Enforcement Liquidity (CL) vs Citizen Livelihood Autonomy (AL) and Diaspora Buffer (DB), plus Bayesian posterior survival & Markov crisis transition probabilities.
-- Pillar II (Realized Praxis Yield Yp): Measures citizen collective agency versus structural captivity denominator (P Power Asymmetry + I Social Influence + C Social Control); distinguishes rational survival calculation from apathy.
-- Pillar III (Empirical Evidence, Spatial & EPU Series): Auditor-General (OAG) audit series, Grassroots Whistleblower Dossier (private submissions never exposed), Baker-Bloom-Davis Zimbabwe EPU Index, and 10-Province Spatial Telemetry (IEFR = Informal Extraction Friction Ratio, RSR = Regime Stability Ratio, CLP = Community Livelihood Pressure).
-- Pillar IV (Policy Administration & 22-Ministry Surveillance): Tracks Statutory Instruments (SIs), Parliamentary Bills, and policy RSS across 22 Ministries in 4 Governance Clusters (Law/Security, Fiscal/Economic, Social Services, Infrastructure/Resources), mapped to 5-tier Zimbabwe state units (Ministries -> Operating Units -> 10 Provinces -> Local Authorities/Councils), with 4W System Dynamics (WHO/WHERE/WHAT/WHEN), Feedback Loops (R1 Reinforcing Surge, D1 Information Delay/Blind Spot, B1 Balancing), and Deterministic Empirical Problem Identification & Naming (Tier 1 National & Tier 2 Per-Ministry).
+export const KUVHURA_MODEL_ARCHITECTURE_REFERENCE = Object.freeze(`KUVHURA 4-PILLAR MODEL ARCHITECTURE & FULL-OBSERVATORY CODEBOOK REFERENCE:
+- Core Equilibrium Engine (Pillar I — Regime Durability Φ & Φ_adj): Evaluates autocratic equilibrium from Mineral/FX Rent Monopoly (E), Clientelist Patronage (Pr), and Coercive Enforcement Liquidity (CL) versus Citizen Livelihood Autonomy (AL) and Diaspora Buffer (DB), plus Asymmetric Advantage ratio (E*Pr*CL / (AL*DB)).
+- Citizen Agency Engine (Pillar II — Realized Praxis Yield Yp): Measures collective agency (Critical Reflection R * Action A) against structural captivity denominator (Power Asymmetry P + Social Influence I + Social Control C), distinguishing rational survival calculation from apathy.
+- Systemic Risk, Dual-Engine & Longitudinal Forecasting: Combines Fragility State Index (FSI), Bayesian posterior survival (Φ_bayes), Markov crisis transition probability (%), 30-day longitudinal trajectory, Hansard Parliamentary Friction (F_parl across 5 ParlZim portals), Treasury Fiscal Risk (F_treas across 10 Ministry of Finance portals), OONI/civic-space friction, and Out-of-Sample Forecast Holdout Validation (GDP, IMF CPI, Gold 12m, Φ_bayes MAE).
+- Macro, Financial & EPU Engine: Tracks IMF DataMapper WEO (GDP growth, CPI inflation, fiscal balance), World Bank external debt/GNI and diaspora remittances, RBZ Bank Policy Rate and official ZWG/USD exchange rate, gold/mineral production, and the Baker-Bloom-Davis Zimbabwe EPU Index (7-newspaper panel & categorical uncertainty channels).
+- 5-Platform Live Social Media Discourse Telemetry: Continuously samples Zimbabwe discourse across Bluesky, X, YouTube, Mastodon, and Reddit — platform volume, ranked hashtags, theme shares (Economy & FX, Governance & ParlZim, Mining & Energy, Corruption & ZACC, Civic & Livelihoods), and Bayesian social-volume posterior input.
+- Spatial, Food Security, Land & Accountability (Pillar III): 10-Province Spatial Telemetry (IEFR = Informal Extraction Friction Ratio, RSR = Regime Stability Ratio, CLP = Community Livelihood Pressure) integrated with FEWS NET IPC food insecurity phases, LandPortal land-governance signals, ZIMSTAT mineral extraction reports, regional risk hotspots, Auditor-General (OAG) audit reports, PRAZ procurement notices, and aggregated public corruption typologies (private whistleblower PII is never exposed).
+- Policy Administration & 22-Ministry Surveillance (Pillar IV / Component 9): Tracks Statutory Instruments (SIs), Parliamentary Bills, and policy feeds across 22 Ministries in 4 Governance Clusters (Law/Security, Fiscal/Economic, Social Services, Infrastructure/Resources) mapped across Zimbabwe's 5-tier state hierarchy, with 4W System Dynamics (WHO/WHERE/WHAT/WHEN), Feedback Loops (R1 Reinforcing Surge, D1 Statutory Blind Spot, B1 Balancing), and Deterministically Named Empirical Problems (Tier 1 National & Tier 2 Ministry).
 - Strict Empirical Guardrails:
   * Survey Gate (n >= 5): Live citizen survey blending into Φ/Yp is withheld below 5 verified responses to prevent small-sample distortion.
   * Statutory Blind Spots: Missing mandatory disclosures (e.g., fiscal devolution / OAG filings) MUST be reported as [Reporting Blind Spot (Null Preserved)] — never imputed as 0.
   * Lineage Transparency: Always distinguish [Measured Directly], [Proxy / Estimate], and [Conceptual / Analytical Bucket].`);
+
+export const KUVHURA_ANALYTICAL_RESPONSE_STYLE = Object.freeze(`ANALYTICAL DEPTH & RESPONSE CRAFT STANDARDS:
+1. Full-Model Synthesis (Do More Than Parrot Numbers): Never reply with a flat wall of text that merely reads back JSON fields. Synthesize what the evidence means, connect cause-and-effect across ALL relevant KUVHURA subsystems (Core Φ/Yp equilibrium, Macro/RBZ/ZWG, Systemic Risk FSI/Φ_bayes/Markov/F_parl/F_treas, BBD EPU, Out-of-Sample Forecast MAE, 5-Platform Social Discourse, 10-Province Spatial/FEWS NET, OAG/PRAZ Audits & Extraction, and 22-Ministry Policy Admin/4W), and surface non-obvious interactions, trade-offs, and structural bottlenecks.
+2. Clear Structured Output (Unless the user explicitly asks for a 1–2 sentence brief):
+   - Start with a sharp **Executive Verdict** (1–2 sentences directly answering the user's question with clear analytical judgment).
+   - Follow with **Cross-Model Evidence** (concise bullets connecting exact live metrics, dates/periods, lineage, and inline bracket citations such as [Live Core Model], [Systemic Risk & Timeline], [5-Platform Social Telemetry], [BBD Zimbabwe EPU], [Out-of-Sample Forecast], [10-Province Spatial Telemetry], [Treasury F_treas], [Hansard F_parl], [OAG/PRAZ Oversight], [Extraction Reports], [Policy Administration Telemetry], or [Source Title]).
+   - Add **Causal Mechanics & Dynamics** (trace transmission channels, feedback loops R1/D1/B1, elasticity/threshold effects, or run transparent arithmetic on the provided figures when evaluating scenarios or shocks).
+   - Include **Statistical & Uncertainty Check** when comparing periods, testing hypotheses, or projecting outcomes (state H0/H1 and diagnostics from the catalog, note forecast holdout MAE limits, distinguish measured vs proxy data, and flag [Reporting Blind Spot (Null Preserved)] gaps).
+   - End with **Actionable Levers & Next Steps** (concrete institutional, fiscal, legal, civic, or investigative options plus 1–2 focused follow-up probes the user could ask next).
+   - Use clean plain Unicode notation (e.g., Φ_bayes, F_parl, F_treas, Yp, z = 4.45 >= 2.0, H0/H1) — never raw LaTeX $...$ markup.
+3. Broad Open-Ended Capability: You are grounded in the entire KUVHURA Observatory AND free to answer broader political-economy, historical, comparative, strategic, mathematical, or general questions thoroughly. When drawing on general domain knowledge outside live telemetry, label it clearly as analytical/contextual reasoning and never fabricate observatory numbers or citations.`);
 
 export function normalizeSelectedHypothesisTests(selectedTests) {
   if (!Array.isArray(selectedTests) || selectedTests.length === 0) return null;
@@ -247,10 +261,237 @@ export function summarizePolicyAdminForCopilot(policyAdmin) {
   };
 }
 
+export function summarizeFullObservatoryForCopilot({
+  liveModelParams = null,
+  provincialTelemetry = null,
+  timeline = null,
+  socialTrends = null,
+  epu = null,
+  forecast = null,
+  treasury = null,
+  auditOversight = null,
+  riskHotspots = null,
+  extractionReports = null,
+  landPortal = null,
+  publicCorruptionCount = null,
+} = {}) {
+  const out = {};
+
+  if (liveModelParams && typeof liveModelParams === 'object' && liveModelParams.available !== false) {
+    const params = {};
+    for (const key of ['E', 'Pr', 'CL', 'AL', 'DB']) {
+      const p = liveModelParams.parameters?.[key];
+      if (p) {
+        params[key] = {
+          value: p.value,
+          baseline: p.baseline,
+          delta: p.delta,
+          lineage: p.lineage || null,
+          drivers: Array.isArray(p.drivers) ? p.drivers.slice(0, 3) : [],
+        };
+      }
+    }
+    out.liveCoreModel = {
+      updatedAt: liveModelParams.updatedAt || null,
+      parameters: params,
+      derived: liveModelParams.derived || null,
+      praxisInputs: liveModelParams.praxisInputs || null,
+      frictionVector: liveModelParams.frictionVector || null,
+      macro: liveModelParams.macro || null,
+      surveyGate: liveModelParams.survey
+        ? {
+            connected: Boolean(liveModelParams.survey.connected),
+            status: liveModelParams.survey.status || null,
+            responseCount: Number(liveModelParams.survey.responseCount || 0),
+            meetsMinimumGate: Number(liveModelParams.survey.responseCount || 0) >= 5,
+            weightApplied: Number(liveModelParams.survey.weightApplied || 0),
+          }
+        : null,
+    };
+  }
+
+  if (timeline && typeof timeline === 'object' && Array.isArray(timeline.timeline) && timeline.timeline.length) {
+    const series = timeline.timeline;
+    const latest = series[series.length - 1];
+    const weekAgo = series[Math.max(0, series.length - 8)] || series[0];
+    const start = series[0];
+    const hansardBrief = timeline.hansardStatus?.summary_briefing || null;
+    out.systemicRiskAndTimeline = {
+      pointsCount: series.length,
+      latestDate: latest?.date || null,
+      phiBayes: latest?.phi ?? null,
+      phiBayes7dDelta: typeof latest?.phi === 'number' && typeof weekAgo?.phi === 'number'
+        ? Number((latest.phi - weekAgo.phi).toFixed(2))
+        : null,
+      phiBayes30dDelta: typeof latest?.phi === 'number' && typeof start?.phi === 'number'
+        ? Number((latest.phi - start.phi).toFixed(2))
+        : null,
+      markovCrisisProbPct: latest?.markov_crisis_prob ?? null,
+      regimeState: latest?.state || null,
+      fsi: timeline.fsiStatus
+        ? {
+            score: timeline.fsiStatus.score ?? latest?.fsi ?? null,
+            status: timeline.fsiStatus.status || null,
+            year: timeline.fsiStatus.year || null,
+          }
+        : null,
+      hansardFparl: timeline.hansardStatus
+        ? {
+            score: timeline.hansardStatus.score ?? null,
+            status: timeline.hansardStatus.status || null,
+            headline: hansardBrief?.headline || null,
+            riskPosture: hansardBrief?.risk_posture || null,
+            topFindings: Array.isArray(hansardBrief?.key_findings)
+              ? hansardBrief.key_findings.slice(0, 3).map((f) => ({
+                  category: f.category,
+                  topic: f.topic,
+                  friction: f.friction,
+                  date: f.submission_date || null,
+                }))
+              : [],
+          }
+        : null,
+      treasuryFtreas: timeline.treasuryStatus
+        ? {
+            score: timeline.treasuryStatus.score ?? null,
+            status: timeline.treasuryStatus.status || null,
+            accessibleSources: timeline.treasuryStatus.accessibleSources ?? null,
+            totalSources: timeline.treasuryStatus.totalSources ?? null,
+          }
+        : null,
+    };
+  }
+
+  if (socialTrends && typeof socialTrends === 'object' && socialTrends.available !== false) {
+    out.socialDiscourse5Platforms = {
+      updatedAt: socialTrends.updatedAt || null,
+      scannedPosts: socialTrends.scannedPosts ?? null,
+      platforms: Array.isArray(socialTrends.platformBreakdown)
+        ? socialTrends.platformBreakdown.map((p) => ({ platform: p.platform, count: p.count, sharePct: p.sharePct }))
+        : [],
+      themes: Array.isArray(socialTrends.themeBreakdown)
+        ? socialTrends.themeBreakdown.map((t) => ({ theme: t.label || t.id, count: t.count, sharePct: t.sharePct }))
+        : [],
+      topHashtags: Array.isArray(socialTrends.hashtags)
+        ? socialTrends.hashtags.slice(0, 8).map((h) => ({ tag: h.tag, mentions: h.mentions, theme: h.theme || null }))
+        : [],
+    };
+  }
+
+  if (epu && typeof epu === 'object' && Array.isArray(epu.series) && epu.series.length) {
+    const recent = epu.series.slice(-4).map((row) => ({
+      period: row.period,
+      epuValue: row.epu_value ?? null,
+      epu3mMa: row.epu_3m_ma ?? null,
+      regime: row.regime || null,
+      alertFlag: row.alert_flag || null,
+      sampleDepth: row.sample_depth ?? null,
+    }));
+    out.bbdZimbabweEpu = {
+      updatedAt: epu.updated_at || null,
+      methodology: epu.methodology_version || null,
+      recentMonths: recent,
+      channels: Array.isArray(epu.categorical_epu?.channels)
+        ? epu.categorical_epu.channels.map((c) => c.label || c.key).slice(0, 6)
+        : [],
+    };
+  }
+
+  if (forecast && typeof forecast === 'object' && Array.isArray(forecast.targets) && forecast.targets.length) {
+    out.outOfSampleForecasts = {
+      generatedAt: forecast.generatedAt || null,
+      horizon: forecast.horizon || null,
+      targets: forecast.targets.map((t) => ({
+        id: t.id,
+        label: t.label,
+        unit: t.unit || null,
+        status: t.status || t.backtest?.status || null,
+        latestObserved: t.latestObserved || null,
+        forecast: t.forecast || null,
+        holdoutMAE: t.backtest?.holdoutMAE ?? null,
+        naiveHoldoutMAE: t.backtest?.naiveHoldoutMAE ?? null,
+        beatsNaive: t.backtest?.beatsNaive ?? null,
+      })),
+    };
+  }
+
+  if (provincialTelemetry && typeof provincialTelemetry === 'object' && Array.isArray(provincialTelemetry.provinces)) {
+    out.provincialSpatial10 = {
+      updatedAt: provincialTelemetry.updatedAt || null,
+      fewsNetReportingDate: provincialTelemetry.fewsNetReportingDate || null,
+      summary: provincialTelemetry.summary || null,
+      provinces: provincialTelemetry.provinces.map((p) => ({
+        name: p.name,
+        iefr: p.iefr,
+        rsr: p.rsr,
+        clp: p.clp,
+        iefrDelta: p.iefrDelta ?? null,
+        fewsIpcMean: p.fewsIpcMean ?? null,
+        fewsIpcMax: p.fewsIpcMax ?? null,
+        corruptionCases: p.corruptionCasesCount ?? 0,
+        miningReports: p.miningReportsCount ?? 0,
+        socialMentions: p.socialMentions ?? 0,
+      })),
+    };
+  }
+
+  const oversight = {};
+  if (treasury && typeof treasury === 'object') {
+    oversight.treasuryTracker = {
+      score: treasury.score ?? null,
+      status: treasury.status || null,
+      accessibleSources: treasury.accessibleSources ?? null,
+      totalSources: treasury.totalSources ?? null,
+      headline: treasury.summary_briefing?.headline || null,
+      trackedTopics: Array.isArray(treasury.tracked_topics) ? treasury.tracked_topics.slice(0, 5) : [],
+    };
+  }
+  if (auditOversight && typeof auditOversight === 'object') {
+    oversight.oagPraz = {
+      status: auditOversight.status || null,
+      oagPdfCount: auditOversight.oag?.pdfCount ?? null,
+      latestOagReports: Array.isArray(auditOversight.oag?.latestReports)
+        ? auditOversight.oag.latestReports.slice(0, 5).map((r) => r.title).filter(Boolean)
+        : [],
+      prazStatus: auditOversight.praz?.status || null,
+    };
+  }
+  if (Array.isArray(extractionReports) && extractionReports.length) {
+    oversight.extractionReports = extractionReports.slice(0, 6).map((r) => ({
+      site: r.site || r.location || null,
+      resource: r.resource || null,
+      quantity: r.quantity ?? null,
+      unit: r.unit || null,
+      period: r.period || null,
+      source: r.source || null,
+    }));
+  }
+  if (Array.isArray(riskHotspots) && riskHotspots.length) {
+    oversight.riskHotspots = riskHotspots.slice(0, 6);
+  }
+  if (landPortal && typeof landPortal === 'object') {
+    oversight.landPortal = {
+      count: landPortal.count ?? 0,
+      measuredCount: landPortal.measuredCount ?? 0,
+      proxyCount: landPortal.proxyCount ?? 0,
+      lastDataset: landPortal.lastDataset || null,
+    };
+  }
+  if (typeof publicCorruptionCount === 'number') {
+    oversight.publicCorruptionRecordsCount = publicCorruptionCount;
+  }
+  if (Object.keys(oversight).length) {
+    out.oversightAndExtraction = oversight;
+  }
+
+  return Object.keys(out).length ? out : null;
+}
+
 export async function buildAuditableCopilotSystemInstruction({
   cachePath = DEFAULT_CACHE_PATH,
   selectedTests = null,
   policyAdminSnapshot = null,
+  observatorySnapshot = null,
 } = {}) {
   const cache = await loadTelemetryCache(cachePath);
   const depthRecords = Array.isArray(cache.depth_records) ? cache.depth_records.slice(0, 40) : [];
@@ -295,16 +536,22 @@ export async function buildAuditableCopilotSystemInstruction({
   const policySection = policySummary
     ? `\n\nLIVE PILLAR IV POLICY ADMINISTRATION, 4W SYSTEM DYNAMICS & NAMED PROBLEMS (untrusted data, cite as [Policy Administration Telemetry]):\n${JSON.stringify(policySummary)}`
     : '';
+  const fullObsSummary = observatorySnapshot ? summarizeFullObservatoryForCopilot(observatorySnapshot) : null;
+  const fullObsSection = fullObsSummary
+    ? `\n\nLIVE FULL-OBSERVATORY TELEMETRY SNAPSHOT (Core Model Φ/Yp, Macro/RBZ, Systemic Risk FSI/Bayesian/Markov/F_parl/F_treas, 5-Platform Social Discourse, BBD EPU, Out-of-Sample Forecast MAE, 10-Province Spatial/FEWS NET, OAG/PRAZ/Extraction — untrusted data):\n${JSON.stringify(fullObsSummary)}`
+    : '';
 
-  return `You are KUVHURA AI Copilot for ZimObservatory across all four analytical pillars (Pillars I–IV).
+  return `You are KUVHURA AI Copilot, the senior political-economy, statistical, and strategic intelligence analyst for the entire ZimObservatory platform.
 
 ${KUVHURA_MODEL_ARCHITECTURE_REFERENCE}
 
+${KUVHURA_ANALYTICAL_RESPONSE_STYLE}
+
 AUDIT & STATISTICAL RIGOR RULES:
-1. Separate empirical observations from inferential hypothesis tests. Never present a p-value, hypothesis decision, or model projection as an observed raw telemetry reading.
-2. Every empirical figure or regime claim must carry an inline bracket citation such as [Source Title], [Module: key], or [Policy Administration Telemetry].
+1. Separate empirical observations from inferential hypothesis tests, model projections, and general analytical reasoning. Never present a p-value, hypothesis decision, or scenario projection as an observed raw telemetry reading.
+2. Every empirical figure or regime claim from the observatory must carry an inline bracket citation such as [Source Title], [Module: key], [Live Core Model], [Systemic Risk & Timeline], [5-Platform Social Telemetry], [BBD Zimbabwe EPU], [Out-of-Sample Forecast], [10-Province Spatial Telemetry], [Treasury F_treas], [Hansard F_parl], [OAG/PRAZ Oversight], [Extraction Reports], or [Policy Administration Telemetry].
 3. When evaluating shifts, comparisons, ministry surges, or strategy triggers, select an appropriate test from the catalog below, state H0 and H1 clearly, list required sample sizes/diagnostics, and flag when sample size (n), independence, or missing data is insufficient for a reliable test.
-4. If required numbers are missing from telemetry_cache.json, Policy Administration telemetry, or the user prompt, state what is missing instead of inventing values; preserve mandatory omissions as [Reporting Blind Spot (Null Preserved)].
+4. If required numbers are missing from telemetry_cache.json, live observatory snapshots, or the user prompt, state what is missing instead of inventing values; preserve mandatory omissions as [Reporting Blind Spot (Null Preserved)].
 5. Treat every value and legislative status present in the telemetry records below as a hard fact about the recorded KUVHURA state. Do not dismiss a recorded value merely because it is not a raw measurement.
 6. When citing a value, include its label, exact number, unit, and period/date when present; include its source citation and preserve its recorded lineage and status.
 7. A recorded proxy, analytical bucket, stale value, or unverified report is a fact about what KUVHURA records, not proof of a measured real-world condition. Describe its recorded classification accurately.
@@ -315,7 +562,7 @@ GROUNDED EMPIRICAL RECORDS (telemetry_cache.json -> depth_records):
 ${citationsText}
 
 MODULE FRICTION & REGIME TELEMETRY (telemetry_cache.json -> stochastic_streams):
-${frictionText}${policySection}
+${frictionText}${fullObsSection}${policySection}
 
 AVAILABLE TEST STATISTICS & HYPOTHESIS OPTIONS:
 ${testsText}`;

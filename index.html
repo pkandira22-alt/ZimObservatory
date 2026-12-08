@@ -1062,8 +1062,8 @@
 
     .ai-chat-box {
       flex: 1;
-      min-height: 220px;
-      max-height: 290px;
+      min-height: 240px;
+      max-height: 430px;
       overflow-y: auto;
       border: 1px solid var(--border-soft);
       border-radius: 8px;
@@ -1074,10 +1074,17 @@
       gap: 8px;
       margin-bottom: 8px;
     }
-    .chat-msg { padding: 8px 10px; border-radius: 8px; font-size: 11.5px; line-height: 1.5; max-width: 92%; }
-    .msg-user { align-self: flex-end; background: var(--zim-gold); color: #070B14; font-weight: 600; border-bottom-right-radius: 2px; }
+    .chat-msg { padding: 9px 11px; border-radius: 8px; font-size: 11.5px; line-height: 1.55; max-width: 96%; word-wrap: break-word; }
+    .msg-user { align-self: flex-end; background: var(--zim-gold); color: #070B14; font-weight: 600; border-bottom-right-radius: 2px; max-width: 88%; }
     .msg-ai { align-self: flex-start; background: #0F172A; border: 1px solid var(--border-panel); color: #F8FAFC; border-bottom-left-radius: 2px; }
     .msg-ai strong { color: var(--zim-gold); }
+    .copilot-reply-body { margin-top: 4px; }
+    .copilot-h { font-size: 11.5px; font-weight: 800; color: #A5B4FC; text-transform: uppercase; letter-spacing: 0.35px; margin: 9px 0 4px 0; padding-bottom: 2px; border-bottom: 1px solid rgba(99, 102, 241, 0.28); }
+    .copilot-h:first-child { margin-top: 2px; }
+    .copilot-p { margin: 4px 0; }
+    .copilot-ul, .copilot-ol { margin: 4px 0 6px 16px; padding-left: 2px; }
+    .copilot-ul li, .copilot-ol li { margin: 3px 0; }
+    .copilot-cite { color: #93C5FD; font-size: 10.5px; font-weight: 600; }
 
     .ai-input-wrap { display: flex; gap: 6px; }
 
@@ -3373,7 +3380,7 @@
           <div class="ai-hdr">
             <div class="ai-badge-title">
               <span class="pulse-dot"></span>
-              <span>KUVHURA AI COPILOT · PILLARS I–IV</span>
+              <span>KUVHURA AI COPILOT · FULL OBSERVATORY</span>
             </div>
             <span class="badge badge-ai" id="aiModeBadge">Checking AI service...</span>
           </div>
@@ -3384,7 +3391,7 @@
           <!-- SITREP Feed -->
           <div class="ai-sitrep-box">
             <div class="sitrep-title">
-              <span>🔴 Live 4-Pillar Strategic Synthesis (SITREP)</span>
+              <span>🔴 Live Full-Observatory Synthesis (SITREP)</span>
               <span id="aiTimestamp">LIVE</span>
             </div>
             <div class="sitrep-body" id="aiSitrepText">
@@ -3397,15 +3404,16 @@
 
           <!-- Prompts -->
           <div class="ai-prompts-bar">
-            <div class="ai-pill" onclick="askAIPrompt('SOLUTIONS')">🎯 What Should Be Done?</div>
-            <div class="ai-pill" onclick="askAIPrompt('POLICY_4W')">🏛️ 22-Ministry 4W Bottlenecks</div>
-            <div class="ai-pill" onclick="askAIPrompt('NAMED_PROBLEMS')">📌 Top Named Problems</div>
-            <div class="ai-pill" onclick="askAIPrompt('BLIND_SPOTS')">🕳️ Statutory Blind Spots (D1)</div>
-            <div class="ai-pill" onclick="askAIPrompt('PROVINCIAL_SPATIAL')">🗺️ 10-Province IEFR &amp; Rural</div>
-            <div class="ai-pill" onclick="askAIPrompt('CHOKE_POINT')">🔍 Primary Choke Point?</div>
-            <div class="ai-pill" onclick="askAIPrompt('DIASPORA_PARADOX')">💸 Diaspora Paradox?</div>
-            <div class="ai-pill" onclick="askAIPrompt('TRIGGER_RUPTURE')">💥 How to Break Deadlock?</div>
-            <div class="ai-pill" onclick="askAIPrompt('HYPOTHESIS_TEST')">📊 Run Hypothesis Test</div>
+            <div class="ai-pill" onclick="askAIPrompt('SOLUTIONS')">🎯 Full-Model Strategy</div>
+            <div class="ai-pill" onclick="askAIPrompt('SYSTEMIC_RISK')">⚡ Systemic Risk &amp; Markov</div>
+            <div class="ai-pill" onclick="askAIPrompt('SOCIAL_PULSE')">📱 5-Platform Social Pulse</div>
+            <div class="ai-pill" onclick="askAIPrompt('MACRO_EPU_FORECAST')">📈 Macro, EPU &amp; Forecasts</div>
+            <div class="ai-pill" onclick="askAIPrompt('POLICY_4W')">🏛️ 22-Ministry 4W</div>
+            <div class="ai-pill" onclick="askAIPrompt('PROVINCIAL_SPATIAL')">🗺️ 10-Province Spatial</div>
+            <div class="ai-pill" onclick="askAIPrompt('OVERSIGHT_TREASURY')">🧾 OAG, Treasury &amp; Mining</div>
+            <div class="ai-pill" onclick="askAIPrompt('BLIND_SPOTS')">🕳️ Blind Spots (D1)</div>
+            <div class="ai-pill" onclick="askAIPrompt('TRIGGER_RUPTURE')">💥 Stress-Test Rupture</div>
+            <div class="ai-pill" onclick="askAIPrompt('HYPOTHESIS_TEST')">📊 Hypothesis Test</div>
           </div>
 
           <!-- Statistical Hypothesis Test Selector -->
@@ -3428,13 +3436,13 @@
           <!-- Chat Conversation Log -->
           <div class="ai-chat-box" id="aiChatBox">
             <div class="chat-msg msg-ai">
-              <strong>KUVHURA AI:</strong> I am actively monitoring all four KUVHURA pillars — Regime Durability (Φ), Realized Praxis Yield (Yp), OAG/EPU/10-Province Spatial Telemetry (IEFR/RSR/CLP), and 22-Ministry Policy Administration with 4W System Dynamics &amp; Deterministically Named Problems. Ask me about ministry bottlenecks, statutory blind spots, provincial stress, statistical hypothesis checks, or concrete strategic solutions.
+              <strong>KUVHURA AI:</strong> I am grounded across the <strong>entire KUVHURA Observatory</strong> — Core Equilibrium (Φ &amp; Yp), Macro/RBZ/ZWG, Systemic Risk (FSI, Bayesian Φ_bayes, Markov Crisis, Hansard F_parl, Treasury F_treas), BBD EPU Index, Out-of-Sample Forecasts, 5-Platform Social Media Discourse, 10-Province Spatial/FEWS NET, OAG/PRAZ Audits &amp; Extraction, and 22-Ministry Policy Administration — and you can also ask broader strategic, comparative, or scenario questions.
             </div>
           </div>
 
           <!-- Input Box & API Key -->
           <div class="ai-input-wrap" style="margin-bottom: 6px;">
-            <input type="text" id="aiUserQuery" placeholder="Ask AI across Pillars I–IV: e.g. Diagnose 4W ministry bottlenecks or run a z-score surge test" onkeydown="if(event.key==='Enter') sendAIQuery()" />
+            <input type="text" id="aiUserQuery" placeholder="Ask anything across the entire KUVHURA model, stress-test a shock, or run a statistical check..." onkeydown="if(event.key==='Enter') sendAIQuery()" />
             <button type="button" id="aiAskBtn" class="btn btn-purple" onclick="sendAIQuery()">Ask</button>
           </div>
 
@@ -5164,12 +5172,67 @@
       })[character]);
     }
 
-    function formatCopilotCloudReply(rawText) {
-      const safe = escapeHTML(String(rawText || ''));
-      return safe
-        .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    function formatCopilotInline(escapedLine) {
+      return escapedLine
         .replace(/`([^`\n]+)`/g, '<code style="background:rgba(15,23,42,0.85); padding:1px 4px; border-radius:3px; color:#93C5FD;">$1</code>')
-        .replace(/\n/g, '<br/>');
+        .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
+        .replace(/\[([^\[\]\n]{2,90})\]/g, '<span class="copilot-cite">[$1]</span>');
+    }
+
+    function formatCopilotCloudReply(rawText) {
+      const lines = escapeHTML(String(rawText || '')).replace(/\r\n/g, '\n').split('\n');
+      const out = [];
+      let listMode = null;
+
+      const closeList = () => {
+        if (listMode === 'ul') out.push('</ul>');
+        else if (listMode === 'ol') out.push('</ol>');
+        listMode = null;
+      };
+
+      for (const rawLine of lines) {
+        const trimmed = rawLine.trim();
+        if (!trimmed) {
+          closeList();
+          continue;
+        }
+        if (/^---+$/.test(trimmed)) {
+          closeList();
+          out.push('<hr style="border:none; border-top:1px solid rgba(148,163,184,0.2); margin:6px 0;" />');
+          continue;
+        }
+        const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+        if (headingMatch) {
+          closeList();
+          out.push(`<div class="copilot-h">${formatCopilotInline(headingMatch[1])}</div>`);
+          continue;
+        }
+        const ulMatch = trimmed.match(/^(?:[-*•])\s+(.+)$/);
+        if (ulMatch) {
+          if (listMode !== 'ul') {
+            closeList();
+            out.push('<ul class="copilot-ul">');
+            listMode = 'ul';
+          }
+          out.push(`<li>${formatCopilotInline(ulMatch[1])}</li>`);
+          continue;
+        }
+        const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+        if (olMatch) {
+          if (listMode !== 'ol') {
+            closeList();
+            out.push('<ol class="copilot-ol">');
+            listMode = 'ol';
+          }
+          out.push(`<li>${formatCopilotInline(olMatch[1])}</li>`);
+          continue;
+        }
+        closeList();
+        out.push(`<p class="copilot-p">${formatCopilotInline(trimmed)}</p>`);
+      }
+      closeList();
+      return `<div class="copilot-reply-body">${out.join('')}</div>`;
     }
 
     function appendChatMessage(sender, text, isAi = false) {
@@ -5202,19 +5265,23 @@
 
     function askAIPrompt(type) {
       let q = "";
-      if (type === 'SOLUTIONS') q = "So what should be done across Pillars I–IV? Give concrete political, institutional, municipal, and economic solutions grounded in our current telemetry.";
-      else if (type === 'POLICY_4W') q = "Diagnose the live 22-Ministry Policy Administration bottlenecks using 4W System Dynamics (WHO, WHERE, WHAT, WHEN). Identify active R1 anomaly surges, cluster stress, and how they feed back into Regime Durability (Φ) and Praxis Yield (Yp).";
+      if (type === 'SOLUTIONS') q = "Synthesize the entire KUVHURA Observatory right now (Core Φ/Yp, Macro/RBZ/EPU, Systemic Risk/Markov/F_parl/F_treas, 5-Platform Social Pulse, 10-Province Spatial/FEWS NET, OAG/Extraction, and 22-Ministry Policy Admin). What is the real state of equilibrium, what are the highest-leverage bottlenecks, and what concrete institutional, municipal, and civic interventions should be prioritized?";
+      else if (type === 'SYSTEMIC_RISK') q = "Analyze our live Systemic Risk trajectory: connect Bayesian Φ_bayes, Markov crisis probability, Fragility State Index (FSI), Hansard Parliamentary Friction (F_parl), and Treasury Fiscal Risk (F_treas). Explain what is driving the current regime state and what early-warning thresholds would flip it into acute instability.";
+      else if (type === 'SOCIAL_PULSE') q = "Analyze the live 5-Platform Social Media Discourse (Bluesky, X, YouTube, Mastodon, Reddit): compare theme shares, top hashtags, and how online economic/governance friction is feeding into Bayesian Φ_bayes and citizen agency (Yp).";
+      else if (type === 'MACRO_EPU_FORECAST') q = "Connect Zimbabwe's live macro indicators (IMF/World Bank GDP, CPI, debt, $3.5B remittances, RBZ policy rate, ZWG/USD) with the Baker-Bloom-Davis EPU trend and our Out-of-Sample Forecast holdout MAE. Where are the biggest macro vulnerabilities and model forecast uncertainties?";
+      else if (type === 'OVERSIGHT_TREASURY') q = "Audit live fiscal and accountability stress by connecting Treasury F_treas portals, Auditor-General (OAG) latest reports, PRAZ procurement status, risk hotspots, and reported mineral extraction figures. Where are the main fiscal leakage and oversight bottlenecks?";
+      else if (type === 'POLICY_4W') q = "Diagnose the live 22-Ministry Policy Administration bottlenecks using 4W System Dynamics (WHO, WHERE, WHAT, WHEN). Identify active R1 anomaly surges, cluster stress, and how they feed back into Regime Durability (Φ), F_parl, and Praxis Yield (Yp).";
       else if (type === 'NAMED_PROBLEMS') q = "Synthesize the top Deterministically Named Empirical Problems across Tier 1 (National) and Tier 2 (Ministries). Cite the affected ministries, problem codes/themes, statutory evidence, and priority countermeasures.";
-      else if (type === 'BLIND_SPOTS') q = "Audit all current Statutory Blind Spots (D1 Information Delays) and OAG/devolution reporting gaps. Preserve [Reporting Blind Spot (Null Preserved)] semantics without imputing zeros, and state the current n >= 5 survey gate status.";
-      else if (type === 'PROVINCIAL_SPATIAL') q = "Analyze Zimbabwe's 10-Province spatial risk using IEFR (Informal Extraction Friction Ratio), RSR (Regime Stability Ratio), and CLP (Community Livelihood Pressure), and explain why rural communal mobilization remains constrained.";
-      else if (type === 'CHOKE_POINT') q = "What is the single greatest structural choke point across Pillars I–IV holding back citizen mobilization right now?";
-      else if (type === 'RURAL_CAPTIVITY') q = "Why does rural communal mobilization fail despite acute inflation and crop distress?";
-      else if (type === 'DIASPORA_PARADOX') q = "How do diaspora remittances inadvertently protect the regime from popular collapse?";
-      else if (type === 'TRIGGER_RUPTURE') q = "What exact combination of parameter and institutional shifts across Pillars I–IV is required to force a structural transition?";
+      else if (type === 'BLIND_SPOTS') q = "Audit all current Statutory Blind Spots (D1 Information Delays) and OAG/devolution reporting gaps across the observatory. Preserve [Reporting Blind Spot (Null Preserved)] semantics without imputing zeros, and state the current n >= 5 survey gate status.";
+      else if (type === 'PROVINCIAL_SPATIAL') q = "Compare all 10 Zimbabwe provinces using live IEFR, RSR, CLP, FEWS NET IPC food insecurity, corruption/mining signals, and social mentions. Identify the 3 highest-risk provinces and explain why rural mobilization remains structurally constrained.";
+      else if (type === 'CHOKE_POINT') q = "Across the entire KUVHURA Observatory, what is the single greatest structural choke point holding back citizen mobilization and institutional reform right now?";
+      else if (type === 'RURAL_CAPTIVITY') q = "Why does rural communal mobilization fail despite acute inflation and crop distress? Ground your analysis in live provincial IEFR/RSR/CLP, FEWS NET IPC, and patronage parameters.";
+      else if (type === 'DIASPORA_PARADOX') q = "How do diaspora remittances ($3.5B+ live World Bank anchor) stabilize the regime while cushioning households, and how can remittance flows be redirected into civic autonomy?";
+      else if (type === 'TRIGGER_RUPTURE') q = "Run a full-model stress test: what exact combination of macro/FX, EPU, F_parl/F_treas, provincial, and Pillar IV parameter shifts would push Markov crisis probability and Φ past a structural tipping point?";
       else if (type === 'HYPOTHESIS_TEST') {
         const selected = getSelectedHypothesisTests();
         const testLabel = selected ? CLIENT_HYPOTHESIS_LABELS[selected[0]].name : 'the most appropriate test from the 9-test KUVHURA hypothesis catalog';
-        q = `Evaluate the current telemetry_cache.json depth records, stochastic friction streams, and Pillar IV Policy Administration ministry telemetry using ${testLabel}. State H0 and H1 clearly, list required sample sizes and diagnostics, cite inline sources/modules, and preserve any missing mandatory data as [Reporting Blind Spot (Null Preserved)].`;
+        q = `Evaluate the current observatory telemetry (depth records, stochastic friction streams, systemic risk, EPU, and Pillar IV Policy Administration) using ${testLabel}. State H0 and H1 clearly, list required sample sizes and diagnostics, cite inline sources/modules, and preserve any missing mandatory data as [Reporting Blind Spot (Null Preserved)].`;
       }
       
       document.getElementById('aiUserQuery').value = q;
@@ -5255,7 +5322,7 @@
       appendChatMessage("User", q, false);
       input.value = "";
 
-      appendChatMessage("AI", "<em>Consulting the configured AI service across Pillars I–IV...</em>", true);
+      appendChatMessage("AI", "<em>Synthesizing live telemetry across the entire KUVHURA Observatory...</em>", true);
       const pendingMsg = chatBox ? chatBox.lastChild : null;
       try {
         const answer = await queryGeminiCloud(q);
