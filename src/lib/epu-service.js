@@ -4,6 +4,7 @@ import path from 'node:path';
 export function createEpuService({ directory, scriptPath, python = process.platform === 'win32' ? 'py' : 'python3', readCacheMs = 60 * 1000 }) {
   let reading;
   let cachedResult = null;
+  let lastGoodResult = null;
   let cachedExpiresAt = 0;
 
   let backfilling = null;
@@ -32,7 +33,12 @@ export function createEpuService({ directory, scriptPath, python = process.platf
     });
   }
 
-  function read({ bypassCache = false } = {}) {
+  function getLastGood() {
+    if (!lastGoodResult) return null;
+    return { ...lastGoodResult, backfill_job: { ...backfillState } };
+  }
+
+  function read({ bypassCache = false, maxWaitMs = null } = {}) {
     const effectiveCacheValid = !bypassCache && !backfillState.running && cachedResult && cachedExpiresAt > Date.now();
     if (effectiveCacheValid) {
       return Promise.resolve({ ...cachedResult, backfill_job: { ...backfillState } });
@@ -44,9 +50,27 @@ export function createEpuService({ directory, scriptPath, python = process.platf
           throw new Error('Invalid EPU archive response.');
         }
         cachedResult = result;
+        if (result.series.some(row => typeof row?.epu_value === 'number') || !lastGoodResult) {
+          lastGoodResult = result;
+        }
         cachedExpiresAt = Date.now() + (backfillState.running ? 3000 : readCacheMs);
         return { ...result, backfill_job: { ...backfillState } };
+      }).catch(error => {
+        if (lastGoodResult) {
+          console.warn(`[EPU] Returning last known good BBD EPU snapshot after read error: ${error.message}`);
+          return { ...lastGoodResult, backfill_job: { ...backfillState }, stale_fallback: true };
+        }
+        throw error;
       }).finally(() => { reading = null; });
+    }
+    if (Number.isFinite(maxWaitMs) && maxWaitMs > 0 && lastGoodResult) {
+      let timer;
+      return Promise.race([
+        reading,
+        new Promise(resolve => {
+          timer = setTimeout(() => resolve({ ...lastGoodResult, backfill_job: { ...backfillState }, stale_fallback: true }), maxWaitMs);
+        }),
+      ]).finally(() => clearTimeout(timer));
     }
     return reading;
   }
@@ -91,8 +115,8 @@ export function createEpuService({ directory, scriptPath, python = process.platf
         } catch {
           parsed = { raw: output.trim().slice(0, 240) };
         }
-        cachedResult = null;
         cachedExpiresAt = 0;
+        void read({ bypassCache: true }).catch(() => {});
         backfillState = {
           running: false,
           started_at: backfillState.started_at,
@@ -148,11 +172,15 @@ export function createEpuService({ directory, scriptPath, python = process.platf
   }
 
   function start() {
+    // Pre-warm the BBD EPU snapshot immediately so AI Copilot and Export routes never face a cold miss
+    void read({ bypassCache: true }).catch(err => {
+      console.warn(`[EPU] Startup pre-warm read skipped: ${err?.message || err}`);
+    });
     const collect = async () => {
       try {
         await run('collect', 25 * 60 * 1000);
-        cachedResult = null;
         cachedExpiresAt = 0;
+        await read({ bypassCache: true }).catch(() => {});
       } catch (error) {
         console.error(`EPU collection failed: ${error.message}`);
       }
@@ -164,5 +192,5 @@ export function createEpuService({ directory, scriptPath, python = process.platf
   if (!directory || !path.isAbsolute(directory)) {
     throw new Error('EPU_ARCHIVE_DIR must be an absolute directory path.');
   }
-  return { read, start, startBackfill, getBackfillState, searchArticles };
+  return { read, getLastGood, start, startBackfill, getBackfillState, searchArticles };
 }

@@ -379,21 +379,108 @@ export function summarizeFullObservatoryForCopilot({
   }
 
   if (epu && typeof epu === 'object' && Array.isArray(epu.series) && epu.series.length) {
-    const recent = epu.series.slice(-4).map((row) => ({
-      period: row.period,
-      epuValue: row.epu_value ?? null,
-      epu3mMa: row.epu_3m_ma ?? null,
-      regime: row.regime || null,
-      alertFlag: row.alert_flag || null,
-      sampleDepth: row.sample_depth ?? null,
+    const measuredSeries = epu.series
+      .filter((row) => typeof row?.epu_value === 'number' && Number.isFinite(row.epu_value))
+      .slice(-12)
+      .map((row) => ({
+        period: row.period,
+        epuValue: Number(row.epu_value.toFixed(2)),
+        epu3mMa: typeof row.epu_3m_ma === 'number' && Number.isFinite(row.epu_3m_ma)
+          ? Number(row.epu_3m_ma.toFixed(2))
+          : null,
+        rawMeanStandardized: typeof row.raw_mean_standardized === 'number' ? Number(row.raw_mean_standardized.toFixed(4)) : null,
+        regime: row.regime || null,
+        alertFlag: row.alert_flag || null,
+        sampleDepth: row.sample_depth ?? null,
+        corePanelDepth: row.core_panel_depth ?? null,
+      }));
+    const latestMeasured = measuredSeries.length ? measuredSeries[measuredSeries.length - 1] : null;
+    const prevMeasured = measuredSeries.length >= 2 ? measuredSeries[measuredSeries.length - 2] : null;
+    const momChange = latestMeasured && prevMeasured
+      ? Number((latestMeasured.epuValue - prevMeasured.epuValue).toFixed(2))
+      : null;
+    const momChangePct = latestMeasured && prevMeasured && prevMeasured.epuValue > 0
+      ? Number((((latestMeasured.epuValue - prevMeasured.epuValue) / prevMeasured.epuValue) * 100).toFixed(1))
+      : null;
+
+    const latestRawRow = latestMeasured
+      ? epu.series.find((r) => r.period === latestMeasured.period) || null
+      : null;
+    const outletCounts = latestRawRow?.counts && typeof latestRawRow.counts === 'object'
+      ? Object.entries(latestRawRow.counts)
+          .filter(([, c]) => Number(c?.total || 0) > 0)
+          .map(([outlet, c]) => ({ outlet, epuArticles: Number(c.epu || 0), totalArticles: Number(c.total || 0) }))
+      : [];
+
+    const channelMeta = Array.isArray(epu.categorical_epu?.channels) ? epu.categorical_epu.channels : [];
+    const catSeries = Array.isArray(epu.categorical_epu?.series)
+      ? epu.categorical_epu.series.filter((entry) => Number(entry?.epu_articles || 0) > 0 || Number(entry?.total_articles || 0) >= 10)
+      : [];
+    const latestCat = catSeries.length ? catSeries[catSeries.length - 1] : null;
+    const categoricalChannelsLatest = latestCat && latestCat.channels
+      ? {
+          period: latestCat.period,
+          totalArticles: Number(latestCat.total_articles || 0),
+          epuArticles: Number(latestCat.epu_articles || 0),
+          channels: channelMeta.map((meta) => {
+            const ch = latestCat.channels?.[meta.key] || {};
+            return {
+              key: meta.key,
+              label: meta.label || meta.key,
+              index: typeof ch.index === 'number' && Number.isFinite(ch.index) ? Number(ch.index.toFixed(2)) : null,
+              count: Number(ch.count || 0),
+              articleSharePct: typeof ch.share_pct === 'number' ? Number(ch.share_pct.toFixed(2)) : null,
+              epuSharePct: typeof ch.epu_share_pct === 'number' ? Number(ch.epu_share_pct.toFixed(1)) : null,
+            };
+          }),
+        }
+      : null;
+    const categoricalTrend = catSeries.slice(-6).map((entry) => ({
+      period: entry.period,
+      totalArticles: Number(entry.total_articles || 0),
+      epuArticles: Number(entry.epu_articles || 0),
+      monetaryIndex: entry.channels?.monetary?.index ?? null,
+      currencyZiGFxIndex: entry.channels?.currency?.index ?? null,
+      fiscalIndex: entry.channels?.fiscal?.index ?? null,
+      tradeIndex: entry.channels?.trade?.index ?? null,
+      regulatoryIndex: entry.channels?.regulatory?.index ?? null,
     }));
+
+    const cal = epu.bbd_calibration || null;
     out.bbdZimbabweEpu = {
       updatedAt: epu.updated_at || null,
       methodology: epu.methodology_version || null,
-      recentMonths: recent,
-      channels: Array.isArray(epu.categorical_epu?.channels)
-        ? epu.categorical_epu.channels.map((c) => c.label || c.key).slice(0, 6)
-        : [],
+      totalArchiveMonths: epu.series.length,
+      measuredMonthsCount: measuredSeries.length,
+      latest: latestMeasured
+        ? {
+            ...latestMeasured,
+            momChange,
+            momChangePct,
+            outletCounts,
+          }
+        : null,
+      recentMonths: measuredSeries.length ? measuredSeries : epu.series.slice(-4).map((row) => ({
+        period: row.period,
+        epuValue: row.epu_value ?? null,
+        epu3mMa: row.epu_3m_ma ?? null,
+        regime: row.regime || null,
+        alertFlag: row.alert_flag || null,
+        sampleDepth: row.sample_depth ?? null,
+      })),
+      channels: channelMeta.map((c) => c.label || c.key).slice(0, 6),
+      categoricalChannelsLatest,
+      categoricalTrend,
+      calibration: cal
+        ? {
+            panelMode: cal.panel_mode || null,
+            baselineStatus: cal.baseline_status || null,
+            baseMonthsPopulated: cal.base_months_populated ?? null,
+            minBaseMonthsToLock: cal.min_base_months_to_lock ?? null,
+            fullTextScoredTotal: cal.full_text_scored_total ?? null,
+            censusPublishedTotal: cal.census_published_total ?? null,
+          }
+        : null,
     };
   }
 

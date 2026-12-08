@@ -114,7 +114,7 @@ try {
 const epuService = epuArchiveDir
   ? createEpuService({ directory: epuArchiveDir, scriptPath: path.join(__dirname, 'epu_collector.py') })
   : null;
-app.get('/api/epu-sample', async (_req, res) => {
+app.get(['/api/epu-sample', '/api/epu'], async (_req, res) => {
   res.set('Access-Control-Allow-Origin', '*');
   if (!epuService) {
     return res.status(503).json({ available: false, error: 'EPU_ARCHIVE_DIR is not configured.' });
@@ -9687,13 +9687,31 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
         sampleDepth: row.sample_depth ?? null,
       }))
     : [];
-  const latestEpuRow = epuSeriesRows.length ? epuSeriesRows[epuSeriesRows.length - 1] : null;
+  const epuMeasuredRows = epuSeriesRows.filter(row => typeof row.epuValue === 'number' && Number.isFinite(row.epuValue));
+  const latestEpuRow = epuMeasuredRows.length
+    ? epuMeasuredRows[epuMeasuredRows.length - 1]
+    : (epuSeriesRows.length ? epuSeriesRows[epuSeriesRows.length - 1] : null);
+  const prevEpuRow = epuMeasuredRows.length >= 2 ? epuMeasuredRows[epuMeasuredRows.length - 2] : null;
+  const epuMomChange = latestEpuRow && prevEpuRow && typeof latestEpuRow.epuValue === 'number' && typeof prevEpuRow.epuValue === 'number'
+    ? Number((latestEpuRow.epuValue - prevEpuRow.epuValue).toFixed(2))
+    : null;
+  const catEpuSeries = Array.isArray(epuObj?.categorical_epu?.series)
+    ? epuObj.categorical_epu.series.filter(entry => Number(entry?.epu_articles || 0) > 0 || Number(entry?.total_articles || 0) >= 10)
+    : [];
+  const latestCatEpu = catEpuSeries.length ? catEpuSeries[catEpuSeries.length - 1] : null;
   const epuChannels = Array.isArray(epuObj?.categorical_epu?.channels)
-    ? epuObj.categorical_epu.channels.map(c => ({
-        channel: c.label || c.key || 'Channel',
-        score: c.latest ?? c.value ?? c.score ?? null,
-        sharePct: c.share_pct ?? c.sharePct ?? null,
-      }))
+    ? epuObj.categorical_epu.channels.map(c => {
+        const latestCh = latestCatEpu?.channels?.[c.key] || null;
+        return {
+          key: c.key || null,
+          channel: c.label || c.key || 'Channel',
+          period: latestCatEpu?.period || latestEpuRow?.period || null,
+          score: typeof latestCh?.index === 'number' ? Number(latestCh.index.toFixed(2)) : (c.latest ?? c.value ?? c.score ?? null),
+          sharePct: typeof latestCh?.epu_share_pct === 'number' ? Number(latestCh.epu_share_pct.toFixed(1)) : (c.share_pct ?? c.sharePct ?? null),
+          articleSharePct: typeof latestCh?.share_pct === 'number' ? Number(latestCh.share_pct.toFixed(2)) : null,
+          count: typeof latestCh?.count === 'number' ? latestCh.count : null,
+        };
+      })
     : [];
 
   const forecastObj = snapshot?.forecast && typeof snapshot.forecast === 'object' && Array.isArray(snapshot.forecast.targets) && snapshot.forecast.targets.length
@@ -10205,7 +10223,12 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
         methodology: epuObj?.methodology_version || null,
         latestPeriod: latestEpuRow?.period || null,
         latestValue: latestEpuRow?.epuValue ?? null,
+        latest3mMa: latestEpuRow?.epu3mMa ?? null,
+        momChange: epuMomChange,
+        measuredMonthsCount: epuMeasuredRows.length,
         latestRegime: latestEpuRow?.regime || null,
+        latestAlertFlag: latestEpuRow?.alertFlag || null,
+        latestCategoricalPeriod: latestCatEpu?.period || null,
       },
       epuSeriesRows,
       epuChannels,
@@ -10778,7 +10801,24 @@ function generateExportPdfBuffer(briefing) {
             ]),
             [70, 68, 82, 110, 108, pageWidth - 438]
           );
-          doc.moveDown(0.55);
+          doc.moveDown(0.45);
+          if (Array.isArray(section.epuChannels) && section.epuChannels.some(c => c.score !== null)) {
+            ensureSpace(80);
+            doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(9.8).text(`BBD Categorical Policy Uncertainty Channels (${section.epuMeta?.latestCategoricalPeriod || section.epuMeta?.latestPeriod || 'Latest'})`, { width: pageWidth });
+            doc.moveDown(0.2);
+            drawPdfTable(
+              ['Policy Channel', 'Channel Index', 'EPU Share (%)', 'Article Share (%)', 'Articles'],
+              section.epuChannels.map(c => [
+                c.channel,
+                c.score !== null ? String(c.score) : 'N/A',
+                c.sharePct !== null ? `${c.sharePct}%` : 'N/A',
+                c.articleSharePct !== null ? `${c.articleSharePct}%` : 'N/A',
+                c.count !== null ? String(c.count) : 'N/A',
+              ]),
+              [190, 82, 86, 92, pageWidth - 450]
+            );
+            doc.moveDown(0.45);
+          }
         }
 
         if (Array.isArray(section.forecastRows) && section.forecastRows.length > 0) {
@@ -11242,6 +11282,21 @@ async function generateExportDocxBuffer(briefing) {
             section.epuSeriesRows.slice(-12).map(e => [e.period, e.epuValue ?? 'N/A', e.epu3mMa ?? 'N/A', e.regime, e.alertFlag, e.sampleDepth ?? 'N/A'])
           )
         );
+        if (Array.isArray(section.epuChannels) && section.epuChannels.some(c => c.score !== null)) {
+          children.push(new DocxParagraph({ text: `BBD Categorical Policy Uncertainty Channels (${section.epuMeta?.latestCategoricalPeriod || section.epuMeta?.latestPeriod || 'Latest'})`, heading: DocxHeadingLevel.HEADING_3 }));
+          children.push(
+            makeTable(
+              ['Policy Channel', 'Channel Index', 'EPU Share (%)', 'Article Share (%)', 'Articles'],
+              section.epuChannels.map(c => [
+                c.channel,
+                c.score ?? 'N/A',
+                c.sharePct !== null ? `${c.sharePct}%` : 'N/A',
+                c.articleSharePct !== null ? `${c.articleSharePct}%` : 'N/A',
+                c.count ?? 'N/A',
+              ])
+            )
+          );
+        }
       }
       if (Array.isArray(section.forecastRows) && section.forecastRows.length > 0) {
         children.push(new DocxParagraph({ text: 'Out-of-Sample Forecast Holdout Benchmarks', heading: DocxHeadingLevel.HEADING_2 }));
@@ -11782,6 +11837,17 @@ async function generateExportXlsxBuffer(briefing, periodFilter = 'all') {
       row.getCell(2).numFmt = '0.0';
       row.getCell(3).numFmt = '0.0';
     }
+    if (Array.isArray(briefing.page8.epuChannels) && briefing.page8.epuChannels.some(c => c.score !== null)) {
+      wsEpu.addRow([]);
+      styleHeaderRow(wsEpu.addRow(['Policy Uncertainty Channel', 'Period', 'Channel Index', 'EPU Share (%)', 'Article Share (%)', 'Articles']), subhdrStyle);
+      for (const c of briefing.page8.epuChannels) {
+        const row = wsEpu.addRow([safeCell(c.channel), safeCell(c.period || ''), c.score, c.sharePct, c.articleSharePct, c.count]);
+        row.getCell(3).numFmt = '0.00';
+        row.getCell(4).numFmt = '0.0';
+        row.getCell(5).numFmt = '0.00';
+        row.getCell(6).numFmt = '#,##0';
+      }
+    }
     wsEpu.addRow([]);
     styleHeaderRow(wsEpu.addRow(['Forecast Target', 'Unit', 'Latest Observed', 'Forecast', 'Holdout MAE', 'Naive MAE', 'Beats Naive', 'Status']), subhdrStyle);
     for (const f of briefing.page8.forecastRows || []) {
@@ -11885,7 +11951,8 @@ async function buildFullExportSnapshot({ scope = 'full' } = {}) {
     softFetch(() => getPolicyAdminSheetsSnapshot(), 10000),
     softFetch(() => gatherLiveModelAndStructuralInputs(), 12000),
     softFetch(() => fetchOagPrazAuditTelemetry(), 8000),
-    softFetch(() => (epuService ? epuService.read() : null), 6000),
+    softFetch(() => (epuService ? epuService.read({ maxWaitMs: 7500 }) : null), 9000)
+      .then((res) => res || (epuService && typeof epuService.getLastGood === 'function' ? epuService.getLastGood() : null)),
     softFetch(() => (typeof refreshDualEngineTimelineData === 'function' ? refreshDualEngineTimelineData({ allowPersistence: false }) : null), 9000),
     softFetch(() => (typeof getSocialHashtagTrends === 'function' ? getSocialHashtagTrends({ forceRefresh: false }) : null), 8000),
     softFetch(() => (typeof getForecastReport === 'function' ? getForecastReport({ forceRefresh: false }) : null), 12000),
@@ -12053,7 +12120,13 @@ async function generateAiExecutiveMemo(briefing) {
       topThemes: (briefing.page8?.socialThemes || []).slice(0, 4),
       topHashtags: (briefing.page8?.socialHashtags || []).slice(0, 5),
     },
-    epu: briefing.page8?.epuMeta || null,
+    epu: briefing.page8?.epuMeta
+      ? {
+          ...briefing.page8.epuMeta,
+          measuredSeries: (briefing.page8.epuSeriesRows || []).filter(r => r.epuValue !== null).slice(-6),
+          categoricalChannels: briefing.page8.epuChannels || [],
+        }
+      : null,
     forecasts: (briefing.page8?.forecastRows || []).slice(0, 5),
   };
 
@@ -12685,7 +12758,9 @@ const COPILOT_FULL_SNAPSHOT_CACHE_MS = 45 * 1000;
 let copilotFullSnapshotCache = { fetchedAt: 0, data: null };
 
 async function getFullObservatoryCopilotSnapshot() {
-  if (copilotFullSnapshotCache.data && Date.now() - copilotFullSnapshotCache.fetchedAt < COPILOT_FULL_SNAPSHOT_CACHE_MS) {
+  const cacheFresh = copilotFullSnapshotCache.data && Date.now() - copilotFullSnapshotCache.fetchedAt < COPILOT_FULL_SNAPSHOT_CACHE_MS;
+  const cacheMissingEpu = Boolean(epuService && cacheFresh && !copilotFullSnapshotCache.data?.bbdZimbabweEpu?.latest);
+  if (cacheFresh && !cacheMissingEpu) {
     return copilotFullSnapshotCache.data;
   }
   const softFetch = (fn, timeoutMs = 5500) => {
@@ -12712,7 +12787,8 @@ async function getFullObservatoryCopilotSnapshot() {
     softFetch(() => (typeof gatherLiveModelAndStructuralInputs === 'function' ? gatherLiveModelAndStructuralInputs() : null), 6000),
     softFetch(() => (typeof refreshDualEngineTimelineData === 'function' ? refreshDualEngineTimelineData({ allowPersistence: false }) : null), 6000),
     softFetch(() => (typeof getSocialHashtagTrends === 'function' ? getSocialHashtagTrends({ forceRefresh: false }) : null), 5500),
-    softFetch(() => (epuService && typeof epuService.read === 'function' ? epuService.read() : null), 4000),
+    softFetch(() => (epuService && typeof epuService.read === 'function' ? epuService.read({ maxWaitMs: 6500 }) : null), 8000)
+      .then((res) => res || (epuService && typeof epuService.getLastGood === 'function' ? epuService.getLastGood() : null)),
     softFetch(() => (typeof getForecastReport === 'function' ? getForecastReport({ forceRefresh: false }) : null), 5000),
     softFetch(() => (typeof fetchMinistryOfFinanceTracker === 'function' ? fetchMinistryOfFinanceTracker({ forceRefresh: false }) : null), 5000),
     softFetch(() => (typeof fetchOagPrazAuditTelemetry === 'function' ? fetchOagPrazAuditTelemetry({ forceRefresh: false }) : null), 5000),
