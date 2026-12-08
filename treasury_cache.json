@@ -5,7 +5,7 @@
   "portalUrl": "https://zimtreasury.co.zw",
   "accessibleSources": 10,
   "totalSources": 10,
-  "charCount": 560366,
+  "charCount": 560387,
   "sources": [
     {
       "category": "Budget Documents (2023–2027 & Reviews)",
@@ -44,14 +44,14 @@
       "status": "available",
       "httpStatus": 200,
       "score": 63.36,
-      "charCount": 146278,
+      "charCount": 146299,
       "topicCount": 6,
       "pdfCount": 3,
       "topics": [
+        "2027 National Budget Tables and Figures Machine Readable Dataset",
         "Public Debt Report",
         "National Budget Speech 2027",
-        "Fiscal Risks Statement",
-        "Finance -FINANCE BILL"
+        "Fiscal Risks Statement"
       ]
     },
     {
@@ -394,23 +394,6 @@
       "rank": 5
     },
     {
-      "topic": "2027 National Budget Presentation PowerPoint",
-      "category": "Budget Documents (2023–2027 & Reviews)",
-      "sub_section": "Budget Documents 2027",
-      "status": "PDF Indexed · 5 MB",
-      "friction": 61.99,
-      "url": "https://zimtreasury.co.zw/wp-content/uploads/2026/11/2027-National-Budget_Presentation_PowerPoint.pdf",
-      "submission_date": "2026-11-19",
-      "responsible_person": "Minister of Finance & Budget Office",
-      "responsible": "Minister of Finance & Budget Office",
-      "summary": "Budget Documents 2027 official publication (PDF, 5 MB) hosted on zimtreasury.co.zw. Published 2026-11-19. Open the official Ministry of Finance file directly for full tables and annexures.",
-      "content_excerpt": "Budget Documents 2027 official publication (PDF, 5 MB) hosted on zimtreasury.co.zw. Published 2026-11-19. Open the official Ministry of Finance file directly for full tables and annexures.",
-      "page_count": 0,
-      "file_size": "5 MB",
-      "pdf_ingested": false,
-      "rank": 6
-    },
-    {
       "topic": "Quarterly Public Debt Bulletin as at end December 2025 Final",
       "category": "Public Debt Management",
       "sub_section": "Quarterly Debt Bulletins",
@@ -425,7 +408,7 @@
       "page_count": 0,
       "file_size": "306 KB",
       "pdf_ingested": false,
-      "rank": 7
+      "rank": 6
     },
     {
       "topic": "Q1 - 2026 Public Debt Report ZPDMO",
@@ -443,6 +426,23 @@
       "page_count": 12,
       "file_size": "426 KB",
       "pdf_ingested": true,
+      "rank": 7
+    },
+    {
+      "topic": "2027 National Budget Tables and Figures Machine Readable Dataset",
+      "category": "Budget Documents (2023–2027 & Reviews)",
+      "sub_section": "Budget Documents 2027",
+      "status": "XLSX Indexed · 196 KB",
+      "friction": 60.48,
+      "url": "https://zimtreasury.co.zw/wp-content/uploads/2026/12/2027-National-Budget-Tables-and-Figures-Machine-Readable-Dataset-.xlsx",
+      "submission_date": "2026-12-08",
+      "responsible_person": "Minister of Finance & Budget Office",
+      "responsible": "Minister of Finance & Budget Office",
+      "summary": "Budget Documents 2027 official publication (XLSX, 196 KB) hosted on zimtreasury.co.zw. Published 2026-12-08. Open the official Ministry of Finance file directly for full tables and annexures.",
+      "content_excerpt": "Budget Documents 2027 official publication (XLSX, 196 KB) hosted on zimtreasury.co.zw. Published 2026-12-08. Open the official Ministry of Finance file directly for full tables and annexures.",
+      "page_count": 0,
+      "file_size": "196 KB",
+      "pdf_ingested": false,
       "rank": 8
     },
     {
@@ -911,9 +911,9 @@
   ],
   "summary_briefing": {
     "headline": "10/10 Treasury portals live (Avg Ftreas 51.5 / 100) · Lead: Fiscal Risks Statement",
-    "executive_summary": "Live Ministry of Finance (zimtreasury.co.zw) fiscal & sovereign-debt telemetry across 10 of 10 portals records a composite fiscal risk score of 51.5 / 100 (Elevated posture), highest on Budget Documents (2023–2027 & Reviews) (63.4 / 100). 35 ranked Treasury publications & releases tracked spanning 2024-12-24 to 2026-11-19, led by #1 Fiscal Risks Statement (64.0 / 100). 7 official Ministry of Finance PDFs downloaded and read in full (231 pages).",
+    "executive_summary": "Live Ministry of Finance (zimtreasury.co.zw) fiscal & sovereign-debt telemetry across 10 of 10 portals records a composite fiscal risk score of 51.5 / 100 (Elevated posture), highest on Budget Documents (2023–2027 & Reviews) (63.4 / 100). 35 ranked Treasury publications & releases tracked spanning 2024-12-24 to 2026-12-08, led by #1 Fiscal Risks Statement (64.0 / 100). 7 official Ministry of Finance PDFs downloaded and read in full (231 pages).",
     "risk_posture": "Elevated",
-    "date_window": "2024-12-24 to 2026-11-19",
+    "date_window": "2024-12-24 to 2026-12-08",
     "issue_count": 35,
     "full_pdf_count": 7,
     "total_pages": 231,
@@ -966,9 +966,9 @@
         "takeaway": "Memorandum of Economic and Financial Policies (MEFP), Government during the period January to September 2026, did not issue any guarantees. The Government is implementing an IMF supported Staff-Monitored Program, which sets a zero ceiling on contracting or guaranteeing of new external non-concessional debt. Going forward, the Government will only issue guara"
       }
     ],
-    "captured_at": "2026-12-07T12:10:36.963Z"
+    "captured_at": "2026-12-08T06:50:55.010Z"
   },
-  "updatedAt": "2026-12-07T12:10:36.963Z",
+  "updatedAt": "2026-12-08T06:50:55.010Z",
   "fromCache": false,
-  "cacheUpdatedAt": "2026-12-07T12:10:36.963Z"
+  "cacheUpdatedAt": "2026-12-08T06:50:55.010Z"
 }

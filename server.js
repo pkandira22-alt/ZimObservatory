@@ -54,6 +54,12 @@ import {
   DEFAULT_GEMINI_MODEL,
   FALLBACK_GEMINI_MODELS,
   checkGeminiModelStatus,
+  clearGeminiModelOverload,
+  executeWithGeminiFailover,
+  extractGeminiErrorInfo,
+  prioritizeGeminiModels,
+  recordGeminiModelOverload,
+  sleepMs,
   streamGeminiCopilot,
   analyzeEvidenceFileWithGemini,
 } from './src/lib/gemini-client.js';
@@ -11545,10 +11551,50 @@ app.post('/api/ai/query', async (req, res) => {
   requests.push(now);
   geminiChatRequests.set(req.ip, requests);
 
-  const candidateModels = [...new Set([GEMINI_MODEL, 'gemini-4-hydrogen', 'gemini-3.1-flash-lite'])];
+  const baseModels = [...new Set([GEMINI_MODEL, 'gemini-4-hydrogen', 'gemini-3.1-flash-lite'])];
+  const candidateModels = typeof prioritizeGeminiModels === 'function'
+    ? prioritizeGeminiModels(baseModels)
+    : baseModels;
   let lastErrorMessage = 'Gemini could not complete the request.';
 
   if (typeof runKuvhuraCopilot === 'function') {
+    if (typeof executeWithGeminiFailover === 'function') {
+      try {
+        const { value: result } = await executeWithGeminiFailover({
+          models: baseModels,
+          maxBackoffRetries: 3,
+          maxTotalMs: 50000,
+          runModel: async (model) => {
+            const output = await runKuvhuraCopilot({
+              prompt,
+              history,
+              selectedTests,
+              systemInstructionOverride: systemPrompt,
+              apiKey,
+              model,
+            });
+            if (!output?.reply || !String(output.reply).trim()) {
+              const emptyErr = new Error('Gemini returned no response.');
+              emptyErr.status = 503;
+              throw emptyErr;
+            }
+            return output;
+          },
+        });
+        return res.json({
+          answer: result.reply,
+          model: result.model,
+          selectedTests: result.selectedTests,
+          testCatalogIds: result.testCatalogIds,
+        });
+      } catch (error) {
+        const info = typeof extractGeminiErrorInfo === 'function'
+          ? extractGeminiErrorInfo(error)
+          : { message: error?.message || 'Gemini request failed.' };
+        return res.status(502).json({ error: info.message || lastErrorMessage });
+      }
+    }
+
     for (const model of candidateModels) {
       try {
         const result = await runKuvhuraCopilot({
@@ -11559,7 +11605,7 @@ app.post('/api/ai/query', async (req, res) => {
           apiKey,
           model,
         });
-        if (!result.reply) {
+        if (!result.reply || !String(result.reply).trim()) {
           lastErrorMessage = 'Gemini returned no response.';
           continue;
         }
@@ -11570,13 +11616,7 @@ app.post('/api/ai/query', async (req, res) => {
           testCatalogIds: result.testCatalogIds,
         });
       } catch (error) {
-        const status = Number(error?.status || error?.statusCode || 0);
         lastErrorMessage = error?.message || 'Gemini request failed.';
-        console.error(`Gemini SDK chat request failed (${model}):`, lastErrorMessage);
-        if (status === 503 || status === 429 || status === 404 || status >= 500 || status === 0) {
-          continue;
-        }
-        return res.status(502).json({ error: lastErrorMessage });
       }
     }
     return res.status(502).json({ error: lastErrorMessage });
@@ -11804,37 +11844,43 @@ app.post('/api/ai/query/stream', async (req, res) => {
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders?.();
 
-  const candidateModels = [...new Set([GEMINI_MODEL, ...FALLBACK_GEMINI_MODELS])];
-  let lastErrorMessage = 'Gemini could not complete the streaming request.';
-
-  for (const model of candidateModels) {
-    try {
-      const stream = await streamGeminiCopilot({
-        apiKey,
-        model,
-        systemInstruction: systemPrompt,
-        contents,
-      });
-      let emitted = false;
-      for await (const chunk of stream) {
-        const text = chunk?.text || '';
-        if (text) {
-          emitted = true;
-          res.write(`data: ${JSON.stringify({ chunk: text, model })}\n\n`);
+  const baseModels = [...new Set([GEMINI_MODEL, ...FALLBACK_GEMINI_MODELS])];
+  try {
+    const { model } = await executeWithGeminiFailover({
+      models: baseModels,
+      maxBackoffRetries: 3,
+      maxTotalMs: 50000,
+      runModel: async (candidate) => {
+        const stream = await streamGeminiCopilot({
+          apiKey,
+          model: candidate,
+          systemInstruction: systemPrompt,
+          contents,
+          timeoutMs: /^gemini-4-/.test(String(candidate)) ? 18000 : 25000,
+        });
+        let emitted = false;
+        for await (const chunk of stream) {
+          const text = chunk?.text || '';
+          if (text) {
+            emitted = true;
+            res.write(`data: ${JSON.stringify({ chunk: text, model: candidate })}\n\n`);
+          }
         }
-      }
-      if (emitted) {
-        res.write(`data: ${JSON.stringify({ done: true, model })}\n\n`);
-        return res.end();
-      }
-      lastErrorMessage = 'Gemini returned an empty stream.';
-    } catch (error) {
-      lastErrorMessage = error?.message || 'Gemini streaming request failed.';
-      console.error(`Gemini SDK stream failed (${model}):`, lastErrorMessage);
-    }
+        if (!emitted) {
+          const emptyErr = new Error('Gemini returned an empty stream.');
+          emptyErr.status = 503;
+          throw emptyErr;
+        }
+        return true;
+      },
+    });
+    res.write(`data: ${JSON.stringify({ done: true, model })}\n\n`);
+    return res.end();
+  } catch (error) {
+    const info = extractGeminiErrorInfo(error);
+    res.write(`data: ${JSON.stringify({ error: info.message || 'Gemini could not complete the streaming request.', done: true })}\n\n`);
+    return res.end();
   }
-  res.write(`data: ${JSON.stringify({ error: lastErrorMessage, done: true })}\n\n`);
-  return res.end();
 });
 
 // =========================================================================

@@ -3,7 +3,18 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import ExcelJS from 'exceljs';
-import { createGeminiClient, DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODELS } from './gemini-client.js';
+import {
+  buildGeminiGenerationConfig,
+  clearGeminiModelOverload,
+  createGeminiClient,
+  DEFAULT_GEMINI_MODEL,
+  extractGeminiErrorInfo,
+  FALLBACK_GEMINI_MODELS,
+  prioritizeGeminiModels,
+  recordGeminiModelOverload,
+  sleepMs,
+  withGeminiTimeout,
+} from './gemini-client.js';
 
 const GOOGLE_SECURETOKEN_CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
@@ -472,22 +483,38 @@ PRIVATE OWNER RESEARCH & DEBATE STUDIO DIRECTIVES:
       : [];
 
     const contents = [...safeHistory, { role: 'user', parts: userParts }];
-    const candidateModels = [...new Set((Array.isArray(models) && models.length ? models : FALLBACK_GEMINI_MODELS).filter(Boolean))];
+    const baseModels = [...new Set((Array.isArray(models) && models.length ? models : FALLBACK_GEMINI_MODELS).filter(Boolean))];
+    const candidateModels = prioritizeGeminiModels(baseModels);
+    const attemptQueue = [...candidateModels];
+    const retryModel = candidateModels.includes('gemini-3.1-flash-lite')
+      ? 'gemini-3.1-flash-lite'
+      : candidateModels[0];
+    let retriedAfterBackoff = false;
+    let sawOverload = false;
     let lastError = null;
 
-    for (const model of candidateModels) {
+    for (let i = 0; i < attemptQueue.length; i += 1) {
+      const model = attemptQueue[i];
       try {
         const isGemini4Series = /^gemini-4-/.test(String(model));
-        const response = await ai.models.generateContent({
+        const config = buildGeminiGenerationConfig({
           model,
-          contents,
-          config: {
-            systemInstruction: studioSystemInstruction,
-            ...(isGemini4Series ? {} : { temperature: 0.3 }),
-          },
+          systemInstruction: studioSystemInstruction,
+          interactive: true,
+          temperature: 0.3,
         });
+        const response = await withGeminiTimeout(
+          ai.models.generateContent({
+            model,
+            contents,
+            config,
+          }),
+          isGemini4Series ? 25000 : 35000,
+          `Owner Studio Gemini (${model})`
+        );
         const reply = (response.text ?? '').trim();
         if (reply) {
+          clearGeminiModelOverload(model);
           return {
             ok: true,
             answer: reply,
@@ -500,12 +527,20 @@ PRIVATE OWNER RESEARCH & DEBATE STUDIO DIRECTIVES:
         }
         lastError = new Error('Gemini returned an empty response.');
       } catch (err) {
-        lastError = err;
-        const status = Number(err?.status || err?.statusCode || 0);
-        if (status === 503 || status === 429 || status === 404 || status >= 500 || status === 0) {
-          continue;
+        const info = extractGeminiErrorInfo(err);
+        lastError = new Error(info.message || 'Gemini could not complete the private research request.');
+        if (info.overloaded) {
+          sawOverload = true;
+          recordGeminiModelOverload(model);
         }
-        throw err;
+        if (!info.retryable) {
+          throw lastError;
+        }
+        if (i === attemptQueue.length - 1 && sawOverload && !retriedAfterBackoff && retryModel) {
+          retriedAfterBackoff = true;
+          await sleepMs(1200);
+          attemptQueue.push(retryModel);
+        }
       }
     }
     throw lastError || new Error('Gemini could not complete the private research request.');

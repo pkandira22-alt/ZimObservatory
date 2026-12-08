@@ -1,6 +1,11 @@
 import fs from 'fs/promises';
 import path from 'path';
-import { createGeminiClient, DEFAULT_GEMINI_MODEL } from './gemini-client.js';
+import {
+  buildGeminiGenerationConfig,
+  createGeminiClient,
+  DEFAULT_GEMINI_MODEL,
+  withGeminiTimeout,
+} from './gemini-client.js';
 
 const DEFAULT_CACHE_PATH = path.resolve(process.cwd(), 'telemetry_cache.json');
 
@@ -355,16 +360,23 @@ export async function runKuvhuraCopilot({
   ];
 
   const isGemini4Series = /^gemini-4-/.test(String(model));
-  const config = {
-    systemInstruction,
-    ...(isGemini4Series ? {} : { temperature: 0.2 }),
-  };
-
-  const response = await ai.models.generateContent({
+  const config = buildGeminiGenerationConfig({
     model,
-    contents,
-    config,
+    systemInstruction,
+    interactive: true,
+    temperature: 0.2,
   });
+  const timeoutMs = isGemini4Series ? 18000 : 24000;
+
+  const response = await withGeminiTimeout(
+    ai.models.generateContent({
+      model,
+      contents,
+      config,
+    }),
+    timeoutMs,
+    `Gemini copilot (${model})`
+  );
 
   return {
     reply: response.text ?? '',
