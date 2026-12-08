@@ -9171,7 +9171,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   const normAudience = String(audience || '').trim().toLowerCase() === 'technical' ? 'technical' : 'layman';
   const isTech = normAudience === 'technical';
   const rawScope = String(options?.scope || snapshot?.scope || 'full').trim().toLowerCase();
-  const scope = ['full', 'policy_admin', 'core_models'].includes(rawScope) ? rawScope : 'full';
+  const scope = ['full', 'systemic_social', 'policy_admin', 'core_models'].includes(rawScope) ? rawScope : 'full';
 
   const rawRecords = Array.isArray(snapshot?.depth_records) && snapshot.depth_records.length > 0
     ? snapshot.depth_records
@@ -9577,8 +9577,12 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   // --- Titles & Scope Routing ---
   const scopeTitles = {
     full: {
-      tech: 'KUVHURA Observatory: Complete Technical Briefing (Pillars I–IV, 4W Diagnostics & Codebook)',
-      layman: "KUVHURA Observatory: Executive Political-Economy & Policy Briefing (Pillars I–IV)",
+      tech: 'KUVHURA Observatory: Complete Technical Briefing (Pillars I–IV, Systemic Risk, Social, EPU, Forecasts & Codebook)',
+      layman: 'KUVHURA Observatory: Complete Executive Briefing (Pillars I–IV, Systemic Risk, Social, EPU & Strategy)',
+    },
+    systemic_social: {
+      tech: 'KUVHURA Observatory: Systemic Risk (Φ_bayes/Markov/FSI), 5-Platform Social, BBD EPU & Forecasts Audit',
+      layman: 'KUVHURA Observatory: Systemic Risk, 5-Platform Social Discourse, EPU & Strategic Outlook Briefing',
     },
     policy_admin: {
       tech: 'KUVHURA Observatory: Pillar IV Technical Policy Administration, 4W & Named Problems Audit',
@@ -9592,13 +9596,166 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   const title = isTech ? scopeTitles[scope].tech : scopeTitles[scope].layman;
 
   const scopeLabels = {
-    full: 'Complete Pillars I–IV + Master Codebook',
+    full: 'Complete Full Observatory (Pillars I–IV, Systemic Risk, 5-Platform Social, EPU, Forecasts & Codebook)',
+    systemic_social: 'Systemic Risk Trajectory, 5-Platform Social Pulse, BBD EPU, Forecasts & Strategy',
     policy_admin: 'Pillar IV Policy Administration, 4W & Named Problems',
     core_models: 'Pillars I–III Core Models, Extractive & Spatial',
   };
   const subtitle = isTech
     ? `Snapshot Timestamp: ${updated} | Mode: Technical & Methodological Audit | Scope: ${scopeLabels[scope]}`
     : `Snapshot Timestamp: ${updated} | Mode: Plain-Language Executive Briefing | Scope: ${scopeLabels[scope]}`;
+
+  // --- Full-Observatory Live Subsystems (Systemic Risk, 5-Platform Social, BBD EPU, Forecasts, Extraction & Oversight) ---
+  const timelineObj = snapshot?.timeline && typeof snapshot.timeline === 'object' ? snapshot.timeline : null;
+  const timelineSeries = Array.isArray(timelineObj?.timeline) ? timelineObj.timeline : [];
+  const latestTimeline = timelineSeries.length ? timelineSeries[timelineSeries.length - 1] : null;
+  const weekAgoTimeline = timelineSeries.length ? timelineSeries[Math.max(0, timelineSeries.length - 8)] : null;
+  const startTimeline = timelineSeries.length ? timelineSeries[0] : null;
+  const phiBayesVal = typeof latestTimeline?.phi === 'number' ? latestTimeline.phi : null;
+  const phiBayes7dDelta = typeof latestTimeline?.phi === 'number' && typeof weekAgoTimeline?.phi === 'number'
+    ? Number((latestTimeline.phi - weekAgoTimeline.phi).toFixed(2))
+    : null;
+  const phiBayes30dDelta = typeof latestTimeline?.phi === 'number' && typeof startTimeline?.phi === 'number'
+    ? Number((latestTimeline.phi - startTimeline.phi).toFixed(2))
+    : null;
+  const markovCrisisProb = typeof latestTimeline?.markov_crisis_prob === 'number' ? latestTimeline.markov_crisis_prob : null;
+  const fsiScore = timelineObj?.fsiStatus?.score ?? latestTimeline?.fsi ?? null;
+  const hansardBrief = timelineObj?.hansardStatus?.summary_briefing || oversight?.parliament?.summary_briefing || null;
+  const hansardFindings = Array.isArray(hansardBrief?.key_findings)
+    ? hansardBrief.key_findings.slice(0, 8).map(f => ({
+        category: f.category || 'Parliamentary Friction',
+        topic: f.topic || f.title || 'Hansard Finding',
+        friction: f.friction ?? null,
+        date: f.submission_date || f.date || '',
+        detail: f.summary || f.detail || '',
+      }))
+    : [];
+  const treasuryTracker = snapshot?.treasuryTracker || oversight?.treasury || timelineObj?.treasuryStatus || null;
+  const treasuryTopics = Array.isArray(treasuryTracker?.tracked_topics)
+    ? treasuryTracker.tracked_topics.slice(0, 8).map(t => (typeof t === 'string' ? t : (t.topic || t.title || JSON.stringify(t))))
+    : [];
+
+  const timelineRows = timelineSeries.slice(-30).map(pt => ({
+    date: pt.date || '',
+    phiBayes: typeof pt.phi === 'number' ? pt.phi : null,
+    markovCrisisPct: typeof pt.markov_crisis_prob === 'number' ? pt.markov_crisis_prob : null,
+    state: pt.state || '',
+    fsi: typeof pt.fsi === 'number' ? pt.fsi : null,
+    socialVolume: pt.social_volume ?? pt.socialVolume ?? null,
+  }));
+
+  const socialObj = snapshot?.socialTrends && typeof snapshot.socialTrends === 'object' && snapshot.socialTrends.available !== false
+    ? snapshot.socialTrends
+    : null;
+  const socialPlatforms = Array.isArray(socialObj?.platformBreakdown)
+    ? socialObj.platformBreakdown.map(p => ({
+        platform: p.platform || 'Platform',
+        count: Number(p.count || 0),
+        sharePct: typeof p.sharePct === 'number' ? p.sharePct : null,
+      }))
+    : [];
+  const socialThemes = Array.isArray(socialObj?.themeBreakdown)
+    ? socialObj.themeBreakdown.map(t => ({
+        theme: t.label || t.id || 'Theme',
+        count: Number(t.count || 0),
+        sharePct: typeof t.sharePct === 'number' ? t.sharePct : null,
+      }))
+    : [];
+  const socialHashtags = Array.isArray(socialObj?.hashtags)
+    ? socialObj.hashtags.slice(0, 20).map((h, idx) => ({
+        rank: idx + 1,
+        tag: h.tag || '',
+        mentions: Number(h.mentions || 0),
+        theme: h.theme || 'General',
+        platforms: Array.isArray(h.platforms) ? h.platforms.join(', ') : String(h.platform || ''),
+      }))
+    : [];
+
+  const epuObj = snapshot?.epu && typeof snapshot.epu === 'object' && Array.isArray(snapshot.epu.series) && snapshot.epu.series.length
+    ? snapshot.epu
+    : null;
+  const epuSeriesRows = epuObj
+    ? epuObj.series.slice(-18).map(row => ({
+        period: row.period || '',
+        epuValue: typeof row.epu_value === 'number' ? row.epu_value : null,
+        epu3mMa: typeof row.epu_3m_ma === 'number' ? row.epu_3m_ma : null,
+        regime: row.regime || 'Normal',
+        alertFlag: row.alert_flag || 'None',
+        sampleDepth: row.sample_depth ?? null,
+      }))
+    : [];
+  const latestEpuRow = epuSeriesRows.length ? epuSeriesRows[epuSeriesRows.length - 1] : null;
+  const epuChannels = Array.isArray(epuObj?.categorical_epu?.channels)
+    ? epuObj.categorical_epu.channels.map(c => ({
+        channel: c.label || c.key || 'Channel',
+        score: c.latest ?? c.value ?? c.score ?? null,
+        sharePct: c.share_pct ?? c.sharePct ?? null,
+      }))
+    : [];
+
+  const forecastObj = snapshot?.forecast && typeof snapshot.forecast === 'object' && Array.isArray(snapshot.forecast.targets) && snapshot.forecast.targets.length
+    ? snapshot.forecast
+    : null;
+  const forecastRows = forecastObj
+    ? forecastObj.targets.map(t => ({
+        id: t.id || '',
+        label: t.label || t.id || 'Target',
+        unit: t.unit || '',
+        status: t.status || t.backtest?.status || 'provisional',
+        latestObserved: typeof t.latestObserved === 'object' && t.latestObserved !== null
+          ? `${t.latestObserved.value ?? 'N/A'} (${t.latestObserved.period || t.latestObserved.date || 'latest'})`
+          : (t.latestObserved ?? 'N/A'),
+        forecastValue: typeof t.forecast === 'object' && t.forecast !== null
+          ? `${t.forecast.value ?? t.forecast.point ?? 'N/A'}${t.forecast.horizon ? ` (${t.forecast.horizon})` : ''}`
+          : (t.forecast ?? 'N/A'),
+        holdoutMAE: t.backtest?.holdoutMAE ?? null,
+        naiveHoldoutMAE: t.backtest?.naiveHoldoutMAE ?? null,
+        beatsNaive: t.backtest?.beatsNaive ?? null,
+      }))
+    : [];
+
+  const extractionRows = Array.isArray(snapshot?.extractionReports)
+    ? snapshot.extractionReports.slice(0, 25).map(r => ({
+        site: r.site || r.location || 'Unspecified Site',
+        resource: r.resource || 'Mineral / Resource',
+        quantity: r.quantity ?? null,
+        unit: r.unit || '',
+        period: r.period || r.receivedAt?.slice(0, 10) || '',
+        source: r.source || 'Observatory Extraction Feed',
+      }))
+    : [];
+
+  const riskHotspotRows = Array.isArray(snapshot?.riskHotspots)
+    ? snapshot.riskHotspots.slice(0, 15).map(h => ({
+        name: h.name || h.location || h.title || 'Hotspot',
+        province: h.province || h.region || '',
+        category: h.category || h.type || 'Structural Risk',
+        severity: h.severity || h.level || 'Elevated',
+        summary: h.summary || h.description || h.notes || '',
+      }))
+    : [];
+
+  const oagLatestReports = Array.isArray(oversight?.audit?.oag?.latestReports)
+    ? oversight.audit.oag.latestReports.slice(0, 10).map(r => ({
+        title: r.title || 'OAG Audit Report',
+        year: r.year || r.date || '',
+        url: r.url || r.href || '',
+      }))
+    : [];
+
+  const landPortalSummary = snapshot?.landPortal && typeof snapshot.landPortal === 'object'
+    ? snapshot.landPortal
+    : null;
+
+  const hasLiveFullObservatory = Boolean(
+    timelineRows.length
+    || socialPlatforms.length
+    || socialHashtags.length
+    || epuSeriesRows.length
+    || forecastRows.length
+    || extractionRows.length
+    || riskHotspotRows.length
+  );
 
   // --- Executive Pillar Scorecard (used in Page 1 PDF/DOCX + Excel Period_Selector) ---
   const pillarScorecard = [
@@ -9654,11 +9811,58 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     },
   ];
 
+  // Conditionally append Full-Observatory KPI rows when live subsystems are present (preserves 6-row baseline for minimal mock snapshots)
+  if (timelineRows.length > 0) {
+    pillarScorecard.push({
+      pillar: 'Systemic Risk · Dual Engine',
+      metric: 'Bayesian Φ_bayes, Markov Crisis % & FSI',
+      value: `Φ_bayes=${phiBayesVal ?? 'N/A'} | Crisis=${markovCrisisProb !== null ? `${markovCrisisProb}%` : 'N/A'} | FSI=${fsiScore ?? 'N/A'}`,
+      unit: 'index / %',
+      status: `${latestTimeline?.state || 'Tracked'} (7d Δ: ${phiBayes7dDelta !== null ? `${phiBayes7dDelta >= 0 ? '+' : ''}${phiBayes7dDelta}` : 'N/A'})`,
+      lineage: 'Proxy / Estimate',
+    });
+  }
+  if (socialObj) {
+    pillarScorecard.push({
+      pillar: 'Social Pulse · 5 Platforms',
+      metric: 'Live Social Discourse Sample & Top Theme',
+      value: `${socialObj.scannedPosts ?? socialPlatforms.reduce((acc, p) => acc + p.count, 0)} posts (${socialPlatforms.length} platforms)`,
+      unit: 'posts',
+      status: socialThemes[0] ? `Lead Theme: ${socialThemes[0].theme} (${socialThemes[0].sharePct ?? 'N/A'}%)` : 'Live Stream Active',
+      lineage: 'Measured Directly',
+    });
+  }
+  if (latestEpuRow) {
+    pillarScorecard.push({
+      pillar: 'Macro Uncertainty · BBD EPU',
+      metric: 'Baker-Bloom-Davis Zimbabwe EPU Index',
+      value: `${latestEpuRow.epuValue ?? 'N/A'} (3m MA: ${latestEpuRow.epu3mMa ?? 'N/A'})`,
+      unit: 'index (base 100)',
+      status: `${latestEpuRow.period} · Regime: ${latestEpuRow.regime} (${latestEpuRow.alertFlag})`,
+      lineage: 'Proxy / Estimate',
+    });
+  }
+  if (forecastRows.length > 0) {
+    const phiTarget = forecastRows.find(f => String(f.id).toLowerCase().includes('phi')) || forecastRows[0];
+    pillarScorecard.push({
+      pillar: 'Forecasts · Out-of-Sample',
+      metric: `Holdout Forecast Backtest (${forecastRows.length} Targets)`,
+      value: `${phiTarget.label}: MAE ${phiTarget.holdoutMAE ?? 'N/A'}`,
+      unit: phiTarget.unit || 'MAE',
+      status: `${forecastRows.filter(f => f.beatsNaive === true).length}/${forecastRows.length} beat naive baseline`,
+      lineage: 'Conceptual / Analytical Bucket',
+    });
+  }
+
+  const liveSynthesisTail = hasLiveFullObservatory
+    ? ` Live full-observatory feeds add ${timelineRows.length}-day Systemic Risk tracking (Φ_bayes = ${phiBayesVal ?? 'N/A'}, Markov Crisis = ${markovCrisisProb !== null ? `${markovCrisisProb}%` : 'N/A'}, FSI = ${fsiScore ?? 'N/A'}), ${socialObj?.scannedPosts ?? 0} live social posts across ${socialPlatforms.length} platforms, BBD Zimbabwe EPU (${latestEpuRow?.epuValue ?? 'N/A'} in ${latestEpuRow?.period || 'latest'}), and ${forecastRows.length} out-of-sample forecast holdout series.`
+    : '';
+
   const p1Paragraphs = [
-    `This comprehensive KUVHURA Observatory briefing synthesizes Pillars I–IV across ${records.length} audited empirical telemetry records (${directCount} Measured Directly, ${proxyCount} Proxy / Estimate, ${bucketCount} Conceptual / Analytical Bucket), live Regime Durability (Φ) and Realized Praxis (Yp) parameters, 10-province structural predictors (IEFR, RSR, CLP), and Pillar IV Policy Administration surveillance covering ${paSummary.ministryCount || 22} Zimbabwe Ministries (${paSummary.trackedSignals} tracked statutory and policy signals).`,
+    `This comprehensive KUVHURA Observatory briefing synthesizes Pillars I–IV across ${records.length} audited empirical telemetry records (${directCount} Measured Directly, ${proxyCount} Proxy / Estimate, ${bucketCount} Conceptual / Analytical Bucket), live Regime Durability (Φ) and Realized Praxis (Yp) parameters, 10-province structural predictors (IEFR, RSR, CLP), and Pillar IV Policy Administration surveillance covering ${paSummary.ministryCount || 22} Zimbabwe Ministries (${paSummary.trackedSignals} tracked statutory and policy signals).${liveSynthesisTail}`,
     isTech
-      ? 'Core Analytical Finding — Multi-Tier Divergence & System Dynamics: Headline national indices conceal simultaneous sectoral, provincial, and ministerial asymmetries. Extractive divergence (ZIMSTAT IMP quarterly contractions alongside gold resilience) interacts with 4-cluster administrative friction (Governance/Law, Fiscal/Economic, Social Services, Infrastructure/Resources), where statistical directive surges (|z| >= 1.5σ, Reinforcing Loop R1) and service delivery bottlenecks (R2) are tracked alongside deterministic empirical problem naming without generative hallucination.'
-      : 'Key Takeaway — Divergence Across Mines, Provinces, and Ministries: National averages hide what is happening on the ground. Mining sub-sectors and rural districts are moving in sharply different directions, while Zimbabwe’s 22 Cabinet ministries face uneven legislative, fiscal, and service-delivery strain. KUVHURA breaks these pressures down using deterministic 4W (WHO, WHERE, WHAT, WHEN) analysis and evidence-grounded problem naming rather than guesswork.',
+      ? 'Core Analytical Finding — Multi-Tier Divergence & System Dynamics: Headline national indices conceal simultaneous sectoral, provincial, social-discourse, and ministerial asymmetries. Extractive divergence (ZIMSTAT IMP quarterly contractions alongside gold resilience) interacts with Bayesian systemic risk dynamics (Φ_bayes, Markov crisis transition probabilities, Hansard F_parl, Treasury F_treas), BBD EPU uncertainty spikes, and 4-cluster administrative friction (Governance/Law, Fiscal/Economic, Social Services, Infrastructure/Resources), where directive surges (|z| >= 1.5σ, Loop R1) and service delivery bottlenecks (R2) are audited alongside deterministic empirical problem naming without generative hallucination.'
+      : 'Key Takeaway — Divergence Across Mines, Provinces, Social Discourse, and Ministries: National averages hide what is happening on the ground. Mining sub-sectors, rural districts, parliamentary debates, economic uncertainty (EPU), and 5-platform public conversations are moving in sharply different directions while Zimbabwe’s 22 Cabinet ministries face uneven fiscal and service-delivery strain. KUVHURA integrates all of these signals into one verifiable, early-warning strategic picture rather than guesswork.',
     isTech
       ? `Epistemic Discipline & Honest Null Boundaries: Every metric carries an explicit provenance tag ([Measured Directly], [Proxy / Estimate], [Conceptual / Analytical Bucket], or [Reporting Blind Spot (Null Preserved)]). Statutory reporting gaps—including ${paSummary.missingDataCount} active blind spots across Treasury devolution transfers and OAG local-authority compliance (Delay Loop D1)—are preserved as null rather than imputed. Field survey outputs enforce a strict n >= 5 threshold (${praxisWithheld ? `currently withheld at n=${surveyCount}` : `n=${surveyCount} verified responses`}), and private whistleblower dossiers are strictly excluded from all exports.`
       : `Honest Data Boundaries & Privacy Protection: Every number in this briefing is tagged so readers can distinguish official statistics from derived proxies and reporting blind spots. Whenever official agencies have not published a figure—such as Treasury devolution transfers, OAG local council compliance (${paSummary.missingDataCount} active blind spots), or rural site extraction—KUVHURA records that gap honestly instead of fabricating estimates. Survey-driven praxis metrics require at least 5 verified responses, and private whistleblower reports are never exported.`,
@@ -9671,6 +9875,16 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     `Deterministic Problem Naming (${namedMethod}): ${nationalNamedCount} Tier 1 National problems and ${Math.max(0, namedProblems.length - nationalNamedCount)} Tier 2 Ministry problems grounded strictly in empirical evidence.`,
     `Spatial & Stochastic Coverage: ${provincialRows.length} Zimbabwe provinces scored (IEFR, RSR, CLP), ${Object.keys(streams).length} stochastic dispersion streams, and ${codebookAbbreviations.length} Codebook abbreviations/symbols defined.`,
   ];
+  if (timelineRows.length > 0) {
+    p1Highlights.push(`Systemic Risk Trajectory (${timelineRows.length}d): Φ_bayes = ${phiBayesVal ?? 'N/A'} (7d Δ: ${phiBayes7dDelta ?? 'N/A'}, 30d Δ: ${phiBayes30dDelta ?? 'N/A'}), Markov Crisis Probability = ${markovCrisisProb ?? 'N/A'}%, FSI = ${fsiScore ?? 'N/A'}, Hansard F_parl = ${timelineObj?.hansardStatus?.score ?? oversight?.parliament?.score ?? 'N/A'}, Treasury F_treas = ${timelineObj?.treasuryStatus?.score ?? oversight?.treasury?.score ?? 'N/A'}.`);
+  }
+  if (socialObj) {
+    const topTagStr = socialHashtags.slice(0, 3).map(h => `${h.tag} (${h.mentions})`).join(', ');
+    p1Highlights.push(`5-Platform Social Pulse: ${socialObj.scannedPosts ?? 0} live posts sampled across ${socialPlatforms.map(p => `${p.platform} (${p.count})`).join(', ') || 'active feeds'}${topTagStr ? `; top hashtags: ${topTagStr}` : ''}.`);
+  }
+  if (latestEpuRow || forecastRows.length > 0) {
+    p1Highlights.push(`BBD EPU & Out-of-Sample Forecasts: Latest EPU (${latestEpuRow?.period || 'N/A'}) = ${latestEpuRow?.epuValue ?? 'N/A'} (${latestEpuRow?.regime || 'N/A'}); ${forecastRows.length} holdout backtest targets evaluated with honest naive-baseline comparisons.`);
+  }
 
   const p2Intro = isTech
     ? 'Integrates Pillar I Regime Durability (Φ = [E * Pr * CL] / [AL * DB], Φ_adj = Φ * S_m), Pillar II Realized Praxis (Yp = [R * A] / [P + I + C] with n >= 5 gate), macroeconomic baselines, BBD EPU, and sectoral ZIMSTAT Index of Mineral Production (IMP) QoQ/YoY decomposition.'
@@ -9696,6 +9910,114 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     ? `Authoritative Master Codebook (${codebookVersion}): Documents governing mathematical equations across Analytical Pillars I–IV, all ${codebookAbbreviations.length} abbreviations, symbols, and Zimbabwe institutional acronyms, and deterministic problem-naming taxonomy rules.`
     : `Quick Reference Guide (${codebookVersion}): Plain-language definitions for all ${codebookAbbreviations.length} symbols, indices, loops, and Zimbabwean institutional abbreviations used across KUVHURA Observatory reports and workbooks.`;
 
+  const p8Intro = isTech
+    ? 'Integrates KUVHURA’s live longitudinal Dual-Engine Systemic Risk series (Bayesian Φ_bayes, Markov 2-state crisis transition probabilities, Fragile States Index, Hansard parliamentary friction F_parl, Treasury fiscal friction F_treas), 5-Platform Social Media Discourse (Bluesky, X, YouTube, Mastodon, Reddit), Baker-Bloom-Davis Zimbabwe EPU monthly series, Out-of-Sample Holdout Forecast MAE benchmarks, and live Extraction/OAG/Hotspot registries.'
+    : 'Brings together KUVHURA’s real-time systemic risk trajectory, live public conversations across 5 social media platforms, Zimbabwe Economic Policy Uncertainty (EPU) trends, out-of-sample forecast accuracy checks, and resource-extraction & audit-oversight alerts in one unified briefing section.';
+
+  // --- Page 9: Cross-Model Strategic Synthesis, Early-Warning Thresholds & Countermeasures ---
+  const thresholdMatrix = [
+    {
+      metric: 'Base Regime Durability (Φ)',
+      current: basePhi !== null ? String(basePhi) : 'N/A',
+      warningThreshold: '< 1.00 (Fragility Crossing) / > 1.80 (Consolidation)',
+      status: basePhi === null ? 'Unavailable' : (basePhi < 1.0 ? 'CRITICAL FRAGILITY' : (basePhi < 1.35 ? 'ELEVATED WATCH' : 'CONTAINED / CONSOLIDATED')),
+      implication: isTech
+        ? 'Measures structural equilibrium ratio [E * Pr * CL] / [AL * DB]; divergence from Φ_adj captures spatial extraction/securitization drag.'
+        : 'Shows whether state resilience outweighs economic and accountability pressure.',
+    },
+    {
+      metric: 'Bayesian Systemic Risk (Φ_bayes) & Markov Crisis %',
+      current: phiBayesVal !== null ? `Φ_bayes=${phiBayesVal} | Crisis=${markovCrisisProb ?? 'N/A'}%` : 'Feed Standby',
+      warningThreshold: 'Markov Crisis ≥ 35% (Watch) / ≥ 60% (Acute Regime Shift)',
+      status: markovCrisisProb === null ? 'Standby' : (markovCrisisProb >= 60 ? 'ACUTE SHIFT RISK' : (markovCrisisProb >= 35 ? 'ELEVATED WATCH' : 'BASELINE')),
+      implication: isTech
+        ? 'Combines FSI prior, Hansard F_parl, Treasury F_treas, and social-volume posterior into a rolling regime-transition probability.'
+        : 'Tracks whether short-term parliamentary, fiscal, and social pressures are tipping into crisis mode.',
+    },
+    {
+      metric: 'Pillar IV Administrative Friction & Surge Anomalies',
+      current: `${paSummary.frictionRegime} (Score: ${paSummary.frictionScore ?? 'N/A'}, ${paSummary.anomalyCount} anomalies)`,
+      warningThreshold: '|z| ≥ 1.5σ Ministry Surge or Friction Score ≥ 60',
+      status: paSummary.anomalyCount > 0 || (paSummary.frictionScore ?? 0) >= 60 ? 'SURGE / STRESS ACTIVE' : 'CONTAINED',
+      implication: isTech
+        ? 'Detects reinforcing directive surges (Loop R1), service-delivery bottlenecks (R2), and statutory reporting omissions (D1).'
+        : 'Flags Cabinet ministries facing unusual bursts of decrees, bills, or service-delivery breakdowns.',
+    },
+    {
+      metric: 'Baker-Bloom-Davis Zimbabwe EPU',
+      current: latestEpuRow ? `${latestEpuRow.epuValue ?? 'N/A'} (${latestEpuRow.period})` : 'Standby',
+      warningThreshold: 'EPU ≥ 150 (Elevated Uncertainty) / ≥ 220 (Acute Policy Shock)',
+      status: !latestEpuRow || latestEpuRow.epuValue === null ? 'Standby' : (latestEpuRow.epuValue >= 220 ? 'ACUTE SHOCK' : (latestEpuRow.epuValue >= 150 ? 'ELEVATED' : 'NORMAL')),
+      implication: isTech
+        ? 'Quantifies newspaper/policy uncertainty intensity across fiscal, monetary/ZWG, trade, and regulatory channels.'
+        : 'Measures how sharply policy uncertainty is rising in business and public news coverage.',
+    },
+    {
+      metric: 'Statutory Reporting Blind Spots & Survey n>=5 Gate',
+      current: `${paSummary.missingDataCount} blind spots | Survey n=${surveyCount}`,
+      warningThreshold: 'Any Mandatory Statutory Omission > 0 or Survey n < 5',
+      status: paSummary.missingDataCount > 0 || praxisWithheld ? 'TRANSPARENCY / SAMPLE GAP' : 'VERIFIED',
+      implication: isTech
+        ? 'Enforces zero-imputation epistemic integrity: missing Treasury/OAG disclosures remain null, and Yp survey blending pauses below n=5.'
+        : 'Highlights missing official disclosures and protects survey accuracy until at least 5 verified responses arrive.',
+    },
+  ];
+
+  const topProvinceByIefr = [...provincialRows].sort((a, b) => (Number(b.iefr) || 0) - (Number(a.iefr) || 0))[0] || null;
+  const topAnomalyMin = ministryRows.find(m => m.anomalyFlag) || ministryRows[0] || null;
+  const topSocialTheme = socialThemes[0] || null;
+  const countermeasures = [
+    {
+      priority: 'P1 · Immediate',
+      domain: 'Fiscal & Statutory Transparency (Loop D1)',
+      targetActors: 'Ministry of Finance (Treasury), OAG, Parliamentary Public Accounts Committee',
+      action: isTech
+        ? 'Publish machine-readable quarterly devolution disbursements and municipal OAG compliance ledgers to close active Delay Loop D1 blind spots.'
+        : 'Publish clear quarterly reports on local council funds and Auditor-General compliance so citizens and Parliament can track every dollar.',
+      expectedEffect: 'Reduces F_treas opacity risk, lowers EPU fiscal channel volatility, and resolves Null-Preserved reporting gaps.',
+      evidenceAnchor: `${paSummary.missingDataCount} active statutory blind spots; Treasury F_treas = ${oversight?.treasury?.score ?? 'N/A'}.`,
+    },
+    {
+      priority: 'P1 · Immediate',
+      domain: 'Ministerial Directive & Service Delivery Surge (Loops R1/R2)',
+      targetActors: topAnomalyMin ? `${topAnomalyMin.ministry} & Cabinet Secretariat` : 'High-Friction Cabinet Ministries & Local Authorities',
+      action: isTech
+        ? 'Institute pre-gazette regulatory impact assessments and 30-day statutory consultation windows for ministries exhibiting ≥1.5σ directive surges.'
+        : 'Require clear public notice and impact checks before ministries issue rapid waves of Statutory Instruments or directives.',
+      expectedEffect: 'Dampens Reinforcing Loop R1 regulatory whiplash and lowers administrative friction across 4 sector clusters.',
+      evidenceAnchor: `${paSummary.anomalyCount} ministry surge anomalies; ${nationalNamedCount} Tier 1 Named Problems.`,
+    },
+    {
+      priority: 'P2 · Near-Term',
+      domain: 'Extractive Corridor Governance & Provincial Resilience',
+      targetActors: 'Ministry of Mines, EMA, Provincial Councils, Civil Society Monitors',
+      action: isTech
+        ? `Target beneficial-ownership disclosure, gold/mineral royalty reconciliation, and localized environmental auditing in high-IEFR corridors${topProvinceByIefr ? ` led by ${topProvinceByIefr.name} (IEFR=${topProvinceByIefr.iefr})` : ''}.`
+        : `Strengthen transparent mineral-royalty tracking and community oversight in the highest-pressure mining provinces${topProvinceByIefr ? `, starting with ${topProvinceByIefr.name}` : ''}.`,
+      expectedEffect: 'Narrows the Φ vs Φ_adj spatial gap and cushions rural livelihoods against extractive volatility.',
+      evidenceAnchor: `${provincialRows.length} provinces scored; ${extractionRows.length} extraction reports & ${riskHotspotRows.length} risk hotspots tracked.`,
+    },
+    {
+      priority: 'P2 · Near-Term',
+      domain: 'Civic Signal Triangulation & Early-Warning Verification',
+      targetActors: 'Civic Research Networks, Independent Media, KUVHURA Field Monitors',
+      action: isTech
+        ? `Cross-verify live 5-platform discourse spikes${topSocialTheme ? ` (lead theme: ${topSocialTheme.theme})` : ''} against Hansard committee transcripts and expand verified field-survey coverage beyond the n>=5 epistemic gate.`
+        : `Pair real-time social media trend alerts${topSocialTheme ? ` (currently led by ${topSocialTheme.theme})` : ''} with verified ground surveys and parliamentary records before escalating policy responses.`,
+      expectedEffect: 'Improves out-of-sample forecast calibration and unlocks verified Citizen Praxis (Yp) readings.',
+      evidenceAnchor: `${socialObj?.scannedPosts ?? 0} live social posts; Survey n=${surveyCount}; ${forecastRows.length} forecast backtest targets.`,
+    },
+  ];
+
+  const p9Paragraphs = [
+    isTech
+      ? `Cross-Model Triangulation Synthesis: Comparing structural equilibrium (Core Φ = ${basePhi ?? 'N/A'}, spatially adjusted Φ_adj = ${adjustedPhi ?? 'N/A'}) against the live Bayesian longitudinal engine (Φ_bayes = ${phiBayesVal ?? 'N/A'}, Markov Crisis Probability = ${markovCrisisProb !== null ? `${markovCrisisProb}%` : 'N/A'}), Pillar IV Administrative Friction (${paSummary.frictionRegime}, ${paSummary.anomalyCount} anomalies), and BBD EPU (${latestEpuRow?.epuValue ?? 'N/A'}) reveals whether macro-institutional stability is genuinely reinforced at provincial and ministerial layers or masked by delay loops (D1) and reporting blind spots (${paSummary.missingDataCount}).`
+      : `Big-Picture Strategic Synthesis: Putting all KUVHURA Observatory systems side by side—Core Regime Durability (${basePhi ?? 'N/A'}), live Systemic Risk (${phiBayesVal ?? 'N/A'}), Economic Policy Uncertainty (${latestEpuRow?.epuValue ?? 'N/A'}), 5-Platform Social Pulse (${socialObj?.scannedPosts ?? 0} posts), 10-Province Pressure, and 22-Ministry Surveillance (${paSummary.trackedSignals} signals)—gives decision-makers a single clear map of where pressure is building and which practical reforms deliver the fastest stabilization.`,
+    isTech
+      ? `Verification & Falsification Posture: All strategic priorities below are anchored directly to recorded telemetry, stochastic dispersion bounds, and out-of-sample holdout MAE checks (${forecastRows.length} forecast targets). Where official disclosures remain unreported or survey samples remain below n=5, strategic actions prioritize transparent measurement over assumption-driven intervention.`
+      : `Evidence-First Action Plan: Every priority action in the table below links directly back to verified Observatory indicators—ensuring recommendations focus on concrete bottlenecks (missing fiscal disclosures, sudden ministerial decrees, mining-corridor friction, and civic verification) rather than speculation.`,
+  ];
+
   const streamRows = [];
   for (const [key, s] of Object.entries(streams)) {
     if (!s || typeof s !== 'object') continue;
@@ -9713,7 +10035,9 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     ? ['page1', 'page6', 'page4', 'page7']
     : (scope === 'core_models'
         ? ['page1', 'page2', 'page3', 'page5', 'page7']
-        : ['page1', 'page2', 'page3', 'page4', 'page6', 'page5', 'page7']);
+        : (scope === 'systemic_social'
+            ? ['page1', 'page8', 'page9', 'page5', 'page7']
+            : ['page1', 'page2', 'page3', 'page4', 'page6', 'page8', 'page9', 'page5', 'page7']));
 
   return {
     title,
@@ -9774,6 +10098,64 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
       pillars: codebookPillars,
       abbreviations: codebookAbbreviations,
       problemTaxonomy: codebookTaxonomy,
+    },
+    page8: {
+      title: '8. Systemic Risk Trajectory, 5-Platform Social Pulse, BBD EPU, Forecasts & Extraction',
+      intro: p8Intro,
+      hasLiveData: hasLiveFullObservatory,
+      timelineSummary: {
+        pointsCount: timelineRows.length,
+        latestDate: latestTimeline?.date || null,
+        phiBayes: phiBayesVal,
+        phiBayes7dDelta,
+        phiBayes30dDelta,
+        markovCrisisProb,
+        regimeState: latestTimeline?.state || null,
+        fsiScore,
+        hansardScore: timelineObj?.hansardStatus?.score ?? oversight?.parliament?.score ?? null,
+        hansardHeadline: hansardBrief?.headline || null,
+        treasuryScore: timelineObj?.treasuryStatus?.score ?? oversight?.treasury?.score ?? null,
+        treasuryHeadline: treasuryTracker?.summary_briefing?.headline || null,
+      },
+      timelineRows,
+      hansardFindings,
+      treasuryTopics,
+      socialSummary: {
+        updatedAt: socialObj?.updatedAt || null,
+        scannedPosts: socialObj?.scannedPosts ?? 0,
+        platformCount: socialPlatforms.length,
+      },
+      socialPlatforms,
+      socialThemes,
+      socialHashtags,
+      epuMeta: {
+        updatedAt: epuObj?.updated_at || null,
+        methodology: epuObj?.methodology_version || null,
+        latestPeriod: latestEpuRow?.period || null,
+        latestValue: latestEpuRow?.epuValue ?? null,
+        latestRegime: latestEpuRow?.regime || null,
+      },
+      epuSeriesRows,
+      epuChannels,
+      forecastMeta: {
+        generatedAt: forecastObj?.generatedAt || null,
+        horizon: forecastObj?.horizon || null,
+      },
+      forecastRows,
+      extractionRows,
+      riskHotspotRows,
+      oagLatestReports,
+      landPortalSummary,
+      publicCorruptionCount: typeof snapshot?.publicCorruptionCount === 'number' ? snapshot.publicCorruptionCount : null,
+    },
+    page9: {
+      title: '9. Cross-Model Strategic Synthesis, Early-Warning Thresholds & Actionable Countermeasures',
+      intro: isTech
+        ? 'Synthesizes cross-subsystem risk convergence across Pillars I–IV, Systemic Risk, 5-Platform Social Pulse, BBD EPU, and Forecasts into explicit early-warning decision triggers and evidence-anchored countermeasures.'
+        : 'Translates all KUVHURA Observatory indicators into a clear early-warning scorecard and prioritized, practical steps for transparency, stability, and institutional accountability.',
+      paragraphs: p9Paragraphs,
+      thresholdMatrix,
+      countermeasures,
     },
     records,
     streams,
@@ -10142,6 +10524,176 @@ function generateExportPdfBuffer(briefing) {
             [72, 128, 92, pageWidth - 292]
           );
         }
+      } else if (pageKey === 'page8') {
+        const ts = section.timelineSummary || {};
+        doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(9.2).text(
+          `Systemic Risk (${ts.pointsCount || 0}d): Φ_bayes = ${ts.phiBayes ?? 'N/A'} (7d Δ: ${ts.phiBayes7dDelta ?? 'N/A'}, 30d Δ: ${ts.phiBayes30dDelta ?? 'N/A'}) | Markov Crisis = ${ts.markovCrisisProb !== null && ts.markovCrisisProb !== undefined ? `${ts.markovCrisisProb}%` : 'N/A'} | FSI = ${ts.fsiScore ?? 'N/A'} | Hansard F_parl = ${ts.hansardScore ?? 'N/A'} | Treasury F_treas = ${ts.treasuryScore ?? 'N/A'}`,
+          { width: pageWidth, lineGap: 2 }
+        );
+        doc.moveDown(0.45);
+
+        if (Array.isArray(section.timelineRows) && section.timelineRows.length > 0) {
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('Recent Longitudinal Systemic Risk Trajectory (Latest 14 Days)', { width: pageWidth });
+          doc.moveDown(0.25);
+          drawPdfTable(
+            ['Date', 'Φ_bayes', 'Markov Crisis %', 'Regime State', 'FSI', 'Social Vol'],
+            section.timelineRows.slice(-14).map(r => [
+              r.date,
+              r.phiBayes ?? 'N/A',
+              r.markovCrisisPct !== null ? `${r.markovCrisisPct}%` : 'N/A',
+              r.state || 'N/A',
+              r.fsi ?? 'N/A',
+              r.socialVolume ?? 'N/A',
+            ]),
+            [74, 58, 84, 134, 58, pageWidth - 408]
+          );
+          doc.moveDown(0.55);
+        }
+
+        if (Array.isArray(section.hansardFindings) && section.hansardFindings.length > 0) {
+          ensureSpace(90);
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('Hansard Parliamentary Friction (F_parl) Key Findings', { width: pageWidth });
+          doc.moveDown(0.25);
+          drawPdfTable(
+            ['Category', 'Topic / Finding', 'Friction', 'Date'],
+            section.hansardFindings.slice(0, 6).map(f => [
+              String(f.category || '').slice(0, 28),
+              String(f.topic || '').slice(0, 82),
+              f.friction ?? 'N/A',
+              f.date || 'N/A',
+            ]),
+            [110, pageWidth - 230, 52, 68]
+          );
+          doc.moveDown(0.55);
+        }
+
+        if (Array.isArray(section.socialPlatforms) && section.socialPlatforms.length > 0) {
+          ensureSpace(95);
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text(
+            `5-Platform Social Media Discourse (${section.socialSummary?.scannedPosts ?? 0} Live Posts Sampled)`,
+            { width: pageWidth }
+          );
+          doc.moveDown(0.25);
+          drawPdfTable(
+            ['Platform', 'Sampled Posts', 'Share %', 'Lead Discourse Themes'],
+            section.socialPlatforms.map((p, idx) => [
+              p.platform,
+              String(p.count),
+              p.sharePct !== null ? `${p.sharePct}%` : 'N/A',
+              section.socialThemes?.[idx]
+                ? `${section.socialThemes[idx].theme} (${section.socialThemes[idx].count} posts / ${section.socialThemes[idx].sharePct ?? 'N/A'}%)`
+                : '',
+            ]),
+            [115, 76, 62, pageWidth - 253]
+          );
+          doc.moveDown(0.45);
+        }
+
+        if (Array.isArray(section.socialHashtags) && section.socialHashtags.length > 0) {
+          ensureSpace(85);
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('Top Ranked Zimbabwe Social Hashtags', { width: pageWidth });
+          doc.moveDown(0.25);
+          drawPdfTable(
+            ['Rank', 'Hashtag', 'Mentions', 'Theme', 'Platforms'],
+            section.socialHashtags.slice(0, 12).map(h => [
+              `#${h.rank}`,
+              h.tag,
+              String(h.mentions),
+              h.theme,
+              String(h.platforms || '').slice(0, 46),
+            ]),
+            [38, 122, 56, 118, pageWidth - 334]
+          );
+          doc.moveDown(0.55);
+        }
+
+        if (Array.isArray(section.epuSeriesRows) && section.epuSeriesRows.length > 0) {
+          ensureSpace(95);
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('Baker-Bloom-Davis Zimbabwe EPU Series (Recent 12 Months)', { width: pageWidth });
+          doc.moveDown(0.25);
+          drawPdfTable(
+            ['Period', 'EPU Index', '3m Moving Avg', 'Regime', 'Alert Flag', 'Sample'],
+            section.epuSeriesRows.slice(-12).map(e => [
+              e.period,
+              e.epuValue ?? 'N/A',
+              e.epu3mMa ?? 'N/A',
+              e.regime,
+              e.alertFlag,
+              e.sampleDepth ?? 'N/A',
+            ]),
+            [70, 68, 82, 110, 108, pageWidth - 438]
+          );
+          doc.moveDown(0.55);
+        }
+
+        if (Array.isArray(section.forecastRows) && section.forecastRows.length > 0) {
+          ensureSpace(95);
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('Out-of-Sample Forecast Holdout Backtests', { width: pageWidth });
+          doc.moveDown(0.25);
+          drawPdfTable(
+            ['Target Series', 'Latest Observed', 'Forecast', 'Holdout MAE', 'Naive MAE', 'Beats Naive'],
+            section.forecastRows.map(f => [
+              String(f.label).slice(0, 34),
+              String(f.latestObserved).slice(0, 26),
+              String(f.forecastValue).slice(0, 26),
+              f.holdoutMAE ?? 'N/A',
+              f.naiveHoldoutMAE ?? 'N/A',
+              f.beatsNaive === true ? 'YES' : (f.beatsNaive === false ? 'No' : 'Provisional'),
+            ]),
+            [122, 92, 92, 64, 64, pageWidth - 434]
+          );
+          doc.moveDown(0.55);
+        }
+
+        if (Array.isArray(section.extractionRows) && section.extractionRows.length > 0) {
+          ensureSpace(90);
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('Live Resource Extraction Reports & Corridors', { width: pageWidth });
+          doc.moveDown(0.25);
+          drawPdfTable(
+            ['Site / Corridor', 'Resource', 'Quantity', 'Period', 'Source'],
+            section.extractionRows.slice(0, 12).map(e => [
+              String(e.site).slice(0, 34),
+              String(e.resource).slice(0, 24),
+              e.quantity !== null ? `${e.quantity} ${e.unit}`.trim() : 'N/A',
+              String(e.period).slice(0, 18),
+              String(e.source).slice(0, 38),
+            ]),
+            [125, 86, 80, 68, pageWidth - 359]
+          );
+        }
+      } else if (pageKey === 'page9') {
+        for (const para of section.paragraphs || []) {
+          doc.fillColor('#1E293B').font('Helvetica').fontSize(9.3).text(para, { width: pageWidth, lineGap: 2.1 });
+          doc.moveDown(0.45);
+        }
+
+        if (Array.isArray(section.thresholdMatrix) && section.thresholdMatrix.length > 0) {
+          ensureSpace(100);
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('Cross-Model Early-Warning Threshold Matrix', { width: pageWidth });
+          doc.moveDown(0.25);
+          drawPdfTable(
+            ['Subsystem / Metric', 'Current Reading', 'Escalation Threshold', 'Status', 'Analytical Implication'],
+            section.thresholdMatrix.map(t => [t.metric, t.current, t.warningThreshold, t.status, t.implication]),
+            [102, 92, 98, 76, pageWidth - 368]
+          );
+          doc.moveDown(0.6);
+        }
+
+        if (Array.isArray(section.countermeasures) && section.countermeasures.length > 0) {
+          ensureSpace(100);
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('Prioritized Evidence-Anchored Countermeasures & Policy Actions', { width: pageWidth });
+          doc.moveDown(0.25);
+          drawPdfTable(
+            ['Priority', 'Domain & Target Actors', 'Recommended Action', 'Expected Effect & Evidence Anchor'],
+            section.countermeasures.map(c => [
+              c.priority,
+              `${c.domain}\n(${c.targetActors})`,
+              c.action,
+              `${c.expectedEffect} [Evidence: ${c.evidenceAnchor}]`,
+            ]),
+            [62, 118, 175, pageWidth - 355]
+          );
+        }
       }
     }
 
@@ -10379,6 +10931,113 @@ async function generateExportDocxBuffer(briefing) {
           makeTable(
             ['Abbrev / Symbol', 'Full Name', 'Category', 'Unit', 'Definition'],
             section.abbreviations.map(a => [a.abbr, a.fullName, a.category, a.unit || '', a.definition])
+          )
+        );
+      }
+    } else if (pageKey === 'page8') {
+      const ts = section.timelineSummary || {};
+      children.push(new DocxParagraph({
+        text: `Systemic Risk (${ts.pointsCount || 0}d): Φ_bayes = ${ts.phiBayes ?? 'N/A'} (7d Δ: ${ts.phiBayes7dDelta ?? 'N/A'}, 30d Δ: ${ts.phiBayes30dDelta ?? 'N/A'}) | Markov Crisis = ${ts.markovCrisisProb !== null && ts.markovCrisisProb !== undefined ? `${ts.markovCrisisProb}%` : 'N/A'} | FSI = ${ts.fsiScore ?? 'N/A'} | Hansard F_parl = ${ts.hansardScore ?? 'N/A'} | Treasury F_treas = ${ts.treasuryScore ?? 'N/A'}`,
+      }));
+      if (Array.isArray(section.timelineRows) && section.timelineRows.length > 0) {
+        children.push(new DocxParagraph({ text: 'Longitudinal Systemic Risk Trajectory (Latest 20 Days)', heading: DocxHeadingLevel.HEADING_2 }));
+        children.push(
+          makeTable(
+            ['Date', 'Φ_bayes', 'Markov Crisis %', 'Regime State', 'FSI', 'Social Volume'],
+            section.timelineRows.slice(-20).map(r => [r.date, r.phiBayes ?? 'N/A', r.markovCrisisPct !== null ? `${r.markovCrisisPct}%` : 'N/A', r.state || 'N/A', r.fsi ?? 'N/A', r.socialVolume ?? 'N/A'])
+          )
+        );
+      }
+      if (Array.isArray(section.hansardFindings) && section.hansardFindings.length > 0) {
+        children.push(new DocxParagraph({ text: 'Hansard Parliamentary Friction (F_parl) Findings', heading: DocxHeadingLevel.HEADING_2 }));
+        children.push(
+          makeTable(
+            ['Category', 'Topic / Finding', 'Friction', 'Date'],
+            section.hansardFindings.map(f => [f.category, f.topic, f.friction ?? 'N/A', f.date || 'N/A'])
+          )
+        );
+      }
+      if (Array.isArray(section.socialPlatforms) && section.socialPlatforms.length > 0) {
+        children.push(new DocxParagraph({ text: `5-Platform Social Media Discourse (${section.socialSummary?.scannedPosts ?? 0} Live Posts)`, heading: DocxHeadingLevel.HEADING_2 }));
+        children.push(
+          makeTable(
+            ['Platform', 'Sampled Posts', 'Share %'],
+            section.socialPlatforms.map(p => [p.platform, p.count, p.sharePct !== null ? `${p.sharePct}%` : 'N/A'])
+          )
+        );
+      }
+      if (Array.isArray(section.socialThemes) && section.socialThemes.length > 0) {
+        children.push(new DocxParagraph({ text: 'Social Media Discourse Theme Distribution', heading: DocxHeadingLevel.HEADING_3 }));
+        children.push(
+          makeTable(
+            ['Theme', 'Posts', 'Share %'],
+            section.socialThemes.map(t => [t.theme, t.count, t.sharePct !== null ? `${t.sharePct}%` : 'N/A'])
+          )
+        );
+      }
+      if (Array.isArray(section.socialHashtags) && section.socialHashtags.length > 0) {
+        children.push(new DocxParagraph({ text: 'Top Ranked Zimbabwe Social Hashtags', heading: DocxHeadingLevel.HEADING_3 }));
+        children.push(
+          makeTable(
+            ['Rank', 'Hashtag', 'Mentions', 'Theme', 'Platforms'],
+            section.socialHashtags.slice(0, 15).map(h => [`#${h.rank}`, h.tag, h.mentions, h.theme, h.platforms])
+          )
+        );
+      }
+      if (Array.isArray(section.epuSeriesRows) && section.epuSeriesRows.length > 0) {
+        children.push(new DocxParagraph({ text: 'Baker-Bloom-Davis Zimbabwe EPU Series', heading: DocxHeadingLevel.HEADING_2 }));
+        children.push(
+          makeTable(
+            ['Period', 'EPU Index', '3m Moving Avg', 'Regime', 'Alert Flag', 'Sample Depth'],
+            section.epuSeriesRows.slice(-12).map(e => [e.period, e.epuValue ?? 'N/A', e.epu3mMa ?? 'N/A', e.regime, e.alertFlag, e.sampleDepth ?? 'N/A'])
+          )
+        );
+      }
+      if (Array.isArray(section.forecastRows) && section.forecastRows.length > 0) {
+        children.push(new DocxParagraph({ text: 'Out-of-Sample Forecast Holdout Benchmarks', heading: DocxHeadingLevel.HEADING_2 }));
+        children.push(
+          makeTable(
+            ['Target Series', 'Latest Observed', 'Forecast', 'Holdout MAE', 'Naive MAE', 'Beats Naive', 'Status'],
+            section.forecastRows.map(f => [
+              f.label,
+              f.latestObserved,
+              f.forecastValue,
+              f.holdoutMAE ?? 'N/A',
+              f.naiveHoldoutMAE ?? 'N/A',
+              f.beatsNaive === true ? 'YES' : (f.beatsNaive === false ? 'No' : 'Provisional'),
+              f.status,
+            ])
+          )
+        );
+      }
+      if (Array.isArray(section.extractionRows) && section.extractionRows.length > 0) {
+        children.push(new DocxParagraph({ text: 'Resource Extraction Reports & OAG Latest Audits', heading: DocxHeadingLevel.HEADING_2 }));
+        children.push(
+          makeTable(
+            ['Site / Corridor', 'Resource', 'Quantity', 'Period', 'Source'],
+            section.extractionRows.slice(0, 15).map(e => [e.site, e.resource, e.quantity !== null ? `${e.quantity} ${e.unit}`.trim() : 'N/A', e.period, e.source])
+          )
+        );
+      }
+    } else if (pageKey === 'page9') {
+      for (const para of section.paragraphs || []) {
+        children.push(new DocxParagraph({ text: para }));
+      }
+      if (Array.isArray(section.thresholdMatrix) && section.thresholdMatrix.length > 0) {
+        children.push(new DocxParagraph({ text: 'Cross-Model Early-Warning Threshold Matrix', heading: DocxHeadingLevel.HEADING_2 }));
+        children.push(
+          makeTable(
+            ['Subsystem / Metric', 'Current Reading', 'Escalation Threshold', 'Status', 'Analytical Implication'],
+            section.thresholdMatrix.map(t => [t.metric, t.current, t.warningThreshold, t.status, t.implication])
+          )
+        );
+      }
+      if (Array.isArray(section.countermeasures) && section.countermeasures.length > 0) {
+        children.push(new DocxParagraph({ text: 'Prioritized Evidence-Anchored Countermeasures & Policy Actions', heading: DocxHeadingLevel.HEADING_2 }));
+        children.push(
+          makeTable(
+            ['Priority', 'Domain', 'Target Actors', 'Recommended Action', 'Expected Effect', 'Evidence Anchor'],
+            section.countermeasures.map(c => [c.priority, c.domain, c.targetActors, c.action, c.expectedEffect, c.evidenceAnchor])
           )
         );
       }
@@ -10789,8 +11448,136 @@ async function generateExportXlsxBuffer(briefing, periodFilter = 'all') {
   wsCb.autoFilter = `A1:G${Math.max((briefing.page7?.pillars?.length || 0) + (briefing.page7?.abbreviations?.length || 0) + (briefing.page7?.problemTaxonomy?.length || 0) + 1, 2)}`;
   wsCb.views = [{ state: 'frozen', ySplit: 1 }];
 
-  // Auto-fit column widths across all 8 tabs (ignoring formula objects)
-  for (const ws of [wsSel, wsRec, wsPa, ws4w, wsNamed, wsCore, wsSt, wsCb]) {
+  // --- CONDITIONAL LIVE FULL-OBSERVATORY TABS 9–12 (Added whenever live feeds are present; preserves 8-tab core for minimal snapshots) ---
+  if (briefing.page8?.hasLiveData) {
+    // --- TAB 9: Systemic_Risk_Timeline ---
+    const wsSys = wb.addWorksheet('Systemic_Risk_Timeline');
+    styleHeaderRow(wsSys.addRow(['Date', 'Bayesian Φ_bayes', 'Markov Crisis Prob (%)', 'Regime State', 'FSI', 'Social Volume']));
+    for (const pt of briefing.page8.timelineRows || []) {
+      const row = wsSys.addRow([
+        safeCell(pt.date),
+        pt.phiBayes,
+        pt.markovCrisisPct,
+        safeCell(pt.state),
+        pt.fsi,
+        pt.socialVolume,
+      ]);
+      row.getCell(2).numFmt = '0.00';
+      row.getCell(3).numFmt = '0.0';
+    }
+    wsSys.addRow([]);
+    styleHeaderRow(wsSys.addRow(['Oversight Stream', 'Category / Topic', 'Friction Score', 'Date', 'Notes / Summary']), subhdrStyle);
+    for (const f of briefing.page8.hansardFindings || []) {
+      wsSys.addRow([
+        'Hansard F_parl',
+        safeCell(`${f.category}: ${f.topic}`),
+        f.friction,
+        safeCell(f.date),
+        safeCell(f.detail),
+      ]);
+    }
+    for (const topic of briefing.page8.treasuryTopics || []) {
+      wsSys.addRow([
+        'Treasury F_treas',
+        safeCell(topic),
+        briefing.page8.timelineSummary?.treasuryScore ?? null,
+        safeCell(briefing.updated.slice(0, 10)),
+        safeCell(briefing.page8.timelineSummary?.treasuryHeadline || 'Tracked ZimTreasury fiscal risk topic'),
+      ]);
+    }
+    wsSys.views = [{ state: 'frozen', ySplit: 1 }];
+
+    // --- TAB 10: Social_Discourse_5Platforms ---
+    const wsSoc = wb.addWorksheet('Social_Discourse_5Platforms');
+    styleHeaderRow(wsSoc.addRow(['Platform', 'Sampled Posts', 'Share (%)', 'Updated At']));
+    for (const p of briefing.page8.socialPlatforms || []) {
+      const row = wsSoc.addRow([
+        safeCell(p.platform),
+        p.count,
+        p.sharePct,
+        safeCell(briefing.page8.socialSummary?.updatedAt || briefing.updated),
+      ]);
+      row.getCell(2).numFmt = '#,##0';
+      row.getCell(3).numFmt = '0.0';
+    }
+    wsSoc.addRow([]);
+    styleHeaderRow(wsSoc.addRow(['Discourse Theme', 'Posts', 'Share (%)']), subhdrStyle);
+    for (const t of briefing.page8.socialThemes || []) {
+      const row = wsSoc.addRow([safeCell(t.theme), t.count, t.sharePct]);
+      row.getCell(2).numFmt = '#,##0';
+      row.getCell(3).numFmt = '0.0';
+    }
+    wsSoc.addRow([]);
+    styleHeaderRow(wsSoc.addRow(['Rank', 'Hashtag', 'Mentions', 'Theme', 'Platforms']), subhdrStyle);
+    for (const h of briefing.page8.socialHashtags || []) {
+      const row = wsSoc.addRow([h.rank, safeCell(h.tag), h.mentions, safeCell(h.theme), safeCell(h.platforms)]);
+      row.getCell(3).numFmt = '#,##0';
+    }
+    wsSoc.views = [{ state: 'frozen', ySplit: 1 }];
+
+    // --- TAB 11: EPU_And_Forecasts ---
+    const wsEpu = wb.addWorksheet('EPU_And_Forecasts');
+    styleHeaderRow(wsEpu.addRow(['Period', 'BBD EPU Index', '3m Moving Avg', 'Regime', 'Alert Flag', 'Sample Depth']));
+    for (const e of briefing.page8.epuSeriesRows || []) {
+      const row = wsEpu.addRow([safeCell(e.period), e.epuValue, e.epu3mMa, safeCell(e.regime), safeCell(e.alertFlag), e.sampleDepth]);
+      row.getCell(2).numFmt = '0.0';
+      row.getCell(3).numFmt = '0.0';
+    }
+    wsEpu.addRow([]);
+    styleHeaderRow(wsEpu.addRow(['Forecast Target', 'Unit', 'Latest Observed', 'Forecast', 'Holdout MAE', 'Naive MAE', 'Beats Naive', 'Status']), subhdrStyle);
+    for (const f of briefing.page8.forecastRows || []) {
+      const row = wsEpu.addRow([
+        safeCell(f.label),
+        safeCell(f.unit),
+        safeCell(f.latestObserved),
+        safeCell(f.forecastValue),
+        f.holdoutMAE,
+        f.naiveHoldoutMAE,
+        f.beatsNaive === true ? 'TRUE' : (f.beatsNaive === false ? 'FALSE' : 'Provisional'),
+        safeCell(f.status),
+      ]);
+      row.getCell(5).numFmt = '0.00';
+      row.getCell(6).numFmt = '0.00';
+    }
+    wsEpu.views = [{ state: 'frozen', ySplit: 1 }];
+
+    // --- TAB 12: Extraction_Oversight_Strategy ---
+    const wsStrat = wb.addWorksheet('Extraction_Oversight_Strategy');
+    styleHeaderRow(wsStrat.addRow(['Priority', 'Domain', 'Target Actors', 'Recommended Action', 'Expected Effect', 'Evidence Anchor']));
+    for (const c of briefing.page9?.countermeasures || []) {
+      wsStrat.addRow([
+        safeCell(c.priority),
+        safeCell(c.domain),
+        safeCell(c.targetActors),
+        safeCell(c.action),
+        safeCell(c.expectedEffect),
+        safeCell(c.evidenceAnchor),
+      ]);
+    }
+    wsStrat.addRow([]);
+    styleHeaderRow(wsStrat.addRow(['Early-Warning Metric', 'Current Reading', 'Escalation Threshold', 'Status', 'Analytical Implication']), subhdrStyle);
+    for (const t of briefing.page9?.thresholdMatrix || []) {
+      wsStrat.addRow([safeCell(t.metric), safeCell(t.current), safeCell(t.warningThreshold), safeCell(t.status), safeCell(t.implication)]);
+    }
+    if ((briefing.page8.extractionRows || []).length > 0) {
+      wsStrat.addRow([]);
+      styleHeaderRow(wsStrat.addRow(['Extraction Site / Corridor', 'Resource', 'Quantity', 'Unit', 'Period', 'Source']), subhdrStyle);
+      for (const e of briefing.page8.extractionRows) {
+        wsStrat.addRow([safeCell(e.site), safeCell(e.resource), e.quantity, safeCell(e.unit), safeCell(e.period), safeCell(e.source)]);
+      }
+    }
+    if ((briefing.page8.oagLatestReports || []).length > 0) {
+      wsStrat.addRow([]);
+      styleHeaderRow(wsStrat.addRow(['OAG Latest Audit Report', 'Year / Date', 'Portal URL']), subhdrStyle);
+      for (const r of briefing.page8.oagLatestReports) {
+        wsStrat.addRow([safeCell(r.title), safeCell(r.year), safeCell(r.url)]);
+      }
+    }
+    wsStrat.views = [{ state: 'frozen', ySplit: 1 }];
+  }
+
+  // Auto-fit column widths across all worksheets (ignoring formula objects)
+  for (const ws of wb.worksheets) {
     (ws.columns || []).forEach(column => {
       let maxLen = 14;
       column.eachCell({ includeEmpty: true }, cell => {
@@ -10811,27 +11598,40 @@ async function generateExportXlsxBuffer(briefing, periodFilter = 'all') {
 async function buildFullExportSnapshot({ scope = 'full' } = {}) {
   const depth = getDepthTelemetrySnapshot();
 
-  const withTimeout = (promise, ms = 12000) => {
+  const softFetch = (fn, ms = 10000) => {
     let timer;
-    return Promise.race([
-      promise,
-      new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Export source timed out')), ms);
-      }),
-    ]).finally(() => clearTimeout(timer));
+    try {
+      const p = Promise.resolve().then(fn);
+      return Promise.race([
+        p.catch(() => null),
+        new Promise((resolve) => {
+          timer = setTimeout(() => resolve(null), ms);
+        }),
+      ]).finally(() => clearTimeout(timer));
+    } catch {
+      return Promise.resolve(null);
+    }
   };
 
-  const [policyAdminRes, inputsRes, auditRes, epuRes] = await Promise.allSettled([
-    withTimeout(getPolicyAdminSheetsSnapshot(), 10000),
-    withTimeout(gatherLiveModelAndStructuralInputs(), 12000),
-    withTimeout(fetchOagPrazAuditTelemetry(), 8000),
-    epuService ? withTimeout(epuService.read(), 6000) : Promise.resolve(null),
+  const [
+    policyAdmin,
+    gathered,
+    auditOversight,
+    epu,
+    timeline,
+    socialTrends,
+    forecast,
+    treasuryTracker,
+  ] = await Promise.all([
+    softFetch(() => getPolicyAdminSheetsSnapshot(), 10000),
+    softFetch(() => gatherLiveModelAndStructuralInputs(), 12000),
+    softFetch(() => fetchOagPrazAuditTelemetry(), 8000),
+    softFetch(() => (epuService ? epuService.read() : null), 6000),
+    softFetch(() => (typeof refreshDualEngineTimelineData === 'function' ? refreshDualEngineTimelineData({ allowPersistence: false }) : null), 9000),
+    softFetch(() => (typeof getSocialHashtagTrends === 'function' ? getSocialHashtagTrends({ forceRefresh: false }) : null), 8000),
+    softFetch(() => (typeof getForecastReport === 'function' ? getForecastReport({ forceRefresh: false }) : null), 12000),
+    softFetch(() => (typeof fetchMinistryOfFinanceTracker === 'function' ? fetchMinistryOfFinanceTracker({ forceRefresh: false }) : null), 7000),
   ]);
-
-  const policyAdmin = policyAdminRes.status === 'fulfilled' ? policyAdminRes.value : null;
-  const gathered = inputsRes.status === 'fulfilled' ? inputsRes.value : null;
-  const auditOversight = auditRes.status === 'fulfilled' ? auditRes.value : null;
-  const epu = epuRes.status === 'fulfilled' ? epuRes.value : null;
 
   let coreModel = null;
   let spatial = null;
@@ -10880,18 +11680,46 @@ async function buildFullExportSnapshot({ scope = 'full' } = {}) {
     }
   }
 
+  let riskHotspots = [];
+  try {
+    if (typeof fetchRiskHotspots === 'function') {
+      const hs = fetchRiskHotspots();
+      if (Array.isArray(hs)) riskHotspots = hs;
+    }
+  } catch { /* ignore */ }
+
+  let landPortal = null;
+  try {
+    if (typeof landPortalSignals !== 'undefined' && Array.isArray(landPortalSignals)) {
+      landPortal = {
+        count: landPortalSignals.length,
+        measuredCount: landPortalSignals.filter((s) => s?.lineage === 'Measured Directly').length,
+        proxyCount: landPortalSignals.filter((s) => s?.lineage !== 'Measured Directly').length,
+        lastDataset: typeof landPortalLastDataset !== 'undefined' ? landPortalLastDataset : null,
+      };
+    }
+  } catch { /* ignore */ }
+
   return {
     ...depth,
     scope,
     coreModel,
     spatial,
     oversight: {
-      treasury: gathered?.treasuryTelemetry || null,
+      treasury: gathered?.treasuryTelemetry || treasuryTracker || null,
       parliament: gathered?.hansardTelemetry || null,
       audit: auditOversight || null,
       macro: gathered?.layer2Macro || coreModel?.macro || null,
     },
+    treasuryTracker,
     epu,
+    timeline,
+    socialTrends,
+    forecast,
+    extractionReports: Array.isArray(extractionReports) ? extractionReports.slice(0, 25) : [],
+    riskHotspots,
+    landPortal,
+    publicCorruptionCount: Array.isArray(reports) ? reports.length : 0,
     policyAdmin,
     codebook: {
       version: CODEBOOK_VERSION,
@@ -10908,11 +11736,11 @@ app.get('/api/export', async (req, res) => {
     const rawAudience = String(req.query.audience || 'layman').trim().toLowerCase();
     const audience = rawAudience === 'technical' ? 'technical' : 'layman';
     const rawScope = String(req.query.scope || 'full').trim().toLowerCase();
-    const scope = ['full', 'policy_admin', 'core_models'].includes(rawScope) ? rawScope : 'full';
+    const scope = ['full', 'systemic_social', 'policy_admin', 'core_models'].includes(rawScope) ? rawScope : 'full';
     const period = String(req.query.period || 'all').trim();
 
-    if (!['pdf', 'docx', 'xlsx'].includes(fmt)) {
-      return res.status(400).json({ error: 'Unsupported format. Use format=pdf, docx, or xlsx.' });
+    if (!['pdf', 'docx', 'xlsx', 'json'].includes(fmt)) {
+      return res.status(400).json({ error: 'Unsupported format. Use format=pdf, docx, xlsx, or json.' });
     }
 
     const snapshot = await buildFullExportSnapshot({ scope });
@@ -10920,6 +11748,21 @@ app.get('/api/export', async (req, res) => {
     const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
 
     res.setHeader('Cache-Control', 'no-store');
+
+    if (fmt === 'json') {
+      const payload = {
+        observatory: 'KUVHURA Observatory (Full-Model Verified Snapshot)',
+        exportedAt: new Date().toISOString(),
+        scope,
+        audience,
+        periodFilter: period,
+        privacyGuarantee: 'Private whistleblower PII excluded; n>=5 survey gate enforced; statutory omissions preserved as null.',
+        briefing,
+      };
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="kuvhura_observatory_snapshot_${scope}_${audience}_${stamp}.json"`);
+      return res.send(JSON.stringify(payload, null, 2));
+    }
 
     if (fmt === 'pdf') {
       const pdfBuf = await generateExportPdfBuffer(briefing);
