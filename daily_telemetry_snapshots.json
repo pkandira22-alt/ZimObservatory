@@ -72,5 +72,89 @@
     "fsi": 57.99,
     "warning_level": "Accelerated Degradation",
     "persisted": true
+  },
+  {
+    "date": "2026-12-09",
+    "phi": 65.81,
+    "markov_crisis_prob": 20.09,
+    "state": "Stable Consolidation",
+    "social_volume": 791,
+    "engagement_score_proxy": 167,
+    "sampled_platforms": [
+      "Bluesky",
+      "Mastodon",
+      "Reddit",
+      "X",
+      "YouTube"
+    ],
+    "telemetry_source": "Node social telemetry (Bluesky, Mastodon, Reddit, X, YouTube)",
+    "calibration_version": "v2_2026_12_07",
+    "updated_at": "2026-12-09T20:31:14.123Z",
+    "hansard_friction": 52.46,
+    "treasury_friction": 50.6,
+    "structural_phi": 16.66,
+    "structural_phi_updated_at": "2026-12-09T20:31:25.835Z",
+    "tracked_topics": [
+      {
+        "topic": "Chapter 2:09 To Top Page",
+        "category": "Enacted Acts",
+        "friction": 52.7
+      },
+      {
+        "topic": "Statutory Provisions On Referendums For Constitutional Amendments In Zimbabwe",
+        "category": "Fact Sheets",
+        "friction": 52.4
+      },
+      {
+        "topic": "Thematic Committtee On Peace And Security",
+        "category": "Enacted Acts",
+        "friction": 50.76
+      },
+      {
+        "topic": "Chapter 2:07 To Top Page",
+        "category": "Enacted Acts",
+        "friction": 50.38
+      },
+      {
+        "topic": "The devolution fact sheet",
+        "category": "Fact Sheets",
+        "friction": 49.64
+      },
+      {
+        "topic": "Social protection in Zimbabwe",
+        "category": "Fact Sheets",
+        "friction": 48.92
+      },
+      {
+        "topic": "Parliament of Zimbabwe Latest Hansard",
+        "category": "Hansards",
+        "friction": 48.57
+      },
+      {
+        "topic": "Chapter 14:02 PREVIOUS CHAPTER",
+        "category": "Enacted Acts",
+        "friction": 48.44
+      },
+      {
+        "topic": "Zimbabwe’s GBV Crisis (2020–2024): Prevalence, Laws, and Gaps in Response",
+        "category": "Fact Sheets",
+        "friction": 47.97
+      },
+      {
+        "topic": "The Nightmare Realities of Leaving Care",
+        "category": "Policy Briefs",
+        "friction": 47.62
+      }
+    ],
+    "macro_volatility_proxy": 15.48,
+    "fsi": 28.96,
+    "warning_level": "Latent Friction",
+    "persisted": true,
+    "data_mode": "live",
+    "data_source": "Node social telemetry (Bluesky, Mastodon, Reddit, X, YouTube)",
+    "granular_regime": "Balanced Institutional Equilibrium",
+    "trajectory": "Rapid Degradation",
+    "velocity_delta": -2.9,
+    "stress_severity_index": 0.57677
   }
 ]
