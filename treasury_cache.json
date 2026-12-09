@@ -1,11 +1,11 @@
 {
-  "score": 51.45,
+  "score": 50.6,
   "status": "available",
   "source": "zimtreasury_portals",
   "portalUrl": "https://zimtreasury.co.zw",
   "accessibleSources": 10,
   "totalSources": 10,
-  "charCount": 560387,
+  "charCount": 613846,
   "sources": [
     {
       "category": "Budget Documents (2023–2027 & Reviews)",
@@ -44,14 +44,14 @@
       "status": "available",
       "httpStatus": 200,
       "score": 63.36,
-      "charCount": 146299,
+      "charCount": 146284,
       "topicCount": 6,
       "pdfCount": 3,
       "topics": [
+        "2027 Proposed book 3-12",
         "2027 National Budget Tables and Figures Machine Readable Dataset",
         "Public Debt Report",
-        "National Budget Speech 2027",
-        "Fiscal Risks Statement"
+        "National Budget Speech 2027"
       ]
     },
     {
@@ -294,14 +294,15 @@
       ],
       "status": "available",
       "httpStatus": 200,
-      "score": 55.08,
-      "charCount": 8386,
-      "topicCount": 3,
-      "pdfCount": 0,
+      "score": 46.59,
+      "charCount": 61860,
+      "topicCount": 4,
+      "pdfCount": 1,
       "topics": [
         "Zim Economy Remains Resilient as Government Delivers on Budget Priorities",
         "Zimbabwe Launches US$4 Million Debt Clearance Project to Accelerate Creditor Re engagement",
-        "SADC Senior Officials Lay Foundation for Sustainable Health Financing and Universal Health Coverage"
+        "SADC Senior Officials Lay Foundation for Sustainable Health Financing and Universal Health Coverage",
+        "2027 Zimbabwe Infrastructure Programme"
       ]
     }
   ],
@@ -497,6 +498,23 @@
       "rank": 11
     },
     {
+      "topic": "2027 Proposed book 3-12",
+      "category": "Budget Documents (2023–2027 & Reviews)",
+      "sub_section": "Budget Documents 2027",
+      "status": "PDF Indexed · 5 MB",
+      "friction": 57.77,
+      "url": "https://zimtreasury.co.zw/wp-content/uploads/2026/12/2027-Proposed-book-3-12-26.pdf",
+      "submission_date": "2026-12-09",
+      "responsible_person": "Minister of Finance & Budget Office",
+      "responsible": "Minister of Finance & Budget Office",
+      "summary": "Budget Documents 2027 official publication (PDF, 5 MB) hosted on zimtreasury.co.zw. Published 2026-12-09. Open the official Ministry of Finance file directly for full tables and annexures.",
+      "content_excerpt": "Budget Documents 2027 official publication (PDF, 5 MB) hosted on zimtreasury.co.zw. Published 2026-12-09. Open the official Ministry of Finance file directly for full tables and annexures.",
+      "page_count": 0,
+      "file_size": "5 MB",
+      "pdf_ingested": false,
+      "rank": 12
+    },
+    {
       "topic": "Zimbabwe Launches US$4 Million Debt Clearance Project to Accelerate Creditor Re engagement",
       "category": "Press Releases",
       "sub_section": "Press Releases",
@@ -510,23 +528,6 @@
       "content_excerpt": "Government has launched the Zimbabwe Arrears Clearance Dialogue Enhancement Project (ZACDEP), a US$4 million (UA 3 million) initiative designed to accelerate implementation of the country’s arrears clearance and debt resolution roadmap through strengthened dialogue, institutional capacity building and governance reforms. Backed by the African Development Bank, the project will run over a three-year period and is expected to play a pivotal role in restoring macroeconomic st...",
       "full_content": "Government has launched the Zimbabwe Arrears Clearance Dialogue Enhancement Project (ZACDEP), a US$4 million (UA 3 million) initiative designed to accelerate implementation of the country’s arrears clearance and debt resolution roadmap through strengthened dialogue, institutional capacity building and governance reforms. Backed by the African Development Bank, the project will run over a three-year period and is expected to play a pivotal role in restoring macroeconomic stability, unlocking development financing and advancing inclusive economic growth. The project supports the implementation of the arrears clearance and debt resolution roadmap while strengthening governance, public debt management and oversight systems. It also promotes structured dialogue among Government, creditors and civil society, alongside building institutional capacity in debt management, land tenure and anti-corruption frameworks. Crucially, the initiative advances the country’s Vision 2030 goal of attaining upper middle-income economy status, as well as the National Development Strategy 2 (NDS2), which prioritizes macroeconomic stability, governance reforms and international re-engagement. By addressing structural constraints linked to debt distress and reinforcing institutional credibility, ZACDEP is expected to contribute to the broader transformation trajectory envisioned under these frameworks. Officials maintain that the success of ZACDEP will depend on coordinated implementation across Government institutions, development partners and non-state actors. If effectively executed, the project is expected to ease Zimbabwe’s debt burden, improve governance standards and position the country for sustainable economic recovery and deeper integration into regional and global financial systems.",
       "page_count": 0,
-      "pdf_ingested": false,
-      "rank": 12
-    },
-    {
-      "topic": "2027 Zimbabwe Infrastructure Programme",
-      "category": "Budget Documents (2023–2027 & Reviews)",
-      "sub_section": "Budget Documents 2027",
-      "status": "PDF Indexed · 5 MB",
-      "friction": 56.35,
-      "url": "https://zimtreasury.co.zw/wp-content/uploads/2026/11/2027-Zimbabwe-Infrastructure-Programme.pdf",
-      "submission_date": "2026-11-19",
-      "responsible_person": "Minister of Finance & Budget Office",
-      "responsible": "Minister of Finance & Budget Office",
-      "summary": "Budget Documents 2027 official publication (PDF, 5 MB) hosted on zimtreasury.co.zw. Published 2026-11-19. Open the official Ministry of Finance file directly for full tables and annexures.",
-      "content_excerpt": "Budget Documents 2027 official publication (PDF, 5 MB) hosted on zimtreasury.co.zw. Published 2026-11-19. Open the official Ministry of Finance file directly for full tables and annexures.",
-      "page_count": 0,
-      "file_size": "5 MB",
       "pdf_ingested": false,
       "rank": 13
     },
@@ -910,10 +911,10 @@
     }
   ],
   "summary_briefing": {
-    "headline": "10/10 Treasury portals live (Avg Ftreas 51.5 / 100) · Lead: Fiscal Risks Statement",
-    "executive_summary": "Live Ministry of Finance (zimtreasury.co.zw) fiscal & sovereign-debt telemetry across 10 of 10 portals records a composite fiscal risk score of 51.5 / 100 (Elevated posture), highest on Budget Documents (2023–2027 & Reviews) (63.4 / 100). 35 ranked Treasury publications & releases tracked spanning 2024-12-24 to 2026-12-08, led by #1 Fiscal Risks Statement (64.0 / 100). 7 official Ministry of Finance PDFs downloaded and read in full (231 pages).",
+    "headline": "10/10 Treasury portals live (Avg Ftreas 50.6 / 100) · Lead: Fiscal Risks Statement",
+    "executive_summary": "Live Ministry of Finance (zimtreasury.co.zw) fiscal & sovereign-debt telemetry across 10 of 10 portals records a composite fiscal risk score of 50.6 / 100 (Elevated posture), highest on Budget Documents (2023–2027 & Reviews) (63.4 / 100). 35 ranked Treasury publications & releases tracked spanning 2024-12-24 to 2026-12-09, led by #1 Fiscal Risks Statement (64.0 / 100). 7 official Ministry of Finance PDFs downloaded and read in full (231 pages).",
     "risk_posture": "Elevated",
-    "date_window": "2024-12-24 to 2026-12-08",
+    "date_window": "2024-12-24 to 2026-12-09",
     "issue_count": 35,
     "full_pdf_count": 7,
     "total_pages": 231,
@@ -966,9 +967,9 @@
         "takeaway": "Memorandum of Economic and Financial Policies (MEFP), Government during the period January to September 2026, did not issue any guarantees. The Government is implementing an IMF supported Staff-Monitored Program, which sets a zero ceiling on contracting or guaranteeing of new external non-concessional debt. Going forward, the Government will only issue guara"
       }
     ],
-    "captured_at": "2026-12-08T11:45:14.681Z"
+    "captured_at": "2026-12-09T09:49:13.017Z"
   },
-  "updatedAt": "2026-12-08T11:45:14.681Z",
+  "updatedAt": "2026-12-09T09:49:13.017Z",
   "fromCache": false,
-  "cacheUpdatedAt": "2026-12-08T11:45:14.681Z"
+  "cacheUpdatedAt": "2026-12-09T09:49:13.017Z"
 }

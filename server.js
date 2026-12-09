@@ -821,8 +821,9 @@ const SOCIAL_FEEDS = [
     name: "Reddit",
     platform: "Reddit",
     type: "reddit",
-    url: "https://www.reddit.com/r/Zimbabwe/new.rss?limit=50",
+    url: "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=Zimbabwe&limit=100",
     fallbackUrls: [
+      "https://www.reddit.com/r/Zimbabwe/new.rss?limit=50",
       "https://www.reddit.com/search.json?q=Zimbabwe&sort=new&limit=100&type=link"
     ]
   }
@@ -1686,25 +1687,32 @@ async function fetchSocialSourceInternal(feed, { cacheTtl, cached }) {
       let lastErrorMessage = null;
       let succeededEndpoints = 0;
 
-      const batches = await Promise.all(
-        endpoints.map(async endpoint => {
-          try {
-            const res = await fetch(endpoint, { signal: controller.signal, headers: redditHeaders });
-            const rawText = await res.text();
-            if (!res.ok) {
-              lastStatus = res.status;
-              lastErrorMessage = formatSocialFeedHttpError(feed, res.status, rawText);
+      const redditApiCtrl = new AbortController();
+      const redditApiTimer = setTimeout(() => redditApiCtrl.abort(), 8000);
+      let batches;
+      try {
+        batches = await Promise.all(
+          endpoints.map(async endpoint => {
+            try {
+              const res = await fetch(endpoint, { signal: redditApiCtrl.signal, headers: redditHeaders });
+              const rawText = await res.text();
+              if (!res.ok) {
+                lastStatus = res.status;
+                lastErrorMessage = formatSocialFeedHttpError(feed, res.status, rawText);
+                return [];
+              }
+              succeededEndpoints += 1;
+              const parsed = JSON.parse(rawText);
+              return Array.isArray(parsed?.posts) ? parsed.posts : [];
+            } catch (err) {
+              if (!lastErrorMessage) lastErrorMessage = err.message;
               return [];
             }
-            succeededEndpoints += 1;
-            const parsed = JSON.parse(rawText);
-            return Array.isArray(parsed?.posts) ? parsed.posts : [];
-          } catch (err) {
-            if (!lastErrorMessage) lastErrorMessage = err.message;
-            return [];
-          }
-        })
-      );
+          })
+        );
+      } finally {
+        clearTimeout(redditApiTimer);
+      }
 
       if (succeededEndpoints === 0) {
         const err = new Error(lastErrorMessage || (lastStatus ? `Status ${lastStatus}` : 'Upstream feed unavailable'));
@@ -1770,25 +1778,33 @@ async function fetchSocialSourceInternal(feed, { cacheTtl, cached }) {
       let lastErrorMessage = null;
       let payloadData = null;
       let payloadText = null;
+      let resolvedCandidateUrl = '';
 
       for (const candidateUrl of candidateUrls) {
-        const res = await fetch(candidateUrl, {
-          signal: controller.signal,
-          headers
-        });
-        const rawText = await res.text();
-        if (!res.ok) {
-          lastStatus = res.status;
-          lastErrorMessage = formatSocialFeedHttpError(feed, res.status, rawText);
+        try {
+          const res = await fetch(candidateUrl, {
+            signal: controller.signal,
+            headers
+          });
+          const rawText = await res.text();
+          if (!res.ok) {
+            lastStatus = res.status;
+            lastErrorMessage = formatSocialFeedHttpError(feed, res.status, rawText);
+            continue;
+          }
+          const contentType = res.headers.get('content-type') || '';
+          if (contentType.includes('json') || rawText.trim().startsWith('{') || rawText.trim().startsWith('[')) {
+            payloadData = JSON.parse(rawText);
+          } else {
+            payloadText = rawText;
+          }
+          resolvedCandidateUrl = candidateUrl;
+          break;
+        } catch (candidateErr) {
+          lastErrorMessage = candidateErr.message || 'Upstream feed unavailable';
+          if (controller.signal.aborted) break;
           continue;
         }
-        const contentType = res.headers.get('content-type') || '';
-        if (contentType.includes('json') || rawText.trim().startsWith('{') || rawText.trim().startsWith('[')) {
-          payloadData = JSON.parse(rawText);
-        } else {
-          payloadText = rawText;
-        }
-        break;
       }
 
       if (payloadData === null && payloadText === null) {
@@ -1846,25 +1862,51 @@ async function fetchSocialSourceInternal(feed, { cacheTtl, cached }) {
               .map(item => ({ ...item, feedName: feed.name }))
           );
         } else {
-          for (const child of payloadData?.data?.children || []) {
-            const item = child.data;
+          const rawRedditItems = Array.isArray(payloadData?.data)
+            ? payloadData.data
+            : (Array.isArray(payloadData?.data?.children)
+              ? payloadData.data.children.map(child => child?.data).filter(Boolean)
+              : []);
+          const seenRedditIds = new Set();
+          for (const item of rawRedditItems) {
             if (!item) continue;
-            const text = decodeXmlEntities(`${item.title || ''} ${item.selftext || ''}`).replace(/\s+/g, ' ').trim();
-            if (!isModelRelevantSocialItem(text)) continue;
+            const dedupeKey = String(item.id || item.permalink || item.url || '').trim();
+            if (dedupeKey && seenRedditIds.has(dedupeKey)) continue;
+            const rawTitle = String(item.title || '');
+            const rawBody = String(item.selftext || item.body || '');
+            const flair = String(item.link_flair_text || '');
+            const text = decodeXmlEntities(`${rawTitle} ${rawBody}`).replace(/\s+/g, ' ').trim();
+            if (!isModelRelevantSocialItem(text, flair)) continue;
+            if (dedupeKey) seenRedditIds.add(dedupeKey);
+            const permalink = typeof item.permalink === 'string' && item.permalink.startsWith('/')
+              ? `https://www.reddit.com${item.permalink}`
+              : (typeof item.full_link === 'string' && /^https:\/\//i.test(item.full_link)
+                ? item.full_link
+                : '');
             posts.push({
               text,
-              title: decodeXmlEntities(String(item.title || '')).replace(/\s+/g, ' ').trim(),
-              createdAt: item.created_utc ? new Date(item.created_utc * 1000).toISOString() : '',
-              url: item.permalink ? `https://www.reddit.com${item.permalink}` : '',
+              title: decodeXmlEntities(rawTitle).replace(/\s+/g, ' ').trim(),
+              createdAt: item.created_utc ? new Date(Number(item.created_utc) * 1000).toISOString() : '',
+              url: permalink,
               platform: feed.platform,
               feedName: feed.name,
               subreddit: String(item.subreddit || 'Zimbabwe'),
-              author: String(item.author || ''),
+              author: item.author ? `u/${String(item.author).replace(/^u\//i, '')}` : 'r/Zimbabwe',
               upvotes: parseNonNegativeInt(item.ups ?? item.score ?? 0),
               comments: parseNonNegativeInt(item.num_comments ?? 0)
             });
           }
         }
+        posts.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+        redditMeta = {
+          configured: false,
+          status: 'connected',
+          transport: resolvedCandidateUrl.includes('arctic-shift') ? 'arctic_shift_public' : 'reddit_public',
+          postsSampled: posts.length,
+          updatedAt: new Date().toISOString(),
+          refreshIntervalSeconds: cacheTtl / 1000,
+          message: null
+        };
       }
     }
 
@@ -1924,6 +1966,64 @@ async function fetchSocialSourceInternal(feed, { cacheTtl, cached }) {
         };
         socialSourceCache.set(feed.name, { expiresAt: Date.now() + X_PUBLIC_INDEX_CACHE_MS, result });
         return result;
+      }
+    }
+    if (feed.type === 'reddit' && getRedditApiKey()) {
+      try {
+        const arcticCtrl = new AbortController();
+        const arcticTimer = setTimeout(() => arcticCtrl.abort(), 12000);
+        try {
+          const arcticRes = await fetch(
+            'https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=Zimbabwe&limit=100',
+            { signal: arcticCtrl.signal, headers: { Accept: 'application/json', 'User-Agent': 'KUVHURA-Observatory/1.0' } }
+          );
+          if (arcticRes.ok) {
+            const arcticJson = await arcticRes.json();
+            const rawItems = Array.isArray(arcticJson?.data) ? arcticJson.data : [];
+            const fallbackPosts = [];
+            for (const item of rawItems) {
+              if (!item) continue;
+              const rawTitle = String(item.title || '');
+              const rawBody = String(item.selftext || item.body || '');
+              const text = decodeXmlEntities(`${rawTitle} ${rawBody}`).replace(/\s+/g, ' ').trim();
+              if (!isModelRelevantSocialItem(text, String(item.link_flair_text || ''))) continue;
+              fallbackPosts.push({
+                text,
+                title: decodeXmlEntities(rawTitle).replace(/\s+/g, ' ').trim(),
+                createdAt: item.created_utc ? new Date(Number(item.created_utc) * 1000).toISOString() : '',
+                url: typeof item.permalink === 'string' && item.permalink.startsWith('/') ? `https://www.reddit.com${item.permalink}` : '',
+                platform: feed.platform,
+                feedName: feed.name,
+                subreddit: String(item.subreddit || 'Zimbabwe'),
+                author: item.author ? `u/${String(item.author).replace(/^u\//i, '')}` : 'r/Zimbabwe',
+                upvotes: parseNonNegativeInt(item.ups ?? item.score ?? 0),
+                comments: parseNonNegativeInt(item.num_comments ?? 0)
+              });
+            }
+            const result = {
+              name: feed.name,
+              platform: feed.platform,
+              posts: fallbackPosts,
+              redditMeta: {
+                configured: true,
+                status: 'connected',
+                transport: 'arctic_shift_public',
+                postsSampled: fallbackPosts.length,
+                updatedAt: new Date().toISOString(),
+                refreshIntervalSeconds: cacheTtl / 1000,
+                message: null
+              },
+              updatedAt: new Date().toISOString(),
+              refreshIntervalSeconds: cacheTtl / 1000
+            };
+            socialSourceCache.set(feed.name, { expiresAt: Date.now() + cacheTtl, result });
+            return result;
+          }
+        } finally {
+          clearTimeout(arcticTimer);
+        }
+      } catch {
+        // Fall through to stale cache or offline
       }
     }
     if (cached?.result && !cached.result.failed && Array.isArray(cached.result.posts) && cached.result.posts.length > 0) {
@@ -1988,8 +2088,13 @@ async function getSocialHashtagTrends({ forceRefresh = false } = {}) {
   if (!forceRefresh && socialCache.payload && socialCache.expiresAt > now) {
     return socialCache.payload;
   }
+  const hasWarmStalePayload = !forceRefresh
+    && socialCache.payload
+    && socialCache.payload.available
+    && socialCache.expiresAt
+    && (now - socialCache.expiresAt) < 10 * 60 * 1000;
   if (!forceRefresh && socialTrendsInFlightPromise) {
-    return socialTrendsInFlightPromise;
+    return hasWarmStalePayload ? socialCache.payload : socialTrendsInFlightPromise;
   }
   const runPromise = getSocialHashtagTrendsInternal({ forceRefresh }).finally(() => {
     if (socialTrendsInFlightPromise === runPromise) {
@@ -1998,6 +2103,10 @@ async function getSocialHashtagTrends({ forceRefresh = false } = {}) {
   });
   if (!forceRefresh) {
     socialTrendsInFlightPromise = runPromise;
+  }
+  if (hasWarmStalePayload) {
+    runPromise.catch(() => {});
+    return socialCache.payload;
   }
   return runPromise;
 }
@@ -5598,6 +5707,9 @@ function getDualEngineTimelineResponse() {
         sampledPlatforms: latestSocialTelemetry.sampledPlatforms || [],
         sources: latestSocialTelemetry.sources || [],
         hashtags: (latestSocialTelemetry.hashtags || []).slice(0, 50),
+        themeBreakdown: latestSocialTelemetry.themeBreakdown || [],
+        platformBreakdown: latestSocialTelemetry.platformBreakdown || [],
+        recentPosts: latestSocialTelemetry.recentPosts || [],
         x: latestSocialTelemetry.x || null,
         youtube: latestSocialTelemetry.youtube || null
       }
@@ -13799,6 +13911,10 @@ if (process.argv.includes('--update-treasury-cache')) {
   server.listen(PORT, HOST, () => {
     console.log(`KUVHURA Observatory running on http://${HOST}:${PORT}`);
     if (epuService) epuService.start();
+    // Pre-warm live 5-platform social telemetry immediately at startup so dashboard loads instantaneously
+    getSocialHashtagTrends({ forceRefresh: false }).catch(err => {
+      console.warn(`Initial social telemetry warmup warning: ${err.message}`);
+    });
     const sheetsCfg = getTelemetrySheetsConfig();
     if (sheetsCfg.enabled && sheetsCfg.configured) {
       const scheduleSync = async () => {
@@ -13820,6 +13936,11 @@ if (process.argv.includes('--update-treasury-cache')) {
         console.warn(`Initial mineral/spatial warmup warning: ${err.message}`);
       });
     }, 1500).unref();
+    setInterval(() => {
+      getSocialHashtagTrends({ forceRefresh: false }).catch(err => {
+        console.warn(`Scheduled social telemetry refresh warning: ${err.message}`);
+      });
+    }, 5 * 60 * 1000).unref();
     setInterval(() => {
       const today = new Date().toISOString().slice(0, 10);
       const hasTodayPersisted = TELEMETRY_TIMELINE.some(
