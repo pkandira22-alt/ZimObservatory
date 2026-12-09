@@ -59,7 +59,10 @@ FEEDS = {
         "https://www.heraldonline.co.zw/category/business-weekly/feed/",
     ),
     "The Financial Gazette": ("https://fingaz.co.zw/feed/",),
-    "Zimbabwe Independent": ("https://theindependent.co.zw/feed/",),
+    "Zimbabwe Independent": (
+        "https://theindependent.co.zw/feed/",
+        "https://www.zimbabwe-independent.com/feed/",
+    ),
 }
 WP_JSON_BASE_URLS = {
     "NewsDay": "https://www.newsday.co.zw/wp-json/wp/v2/posts",
@@ -157,7 +160,7 @@ BING_FALLBACK_QUERIES = {
     "The Chronicle": "site:heraldonline.co.zw Chronicle",
     "NewsDay": "site:newsday.co.zw",
     "Daily News": "site:dailynews.co.zw",
-    "Business Weekly": 'site:heraldonline.co.zw "Business Reporter"',
+    "Business Weekly": '"Business Weekly" Zimbabwe',
     "The Financial Gazette": "site:fingaz.co.zw",
     "Zimbabwe Independent": "site:theindependent.co.zw OR site:zimbabwe-independent.com",
 }
@@ -443,10 +446,13 @@ def fetch_authorized_body(source, url, authorized_hosts, robots_cache=None):
     opener = urllib.request.build_opener(_RestrictedRedirect(outlet_hosts))
     robots_url = f"https://{parsed.hostname}/robots.txt"
     try:
-        rules = robots_cache.get(parsed.hostname) if robots_cache is not None else None
+        cached_rules = robots_cache.get(parsed.hostname) if robots_cache is not None else None
+        if cached_rules == "__cf_blocked__":
+            return None
+        rules = cached_rules
         if rules is None:
             request = urllib.request.Request(robots_url, headers={"User-Agent": USER_AGENT})
-            with opener.open(request, timeout=15) as response:
+            with opener.open(request, timeout=10) as response:
                 robots = response.read(500_001)
             if len(robots) > 500_000:
                 raise ValueError("robots.txt exceeds the size limit")
@@ -458,7 +464,7 @@ def fetch_authorized_body(source, url, authorized_hosts, robots_cache=None):
             logging.info("EPU full text excluded by robots.txt: %s", source)
             return None
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with opener.open(request, timeout=15) as response:
+        with opener.open(request, timeout=12) as response:
             content = response.read(2_000_001)
         if len(content) > 2_000_000:
             raise ValueError("Article exceeds the size limit")
@@ -476,7 +482,7 @@ def fetch_authorized_body(source, url, authorized_hosts, robots_cache=None):
             })
             if rules.can_fetch(USER_AGENT, wp_url):
                 wp_req = urllib.request.Request(wp_url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-                with opener.open(wp_req, timeout=15) as wp_resp:
+                with opener.open(wp_req, timeout=12) as wp_resp:
                     wp_raw = wp_resp.read(1_000_001)
                 if len(wp_raw) <= 1_000_000:
                     wp_posts = json.loads(wp_raw.decode("utf-8", errors="replace"))
@@ -485,6 +491,13 @@ def fetch_authorized_body(source, url, authorized_hosts, robots_cache=None):
                         wp_body = _strip_html_text(rendered)
                         if wp_body and not _is_js_wall_text(wp_body):
                             return wp_body
+        return None
+    except urllib.error.HTTPError as error:
+        if error.code in (401, 403) and robots_cache is not None and parsed.hostname:
+            robots_cache[parsed.hostname] = "__cf_blocked__"
+            logging.info("EPU host %s returned HTTP %s (Cloudflare/WAF); skipping further direct body fetches this run", parsed.hostname, error.code)
+        else:
+            logging.warning("EPU full text unavailable for %s: %s", source, error)
         return None
     except (OSError, ValueError, UnicodeError) as error:
         logging.warning("EPU full text unavailable for %s: %s", source, error)

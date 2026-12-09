@@ -3661,26 +3661,34 @@ async function fetchTruePdfDocument(pdfUrl, fallbackTitle = '') {
   }
 
   let pdfBytes = null;
-  try {
-    const resp = await fetch(safeUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-        'Accept': 'application/pdf,*/*;q=0.8'
-      },
-      signal: AbortSignal.timeout(15000)
-    });
-    if (resp.ok) {
-      const contentLen = Number(resp.headers.get('content-length') || 0);
-      if (contentLen > 6 * 1024 * 1024) {
-        return null;
+  const pdfUaCandidates = [
+    'KUVHURA-Observatory/1.0',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+  ];
+  for (const ua of pdfUaCandidates) {
+    try {
+      const resp = await fetch(safeUrl, {
+        headers: {
+          'User-Agent': ua,
+          'Accept': 'application/pdf,*/*;q=0.8'
+        },
+        signal: AbortSignal.timeout(15000)
+      });
+      if (resp.ok) {
+        const contentLen = Number(resp.headers.get('content-length') || 0);
+        if (contentLen > 6 * 1024 * 1024) {
+          return null;
+        }
+        const buf = Buffer.from(await resp.arrayBuffer());
+        if (buf.length > 16 && buf.length <= 6 * 1024 * 1024 && buf.subarray(0, 5).toString('latin1') === '%PDF-') {
+          pdfBytes = buf;
+          break;
+        }
       }
-      const buf = Buffer.from(await resp.arrayBuffer());
-      if (buf.length > 16 && buf.length <= 6 * 1024 * 1024 && buf.subarray(0, 5).toString('latin1') === '%PDF-') {
-        pdfBytes = buf;
-      }
+      if (resp.status !== 403) break;
+    } catch {
+      // Try alternate UA or fall back to proxy if direct download fails
     }
-  } catch {
-    // Fall back to proxy if direct download fails
   }
 
   if (!pdfBytes && (process.env.SCRAPER_API_KEY || '').trim()) {
@@ -4210,6 +4218,13 @@ async function fetchParliamentaryPolicyTrackerInternal() {
     return null;
   }
 
+  const hasExternalCfSolver = Boolean((process.env.SCRAPER_API_KEY || '').trim() || (process.env.FLARESOLVERR_URL || '').trim());
+  const skipPrimaryCfDuringCooldown = !hasPortalOverrides
+    && !hasExternalCfSolver
+    && process.env.PARLZIM_DISABLE_MIRROR_FALLBACK !== '1'
+    && typeof fetchHansardAndPolicyPortals._cfCooldownUntil === 'number'
+    && fetchHansardAndPolicyPortals._cfCooldownUntil > now;
+
   const results = await Promise.all(PARLZIM_PORTAL_SOURCES.map(async ({ category, url }) => {
     let primaryBlockedCf = false;
     let primaryHttpStatus = null;
@@ -4220,26 +4235,35 @@ async function fetchParliamentaryPolicyTrackerInternal() {
     let rawBody = null;
     let finalStatus = null;
 
-    try {
-      const response = await fetch(url, {
-        headers: browserHeaders,
-        signal: AbortSignal.timeout(6000)
-      });
-      const cfMitigated = (response.headers.get('cf-mitigated') || '').toLowerCase();
-      const serverHeader = (response.headers.get('server') || '').toLowerCase();
-      if (response.status === 403 && (cfMitigated === 'challenge' || serverHeader.includes('cloudflare'))) {
-        primaryBlockedCf = true;
-        primaryHttpStatus = 403;
-        primaryErrorMsg = 'Protected by Cloudflare challenge (HTTP 403).';
-      } else if (!response.ok) {
-        primaryHttpStatus = response.status;
-        primaryErrorMsg = `Portal returned HTTP ${response.status}.`;
-      } else {
-        rawBody = await response.text();
-        finalStatus = response.status;
+    if (skipPrimaryCfDuringCooldown && PARLZIM_FALLBACK_MIRRORS[category]) {
+      primaryBlockedCf = true;
+      primaryHttpStatus = 403;
+      primaryErrorMsg = 'Protected by Cloudflare challenge (HTTP 403; routed directly to verified mirror).';
+    } else {
+      try {
+        const response = await fetch(url, {
+          headers: browserHeaders,
+          signal: AbortSignal.timeout(6000)
+        });
+        const cfMitigated = (response.headers.get('cf-mitigated') || '').toLowerCase();
+        const serverHeader = (response.headers.get('server') || '').toLowerCase();
+        if (response.status === 403 && (cfMitigated === 'challenge' || serverHeader.includes('cloudflare'))) {
+          primaryBlockedCf = true;
+          primaryHttpStatus = 403;
+          primaryErrorMsg = 'Protected by Cloudflare challenge (HTTP 403).';
+          if (!hasPortalOverrides && !hasExternalCfSolver) {
+            fetchHansardAndPolicyPortals._cfCooldownUntil = Date.now() + 30 * 60 * 1000;
+          }
+        } else if (!response.ok) {
+          primaryHttpStatus = response.status;
+          primaryErrorMsg = `Portal returned HTTP ${response.status}.`;
+        } else {
+          rawBody = await response.text();
+          finalStatus = response.status;
+        }
+      } catch (error) {
+        primaryErrorMsg = error.message || 'Portal request failed.';
       }
-    } catch (error) {
-      primaryErrorMsg = error.message || 'Portal request failed.';
     }
 
     if (primaryErrorMsg && primaryHttpStatus === 403) {
@@ -4255,7 +4279,7 @@ async function fetchParliamentaryPolicyTrackerInternal() {
       const mirror = PARLZIM_FALLBACK_MIRRORS[category];
       try {
         const mResp = await fetch(mirror.url, {
-          headers: browserHeaders,
+          headers: { 'User-Agent': 'KUVHURA-Observatory/1.0', 'Accept': 'application/json, text/html, */*;q=0.8' },
           signal: AbortSignal.timeout(7000)
         });
         if (mResp.ok) {
@@ -4997,12 +5021,16 @@ async function runWithConcurrency(items, concurrency, worker) {
 
 async function fetchTreasuryJsonWithFallback(url, options = {}) {
   const { method = 'GET', body = null, timeoutMs = 12000 } = options;
-  const headers = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
-    'Accept': 'application/json',
-    ...(body ? { 'Content-Type': 'application/json' } : {})
-  };
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const uaCandidates = [
+    'KUVHURA-Observatory/1.0',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
+  ];
+  for (let attempt = 0; attempt < uaCandidates.length; attempt++) {
+    const headers = {
+      'User-Agent': uaCandidates[attempt],
+      'Accept': 'application/json',
+      ...(body ? { 'Content-Type': 'application/json' } : {})
+    };
     try {
       const resp = await fetch(url, {
         method,
@@ -5013,14 +5041,14 @@ async function fetchTreasuryJsonWithFallback(url, options = {}) {
       if (resp.ok) {
         return await resp.json();
       }
-      if (resp.status >= 400 && resp.status < 500 && resp.status !== 429) {
+      if (resp.status >= 400 && resp.status < 500 && resp.status !== 403 && resp.status !== 429) {
         break;
       }
     } catch {
       // Retry once on transient timeout/socket error
     }
     if (attempt === 0) {
-      await new Promise(resolve => setTimeout(resolve, 350));
+      await new Promise(resolve => setTimeout(resolve, 250));
     }
   }
   const apiKey = (process.env.SCRAPER_API_KEY || '').trim();
