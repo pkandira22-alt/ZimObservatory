@@ -67,7 +67,8 @@ jobs:
           git config user.name "KUVHURA Bot"
           git config user.email "bot@kuvhura.org"
           git config pull.rebase true
-          git add telemetry_cache.json treasury_cache.json daily_telemetry_snapshots.json
+          git add -f telemetry_cache.json
+          git add treasury_cache.json daily_telemetry_snapshots.json
           if ! git diff --cached --quiet; then
             git commit -m "chore: automated daily ParlZim, Treasury & telemetry snapshot update"
             git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}"
