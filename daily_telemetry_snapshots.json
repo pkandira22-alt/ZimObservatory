@@ -156,5 +156,89 @@
     "trajectory": "Rapid Degradation",
     "velocity_delta": -2.9,
     "stress_severity_index": 0.57677
+  },
+  {
+    "date": "2026-12-10",
+    "phi": 62.76,
+    "markov_crisis_prob": 24.53,
+    "state": "Stable Consolidation",
+    "social_volume": 999,
+    "engagement_score_proxy": 234,
+    "sampled_platforms": [
+      "Bluesky",
+      "Mastodon",
+      "Reddit",
+      "X",
+      "YouTube"
+    ],
+    "telemetry_source": "Node social telemetry (Bluesky, Mastodon, Reddit, X, YouTube)",
+    "calibration_version": "v2_2026_12_07",
+    "updated_at": "2026-12-10T22:21:26.979Z",
+    "hansard_friction": 52.59,
+    "treasury_friction": 50.6,
+    "structural_phi": 15.45,
+    "structural_phi_updated_at": "2026-12-10T22:21:37.560Z",
+    "tracked_topics": [
+      {
+        "topic": "Prisons And Correctional Services Bill",
+        "category": "Bill Digests",
+        "friction": 52.75
+      },
+      {
+        "topic": "Chapter 2:09 To Top Page",
+        "category": "Enacted Acts",
+        "friction": 52.7
+      },
+      {
+        "topic": "Statutory Provisions On Referendums For Constitutional Amendments In Zimbabwe",
+        "category": "Fact Sheets",
+        "friction": 52.4
+      },
+      {
+        "topic": "Private Voluntary Organisations Amendment Bill",
+        "category": "Bill Digests",
+        "friction": 51.34
+      },
+      {
+        "topic": "Persons With Disability Bill",
+        "category": "Bill Digests",
+        "friction": 51.27
+      },
+      {
+        "topic": "Thematic Committtee On Peace And Security",
+        "category": "Enacted Acts",
+        "friction": 50.76
+      },
+      {
+        "topic": "Chapter 2:07 To Top Page",
+        "category": "Enacted Acts",
+        "friction": 50.38
+      },
+      {
+        "topic": "The devolution fact sheet",
+        "category": "Fact Sheets",
+        "friction": 49.64
+      },
+      {
+        "topic": "Judicial Laws Amendment Bill",
+        "category": "Bill Digests",
+        "friction": 49.51
+      },
+      {
+        "topic": "Social protection in Zimbabwe",
+        "category": "Fact Sheets",
+        "friction": 48.92
+      }
+    ],
+    "macro_volatility_proxy": 15.48,
+    "fsi": 31.38,
+    "warning_level": "Latent Friction",
+    "persisted": true,
+    "data_mode": "live",
+    "data_source": "Node social telemetry (Bluesky, Mastodon, Reddit, X, YouTube)",
+    "granular_regime": "Balanced Institutional Equilibrium",
+    "trajectory": "Rapid Degradation",
+    "velocity_delta": -3.05,
+    "stress_severity_index": 0.5554199999999999
   }
 ]
