@@ -2856,6 +2856,7 @@ const HANSARD_ERROR_TTL_MS = 15 * 60 * 1000;
 let hansardCache = { expiresAt: 0, data: null };
 let hansardInFlightPromise = null;
 let timelineRefreshInFlightPromise = null;
+let parlzimCfCooldownUntil = 0;
 let latestTreasuryStatus = null;
 let treasuryCache = { expiresAt: 0, data: null };
 let treasuryInFlightPromise = null;
@@ -4334,8 +4335,7 @@ async function fetchParliamentaryPolicyTrackerInternal() {
   const skipPrimaryCfDuringCooldown = !hasPortalOverrides
     && !hasExternalCfSolver
     && process.env.PARLZIM_DISABLE_MIRROR_FALLBACK !== '1'
-    && typeof fetchHansardAndPolicyPortals._cfCooldownUntil === 'number'
-    && fetchHansardAndPolicyPortals._cfCooldownUntil > now;
+    && parlzimCfCooldownUntil > now;
 
   const results = await Promise.all(PARLZIM_PORTAL_SOURCES.map(async ({ category, url }) => {
     let primaryBlockedCf = false;
@@ -4364,7 +4364,7 @@ async function fetchParliamentaryPolicyTrackerInternal() {
           primaryHttpStatus = 403;
           primaryErrorMsg = 'Protected by Cloudflare challenge (HTTP 403).';
           if (!hasPortalOverrides && !hasExternalCfSolver) {
-            fetchHansardAndPolicyPortals._cfCooldownUntil = Date.now() + 30 * 60 * 1000;
+            parlzimCfCooldownUntil = Date.now() + 30 * 60 * 1000;
           }
         } else if (!response.ok) {
           primaryHttpStatus = response.status;
