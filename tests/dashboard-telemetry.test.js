@@ -1187,6 +1187,20 @@ test('buildExportNarrativeSections formats Pillars I-IV technical and layman bri
         status: 'online',
       },
     },
+    epu: {
+      updated_at: '2026-12-10T00:00:00Z',
+      methodology_version: 'bbd_zw_core_panel',
+      bbd_calibration: { baseline_status: 'fixed_base', baseline_locked: true },
+      series: [{
+        period: new Date().toISOString().slice(0, 7),
+        epu_value: 132.4,
+        epu_3m_ma: 127.1,
+        regime: 'Normal',
+        alert_flag: 'None',
+        sample_depth: 7,
+        core_panel_depth: 4,
+      }],
+    },
     coreModel: {
       parameters: {
         E: { value: 7.4, source: 'Live Empirical', drivers: ['Treasury F_treas 80.0'] },
@@ -1322,7 +1336,15 @@ test('buildExportNarrativeSections formats Pillars I-IV technical and layman bri
   assert.equal(tech.scope, 'full');
   assert.equal(tech.is_tech, true);
   assert.equal(tech.page1.paragraphs.length, 3);
-  assert.equal(tech.page1.pillarScorecard.length, 6);
+  assert.equal(tech.page1.pillarScorecard.length, 7);
+  assert.equal(tech.page8.epuMeta.isPartialMonth, true);
+  assert.equal(tech.page8.epuMeta.calibrationStatus, 'fixed_base');
+  assert.equal(tech.page8.epuMeta.baselineLocked, true);
+  assert.equal(tech.page8.epuSeriesRows[0].periodStatus, 'Partial');
+  assert.match(tech.page1.paragraphs[2], /not the official BBD series/);
+  assert.match(tech.page9.paragraphs[1], /analyst-assigned weights/);
+  assert.match(tech.page9.scenarioMatrix[0].scenario, /analyst-assigned weight/);
+  assert.match(tech.page9.thresholdMatrix[0].warningThreshold, /heuristic bands/);
   assert.equal(tech.page2.items.length, 1);
   assert.equal(tech.page2.praxisWithheld, true);
   const ypRow = tech.page2.coreModelRows.find(r => r.code === 'Yp');
@@ -1347,6 +1369,22 @@ test('buildExportNarrativeSections formats Pillars I-IV technical and layman bri
   const fallback = buildExportNarrativeSections(mockSnapshot, 'invalid_mode', { scope: 'bogus' });
   assert.equal(fallback.audience, 'layman');
   assert.equal(fallback.scope, 'full');
+});
+
+test('AI executive memo export is opt-in and visibly marked as unverified', () => {
+  const serverSrc = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  const helper = extract(serverSrc, 'function shouldIncludeAiExecutiveMemo(', "\napp.get('/api/export'");
+  const shouldIncludeAiExecutiveMemo = runInNewContext(`${helper}; shouldIncludeAiExecutiveMemo`, { String });
+  assert.equal(shouldIncludeAiExecutiveMemo(undefined), false);
+  assert.equal(shouldIncludeAiExecutiveMemo('0'), false);
+  assert.equal(shouldIncludeAiExecutiveMemo('1'), true);
+
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const aiBriefInput = html.match(/<input type="checkbox" id="export-ai-brief"[^>]*>/)?.[0];
+  assert.ok(aiBriefInput);
+  assert.doesNotMatch(aiBriefInput, /\bchecked\b/);
+  assert.match(html, /Optional AI Draft \(unverified\)/);
+  assert.match(serverSrc, /AI-generated draft; not independently fact-checked/);
 });
 
 test('export generators produce valid PDF, DOCX, and 8-tab Excel workbooks with formula-injection protection', async () => {
@@ -1422,6 +1460,10 @@ test('export generators produce valid PDF, DOCX, and 8-tab Excel workbooks with 
   }, 'technical', { scope: 'full' });
 
   briefing.page1.highlights = ['Unicode check: Φ, σ, Δ, ≥ and ≤'];
+  briefing.page8.epuSeriesRows = [{
+    period: '2026-12', epuValue: 132.4, epu3mMa: 127.1, regime: 'Normal',
+    alertFlag: 'None', sampleDepth: 7, corePanelDepth: 4, periodStatus: 'Partial',
+  }];
   briefing.page2.coreModelRows.push({
     code: 'Φ', label: 'Durability', value: 1, unit: 'ratio', status: 'active', lineage: 'Proxy',
     drivers: 'A detailed source description that must not be truncated at eighty characters and ends with COMPLETE SOURCE.',
@@ -1452,6 +1494,8 @@ test('export generators produce valid PDF, DOCX, and 8-tab Excel workbooks with 
   }
   const pdfText = pages.join(' ');
   assert.match(pdfText, /Unicode check: Φ, σ, Δ, ≥ and ≤/);
+  assert.match(pdfText, /KUVHURA BBD-Inspired EPU Estimate/);
+  assert.match(pdfText, /Partial/);
   assert.match(pdfText, /COMPLETE SOURCE/);
   assert.ok(pdfText.indexOf('5. Stochastic') < pdfText.indexOf('6. Policy Administration'));
   await pdfTask.destroy();

@@ -6946,10 +6946,10 @@ function computeLiveModelParameters({
   const coupledA = hasSurveyResponses ? round2(Number(surveyTelemetry.scores1to10.A)) : round2(clampRange(valAL * 1.1, 1.0, 10.0));
   const praxis = round2((coupledR * coupledA) / (valP + valI + valC));
   const regimeState = phi > 60
-    ? 'ENTRENCHED CAPTIVE HEGEMONY'
+    ? 'HIGH MODELLED DURABILITY'
     : phi > 25
-      ? 'CONTESTED EQUILIBRIUM / ATTRITION'
-      : 'PRE-RUPTURE / REGIME FRAGILITY';
+      ? 'INTERMEDIATE MODELLED DURABILITY'
+      : 'LOW MODELLED DURABILITY';
 
   const makeDriverMeta = (value, base, lineage, drivers) => ({
     value,
@@ -9058,12 +9058,12 @@ function buildVerifiedDepthBaselineRecords() {
       domain: 'macro_fiscal',
       value: 1.25,
       unit: 'pct',
-      period: '2026 Budget',
+      period: '2027 Budget Proposal (19 Nov 2026)',
       lineage: 'Measured Directly',
-      status: 'cached',
-      source_title: 'Ministry of Finance 2026 National Budget Statement',
-      source_url: 'https://www.zimtreasury.gov.zw/',
-      notes: 'Intermediated Money Transfer Tax reduced to 1.25% on ZiG transactions (1.75% on FX).',
+      status: 'proposed_not_enacted',
+      source_title: '2027 National Budget Statement; Finance Bill H.B. 14, 2026',
+      source_url: 'https://zimtreasury.co.zw/wp-content/uploads/2026/11/2027-National-Budget.pdf',
+      notes: 'Budget proposal: 1.25% on ZiG transactions and 1.75% on foreign-currency transactions, proposed to take effect 1 January 2027. Treat as a proposal until enacted.',
       updated_at: nowIso,
     },
     {
@@ -9072,27 +9072,26 @@ function buildVerifiedDepthBaselineRecords() {
       domain: 'macro_fiscal',
       value: 150.0,
       unit: 'usd',
-      period: '2026 Budget',
-      qoq_pct: 50.0,
+      period: '2027 Budget Proposal (19 Nov 2026)',
       lineage: 'Measured Directly',
-      status: 'cached',
-      source_title: 'Ministry of Finance 2026 National Budget Statement',
-      source_url: 'https://www.zimtreasury.gov.zw/',
-      notes: 'Raised from USD 100 to USD 150/month to cushion formal wage earners.',
+      status: 'proposed_not_enacted',
+      source_title: '2027 National Budget Statement; Finance Bill H.B. 14, 2026',
+      source_url: 'https://zimtreasury.co.zw/wp-content/uploads/2026/11/2027-National-Budget.pdf',
+      notes: 'Budget proposal: monthly PAYE tax-free threshold raised from USD 100 to USD 150, proposed to take effect 1 January 2027. Treat as a proposal until enacted.',
       updated_at: nowIso,
     },
     {
       id: 'rbz-policy-rate-anchor-2026',
       label: 'RBZ Bank Policy Rate Anchor',
       domain: 'macro_fiscal',
-      value: 35.0,
+      value: 25.0,
       unit: 'pct',
-      period: 'H2 2026',
+      period: '2026-11-27',
       lineage: 'Measured Directly',
-      status: 'cached',
-      source_title: 'Reserve Bank of Zimbabwe Monetary Policy Disclosures',
-      source_url: 'https://www.rbz.co.zw/',
-      notes: 'Tight liquidity stance maintained to anchor ZiG stability and curb parallel spread.',
+      status: 'effective',
+      source_title: 'RBZ Monetary Policy Committee Statement (27 November 2026)',
+      source_url: 'https://www.rbz.co.zw/documents/mps/2026/MPC_COMMUNIQUE_27_NOV_2026.pdf',
+      notes: 'Bank policy rate reduced from 27.5% to 25% with immediate effect on 27 November 2026.',
       updated_at: nowIso,
     },
     {
@@ -9411,11 +9410,11 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     coreModelRows.push({
       pillar: 'Pillar I · Regime Durability',
       code: 'Φ (Phi)',
-      label: 'Base Regime Durability Index',
+      label: 'Base Regime Durability Proxy',
       value: basePhi,
       unit: 'Ratio',
       lineage: 'Proxy / Estimate',
-      status: regimeState,
+      status: `Base Φ heuristic band: ${regimeState}`,
       drivers: 'Φ = (E * Pr * CL) / (AL * DB)',
     });
   }
@@ -9423,11 +9422,11 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     coreModelRows.push({
       pillar: 'Pillar I · Regime Durability',
       code: 'Φ_adj',
-      label: 'Adjusted Regime Durability Index',
+      label: 'Adjusted Regime Durability Proxy',
       value: adjustedPhi,
       unit: 'Ratio',
       lineage: 'Proxy / Estimate',
-      status: regimeState,
+      status: `Base Φ heuristic band: ${regimeState}`,
       drivers: 'Φ_adj = Φ * S_m (discounted for IEFR, RSR, CLP structural drag)',
     });
   }
@@ -9502,7 +9501,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   if (epu && (epu.available || typeof epu.latestIndex === 'number' || typeof epu.sample_index === 'number')) {
     const epuVal = fmtNum(epu.latestIndex ?? epu.sample_index ?? epu.index, 2);
     coreModelRows.push({
-      pillar: 'Pillar III · BBD EPU',
+      pillar: 'Pillar III · KUVHURA EPU Estimate',
       code: 'EPU_t',
       label: 'Zimbabwe BBD Economic Policy Uncertainty Index',
       value: epuVal,
@@ -9727,7 +9726,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
       layman: 'KUVHURA Observatory: Complete Executive Briefing (Pillars I–IV, Systemic Risk, Social, EPU & Strategy)',
     },
     systemic_social: {
-      tech: 'KUVHURA Observatory: Systemic Risk (Φ_bayes/Markov/FSI), 5-Platform Social, BBD EPU & Forecasts Audit',
+      tech: 'KUVHURA Observatory: Systemic Risk (Φ_bayes/Markov/FSI), 5-Platform Social, KUVHURA EPU Estimate & Forecasts Audit',
       layman: 'KUVHURA Observatory: Systemic Risk, 5-Platform Social Discourse, EPU & Strategic Outlook Briefing',
     },
     policy_admin: {
@@ -9743,7 +9742,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
 
   const scopeLabels = {
     full: 'Complete Full Observatory (Pillars I–IV, Systemic Risk, 5-Platform Social, EPU, Forecasts & Codebook)',
-    systemic_social: 'Systemic Risk Trajectory, 5-Platform Social Pulse, BBD EPU, Forecasts & Strategy',
+    systemic_social: 'Systemic Risk Trajectory, 5-Platform Social Pulse, KUVHURA EPU Estimate, Forecasts & Strategy',
     policy_admin: 'Pillar IV Policy Administration, 4W & Named Problems',
     core_models: 'Pillars I–III Core Models, Extractive & Spatial',
   };
@@ -9751,7 +9750,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     ? `Snapshot Timestamp: ${updated} | Mode: Technical & Methodological Audit | Scope: ${scopeLabels[scope]}`
     : `Snapshot Timestamp: ${updated} | Mode: Plain-Language Executive Briefing | Scope: ${scopeLabels[scope]}`;
 
-  // --- Full-Observatory Live Subsystems (Systemic Risk, 5-Platform Social, BBD EPU, Forecasts, Extraction & Oversight) ---
+  // --- Full-Observatory Live Subsystems (Systemic Risk, 5-Platform Social, EPU Estimate, Forecasts, Extraction & Oversight) ---
   const timelineObj = snapshot?.timeline && typeof snapshot.timeline === 'object' ? snapshot.timeline : null;
   const timelineSeries = Array.isArray(timelineObj?.timeline) ? timelineObj.timeline : [];
   const latestTimeline = timelineSeries.length ? timelineSeries[timelineSeries.length - 1] : null;
@@ -9828,12 +9827,17 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
         regime: row.regime || 'Normal',
         alertFlag: row.alert_flag || 'None',
         sampleDepth: row.sample_depth ?? null,
+        corePanelDepth: row.core_panel_depth ?? null,
+        periodStatus: row.period === new Date().toISOString().slice(0, 7) ? 'Partial' : 'Monthly',
       }))
     : [];
   const epuMeasuredRows = epuSeriesRows.filter(row => typeof row.epuValue === 'number' && Number.isFinite(row.epuValue));
   const latestEpuRow = epuMeasuredRows.length
     ? epuMeasuredRows[epuMeasuredRows.length - 1]
     : (epuSeriesRows.length ? epuSeriesRows[epuSeriesRows.length - 1] : null);
+  const epuCalibrationStatus = epuObj?.bbd_calibration?.baseline_status || epuObj?.calibration_status || 'unknown';
+  const epuBaselineLocked = epuObj?.bbd_calibration?.baseline_locked ?? null;
+  const epuIsPartialMonth = Boolean(latestEpuRow?.period === new Date().toISOString().slice(0, 7));
   const prevEpuRow = epuMeasuredRows.length >= 2 ? epuMeasuredRows[epuMeasuredRows.length - 2] : null;
   const epuMomChange = latestEpuRow && prevEpuRow && typeof latestEpuRow.epuValue === 'number' && typeof prevEpuRow.epuValue === 'number'
     ? Number((latestEpuRow.epuValue - prevEpuRow.epuValue).toFixed(2))
@@ -9928,7 +9932,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
       metric: 'Base / Adjusted Regime Durability (Φ / Φ_adj)',
       value: basePhi !== null ? `${basePhi}${adjustedPhi !== null ? ` / ${adjustedPhi}` : ''}` : 'N/A',
       unit: 'Ratio',
-      status: regimeState,
+      status: `Base Φ heuristic band: ${regimeState}`,
       lineage: 'Proxy / Estimate',
     },
     {
@@ -9979,7 +9983,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   if (timelineRows.length > 0) {
     pillarScorecard.push({
       pillar: 'Systemic Risk · Dual Engine',
-      metric: 'Bayesian Φ_bayes, Markov Crisis % & FSI',
+      metric: 'Bayesian Φ_bayes, Markov Model Output & FSI',
       value: `Φ_bayes=${phiBayesVal ?? 'N/A'} | Crisis=${markovCrisisProb !== null ? `${markovCrisisProb}%` : 'N/A'} | FSI=${fsiScore ?? 'N/A'}`,
       unit: 'index / %',
       status: `${latestTimeline?.state || 'Tracked'} (7d Δ: ${phiBayes7dDelta !== null ? `${phiBayes7dDelta >= 0 ? '+' : ''}${phiBayes7dDelta}` : 'N/A'})`,
@@ -9998,11 +10002,11 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   }
   if (latestEpuRow) {
     pillarScorecard.push({
-      pillar: 'Macro Uncertainty · BBD EPU',
-      metric: 'Baker-Bloom-Davis Zimbabwe EPU Index',
+      pillar: 'Macro Uncertainty · KUVHURA EPU Estimate',
+      metric: 'KUVHURA Zimbabwe EPU Estimate (BBD-inspired)',
       value: `${latestEpuRow.epuValue ?? 'N/A'} (3m MA: ${latestEpuRow.epu3mMa ?? 'N/A'})`,
       unit: 'index (base 100)',
-      status: `${latestEpuRow.period} · Regime: ${latestEpuRow.regime} (${latestEpuRow.alertFlag})`,
+      status: `${latestEpuRow.period} · ${epuIsPartialMonth ? 'provisional partial month' : 'monthly'} · ${latestEpuRow.regime} (${latestEpuRow.alertFlag})`,
       lineage: 'Proxy / Estimate',
     });
   }
@@ -10019,39 +10023,39 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   }
 
   const liveSynthesisTail = hasLiveFullObservatory
-    ? ` Live full-observatory feeds add ${timelineRows.length}-day Systemic Risk tracking (Φ_bayes = ${phiBayesVal ?? 'N/A'}, Markov Crisis = ${markovCrisisProb !== null ? `${markovCrisisProb}%` : 'N/A'}, FSI = ${fsiScore ?? 'N/A'}), ${socialObj?.scannedPosts ?? 0} live social posts across ${socialPlatforms.length} platforms, BBD Zimbabwe EPU (${latestEpuRow?.epuValue ?? 'N/A'} in ${latestEpuRow?.period || 'latest'}), and ${forecastRows.length} out-of-sample forecast holdout series.`
+    ? ` Live full-observatory feeds add ${timelineRows.length}-day Systemic Risk tracking (Φ_bayes = ${phiBayesVal ?? 'N/A'}, Markov model output = ${markovCrisisProb !== null ? `${markovCrisisProb}%` : 'N/A'}, FSI = ${fsiScore ?? 'N/A'}), ${socialObj?.scannedPosts ?? 0} sampled social posts across ${socialPlatforms.length} platforms, KUVHURA's BBD-inspired EPU estimate (${latestEpuRow?.epuValue ?? 'N/A'} in ${latestEpuRow?.period || 'latest'}${epuIsPartialMonth ? ', provisional partial month' : ''}), and ${forecastRows.length} out-of-sample forecast holdout series.`
     : '';
 
   const p1Paragraphs = [
     `This comprehensive KUVHURA Observatory briefing synthesizes Pillars I–IV across ${records.length} audited empirical telemetry records (${directCount} Measured Directly, ${proxyCount} Proxy / Estimate, ${bucketCount} Conceptual / Analytical Bucket), live Regime Durability (Φ) and Realized Praxis (Yp) parameters, 10-province structural predictors (IEFR, RSR, CLP), and Pillar IV Policy Administration surveillance covering ${paSummary.ministryCount || 22} Zimbabwe Ministries (${paSummary.trackedSignals} tracked statutory and policy signals).${liveSynthesisTail}`,
     isTech
-      ? 'Core Analytical Finding — Multi-Tier Divergence & System Dynamics: Headline national indices conceal simultaneous sectoral, provincial, social-discourse, and ministerial asymmetries. Extractive divergence (ZIMSTAT IMP quarterly contractions alongside gold resilience) interacts with Bayesian systemic risk dynamics (Φ_bayes, Markov crisis transition probabilities, Hansard F_parl, Treasury F_treas), BBD EPU uncertainty spikes, and 4-cluster administrative friction (Governance/Law, Fiscal/Economic, Social Services, Infrastructure/Resources), where directive surges (|z| >= 1.5σ, Loop R1) and service delivery bottlenecks (R2) are audited alongside deterministic empirical problem naming without generative hallucination.'
-      : 'Key Takeaway — Divergence Across Mines, Provinces, Social Discourse, and Ministries: National averages hide what is happening on the ground. Mining sub-sectors, rural districts, parliamentary debates, economic uncertainty (EPU), and 5-platform public conversations are moving in sharply different directions while Zimbabwe’s 22 Cabinet ministries face uneven fiscal and service-delivery strain. KUVHURA integrates all of these signals into one verifiable, early-warning strategic picture rather than guesswork.',
+      ? 'Core Analytical Finding — Multi-Tier Signals: Headline indices and administrative counts describe different systems; they do not establish causal links. Extractive output, Bayesian and Markov model results, news-frequency estimates, and policy-administration signals are compared descriptively. Model outputs, alert bands, and scenario triggers are heuristic monitoring aids, not independently validated forecasts or causal estimates.'
+      : 'Key Takeaway — Comparing Different Signals: Mining, provincial, policy, and public-discourse records measure different aspects of conditions. KUVHURA presents them side by side for monitoring; the combined indicators do not establish causal relationships or predict political outcomes.',
     isTech
-      ? `Epistemic Discipline & Honest Null Boundaries: Every metric carries an explicit provenance tag ([Measured Directly], [Proxy / Estimate], [Conceptual / Analytical Bucket], or [Reporting Blind Spot (Null Preserved)]). Statutory reporting gaps—including ${paSummary.missingDataCount} active blind spots across Treasury devolution transfers and OAG local-authority compliance (Delay Loop D1)—are preserved as null rather than imputed. Field survey outputs enforce a strict n >= 5 threshold (${praxisWithheld ? `currently withheld at n=${surveyCount}` : `n=${surveyCount} verified responses`}), and private whistleblower dossiers are strictly excluded from all exports.`
-      : `Honest Data Boundaries & Privacy Protection: Every number in this briefing is tagged so readers can distinguish official statistics from derived proxies and reporting blind spots. Whenever official agencies have not published a figure—such as Treasury devolution transfers, OAG local council compliance (${paSummary.missingDataCount} active blind spots), or rural site extraction—KUVHURA records that gap honestly instead of fabricating estimates. Survey-driven praxis metrics require at least 5 verified responses, and private whistleblower reports are never exported.`,
+      ? `Epistemic Discipline & Honest Null Boundaries: Metrics carry provenance tags ([Measured Directly], [Proxy / Estimate], [Conceptual / Analytical Bucket], or [Reporting Blind Spot (Null Preserved)]). ${paSummary.missingDataCount} reporting fields were absent from the ingested structured data; this does not establish that the information was never published. Survey outputs enforce n >= 5 (${praxisWithheld ? `currently withheld at n=${surveyCount}` : `n=${surveyCount} responses`}); proxy-derived Yp is not a measured citizen-efficiency rate. Model bands, scenario weights, and causal explanations are analyst-defined and not independently validated. EPU is a KUVHURA BBD-inspired estimate, not the official BBD series${epuIsPartialMonth ? '; the current month is incomplete and provisional' : ''} (baseline: ${epuCalibrationStatus}, locked: ${epuBaselineLocked ?? 'unknown'}).`
+      : `Honest Data Boundaries & Privacy Protection: Figures are tagged as official observations, derived proxies, or data not present in the ingested snapshot. A missing field does not prove that the information was never published. Survey-driven praxis outputs require at least 5 verified responses; without them, Yp is a model-derived proxy, not a measured citizen-efficiency rate. Model bands and scenario weights are illustrative, not validated forecasts. The EPU is KUVHURA's BBD-inspired estimate, not the official BBD series${epuIsPartialMonth ? '; its current-month reading is incomplete and provisional' : ''}.`,
   ];
 
   const p1Highlights = [
     `Total Audited Telemetry: ${records.length} records (${directCount} Direct, ${proxyCount} Proxy/Estimate, ${bucketCount} Analytical Buckets, ${flaggedCount} audit flags).`,
-    `Pillars I & II Models: Base Φ = ${basePhi ?? 'N/A'} (Adjusted Φ_adj = ${adjustedPhi ?? 'N/A'}, State: ${regimeState}); Realized Praxis Yp = ${praxisWithheld ? `Withheld [Survey n=${surveyCount} < 5]` : (praxisPct !== null ? `${praxisPct}%` : 'N/A')}.`,
-    `Pillar IV Policy Administration: ${paSummary.trackedSignals} statutory/policy signals across ${paSummary.activeMinistries}/${paSummary.ministryCount || 22} active ministries; ${paSummary.anomalyCount} surge anomalies (≥${paSummary.zThreshold}σ); ${paSummary.missingDataCount} statutory blind spots; Friction Regime: ${paSummary.frictionRegime}.`,
+    `Pillars I & II Models: Base Φ = ${basePhi ?? 'N/A'} (Adjusted Φ_adj = ${adjustedPhi ?? 'N/A'}, heuristic band: ${regimeState}); Yp = ${praxisWithheld ? `Withheld [Survey n=${surveyCount} < 5]` : `${praxisPct ?? 'N/A'}% (${praxisSource}; proxy unless survey-based)`}.`,
+    `Pillar IV Policy Administration: ${paSummary.trackedSignals} statutory/policy signals across ${paSummary.activeMinistries}/${paSummary.ministryCount || 22} active ministries; ${paSummary.anomalyCount} configured surge flags (≥${paSummary.zThreshold}σ); ${paSummary.missingDataCount} fields absent from the ingested snapshot; Friction Regime: ${paSummary.frictionRegime}.`,
     `Deterministic Problem Naming (${namedMethod}): ${nationalNamedCount} Tier 1 National problems and ${Math.max(0, namedProblems.length - nationalNamedCount)} Tier 2 Ministry problems grounded strictly in empirical evidence.`,
     `Spatial & Stochastic Coverage: ${provincialRows.length} Zimbabwe provinces scored (IEFR, RSR, CLP), ${Object.keys(streams).length} stochastic dispersion streams, and ${codebookAbbreviations.length} Codebook abbreviations/symbols defined.`,
   ];
   if (timelineRows.length > 0) {
-    p1Highlights.push(`Systemic Risk Trajectory (${timelineRows.length}d): Φ_bayes = ${phiBayesVal ?? 'N/A'} (7d Δ: ${phiBayes7dDelta ?? 'N/A'}, 30d Δ: ${phiBayes30dDelta ?? 'N/A'}), Markov Crisis Probability = ${markovCrisisProb ?? 'N/A'}%, FSI = ${fsiScore ?? 'N/A'}, Hansard F_parl = ${timelineObj?.hansardStatus?.score ?? oversight?.parliament?.score ?? 'N/A'}, Treasury F_treas = ${timelineObj?.treasuryStatus?.score ?? oversight?.treasury?.score ?? 'N/A'}.`);
+    p1Highlights.push(`Systemic Risk Model Outputs (${timelineRows.length}d): Φ_bayes = ${phiBayesVal ?? 'N/A'} (7d Δ: ${phiBayes7dDelta ?? 'N/A'}, 30d Δ: ${phiBayes30dDelta ?? 'N/A'}), Markov model output = ${markovCrisisProb ?? 'N/A'}%, FSI = ${fsiScore ?? 'N/A'}, Hansard F_parl = ${timelineObj?.hansardStatus?.score ?? oversight?.parliament?.score ?? 'N/A'}, Treasury F_treas = ${timelineObj?.treasuryStatus?.score ?? oversight?.treasury?.score ?? 'N/A'}.`);
   }
   if (socialObj) {
     const topTagStr = socialHashtags.slice(0, 3).map(h => `${h.tag} (${h.mentions})`).join(', ');
     p1Highlights.push(`5-Platform Social Pulse: ${socialObj.scannedPosts ?? 0} live posts sampled across ${socialPlatforms.map(p => `${p.platform} (${p.count})`).join(', ') || 'active feeds'}${topTagStr ? `; top hashtags: ${topTagStr}` : ''}.`);
   }
   if (latestEpuRow || forecastRows.length > 0) {
-    p1Highlights.push(`BBD EPU & Out-of-Sample Forecasts: Latest EPU (${latestEpuRow?.period || 'N/A'}) = ${latestEpuRow?.epuValue ?? 'N/A'} (${latestEpuRow?.regime || 'N/A'}); ${forecastRows.length} holdout backtest targets evaluated with honest naive-baseline comparisons.`);
+    p1Highlights.push(`KUVHURA BBD-Inspired EPU Estimate & Forecasts: Latest estimate (${latestEpuRow?.period || 'N/A'}) = ${latestEpuRow?.epuValue ?? 'N/A'} (${latestEpuRow?.regime || 'N/A'}${epuIsPartialMonth ? ', provisional partial month' : ''}); it is not the official BBD series. ${forecastRows.length} holdout targets are compared with naive baselines.`);
   }
 
   const p2Intro = isTech
-    ? 'Integrates Pillar I Regime Durability (Φ = [E * Pr * CL] / [AL * DB], Φ_adj = Φ * S_m), Pillar II Realized Praxis (Yp = [R * A] / [P + I + C] with n >= 5 gate), macroeconomic baselines, BBD EPU, and sectoral ZIMSTAT Index of Mineral Production (IMP) QoQ/YoY decomposition.'
+    ? 'Integrates Pillar I model proxy (Φ = [E * Pr * CL] / [AL * DB], Φ_adj = Φ * S_m), Pillar II praxis proxy or survey-based Yp ([R * A] / [P + I + C], n >= 5 gate), macroeconomic baselines, KUVHURA’s BBD-inspired EPU estimate, and ZIMSTAT Index of Mineral Production (IMP) QoQ/YoY decomposition.'
     : "Combines KUVHURA's core political-economy models (Regime Durability and Citizen Praxis) with macroeconomic baselines and Zimbabwe's mining sector performance across gold, platinum, diamonds, and base metals.";
 
   const p3Intro = isTech
@@ -10075,55 +10079,57 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     : `Quick Reference Guide (${codebookVersion}): Plain-language definitions for all ${codebookAbbreviations.length} symbols, indices, loops, and Zimbabwean institutional abbreviations used across KUVHURA Observatory reports and workbooks.`;
 
   const p8Intro = isTech
-    ? 'Integrates KUVHURA’s live longitudinal Dual-Engine Systemic Risk series (Bayesian Φ_bayes, Markov 2-state crisis transition probabilities, Fragile States Index, Hansard parliamentary friction F_parl, Treasury fiscal friction F_treas), 5-Platform Social Media Discourse (Bluesky, X, YouTube, Mastodon, Reddit), Baker-Bloom-Davis Zimbabwe EPU monthly series, Out-of-Sample Holdout Forecast MAE benchmarks, and live Extraction/OAG/Hotspot registries.'
-    : 'Brings together KUVHURA’s real-time systemic risk trajectory, live public conversations across 5 social media platforms, Zimbabwe Economic Policy Uncertainty (EPU) trends, out-of-sample forecast accuracy checks, and resource-extraction & audit-oversight alerts in one unified briefing section.';
+    ? 'Integrates KUVHURA’s live longitudinal Dual-Engine model series, 5-platform public-discourse sample, KUVHURA’s BBD-inspired local EPU estimate, out-of-sample forecast benchmarks, and extraction/OAG/hotspot registries. Model probabilities and alert bands are not validated forecasts.'
+    : 'Brings together systemic-risk model outputs, sampled public conversations, KUVHURA’s BBD-inspired local EPU estimate, forecast checks, and resource-extraction and audit-oversight records. These indicators do not establish causal relationships.';
 
   // --- Page 9: Cross-Model Strategic Synthesis, Early-Warning Thresholds & Countermeasures ---
   const thresholdMatrix = [
     {
       metric: 'Base Regime Durability (Φ)',
       current: basePhi !== null ? String(basePhi) : 'N/A',
-      warningThreshold: '< 1.00 (Fragility Crossing) / > 1.80 (Consolidation)',
-      status: basePhi === null ? 'Unavailable' : (basePhi < 1.0 ? 'CRITICAL FRAGILITY' : (basePhi < 1.35 ? 'ELEVATED WATCH' : 'CONTAINED / CONSOLIDATED')),
+      warningThreshold: '< 25 low / 25–60 intermediate / > 60 high modelled durability (heuristic bands; not calibrated transition thresholds)',
+      status: basePhi === null ? 'Unavailable' : regimeState,
       implication: isTech
-        ? 'Measures structural equilibrium ratio [E * Pr * CL] / [AL * DB]; divergence from Φ_adj captures spatial extraction/securitization drag.'
-        : 'Shows whether state resilience outweighs economic and accountability pressure.',
+        ? 'Proxy ratio [E * Pr * CL] / [AL * DB]. The model-defined bands are descriptive heuristics, not validated probabilities or forecasts of regime survival or rupture.'
+        : 'A modelled proxy, not a probability or forecast. Its descriptive bands have not been independently validated.',
     },
     {
-      metric: 'Bayesian Systemic Risk (Φ_bayes) & Markov Crisis %',
-      current: phiBayesVal !== null ? `Φ_bayes=${phiBayesVal} | Crisis=${markovCrisisProb ?? 'N/A'}%` : 'Feed Standby',
-      warningThreshold: 'Markov Crisis ≥ 35% (Watch) / ≥ 60% (Acute Regime Shift)',
-      status: markovCrisisProb === null ? 'Standby' : (markovCrisisProb >= 60 ? 'ACUTE SHIFT RISK' : (markovCrisisProb >= 35 ? 'ELEVATED WATCH' : 'BASELINE')),
+      metric: 'Bayesian Systemic Risk (Φ_bayes) & Markov Model Output',
+      current: phiBayesVal !== null ? `Φ_bayes=${phiBayesVal} | Markov output=${markovCrisisProb ?? 'N/A'}%` : 'Feed Standby',
+      warningThreshold: 'Markov model output ≥ 35% (watch threshold only) / ≥ 60% (higher watch threshold; neither is a validated forecast)',
+      status: markovCrisisProb === null ? 'Standby' : (markovCrisisProb >= 60 ? 'HIGH MODEL WATCH BAND' : (markovCrisisProb >= 35 ? 'WATCH BAND CROSSED' : 'BELOW WATCH BAND')),
       implication: isTech
-        ? 'Combines FSI prior, Hansard F_parl, Treasury F_treas, and social-volume posterior into a rolling regime-transition probability.'
-        : 'Tracks whether short-term parliamentary, fiscal, and social pressures are tipping into crisis mode.',
+        ? 'A model-generated monitoring score based on selected inputs; the thresholds are not validated predictors of an actual regime transition.'
+        : 'A model output for monitoring selected signals; crossing a threshold does not establish that a crisis or regime transition is imminent.',
     },
     {
       metric: 'Pillar IV Administrative Friction & Surge Anomalies',
       current: `${paSummary.frictionRegime} (Score: ${paSummary.frictionScore ?? 'N/A'}, ${paSummary.anomalyCount} anomalies)`,
-      warningThreshold: '|z| ≥ 1.5σ Ministry Surge or Friction Score ≥ 60',
-      status: paSummary.anomalyCount > 0 || (paSummary.frictionScore ?? 0) >= 60 ? 'SURGE / STRESS ACTIVE' : 'CONTAINED',
+      warningThreshold: 'Configured |z| ≥ 1.5σ signal flag or heuristic friction score ≥ 60',
+      status: paSummary.anomalyCount > 0 || (paSummary.frictionScore ?? 0) >= 60 ? 'RULE-BASED FLAG ACTIVE' : 'BELOW RULE THRESHOLD',
       implication: isTech
-        ? 'Detects reinforcing directive surges (Loop R1), service-delivery bottlenecks (R2), and statutory reporting omissions (D1).'
-        : 'Flags Cabinet ministries facing unusual bursts of decrees, bills, or service-delivery breakdowns.',
+        ? 'Applies configured statistical rules to directive counts and ingested fields; flags are signals for review, not proof of causal loops or statutory omissions.'
+        : 'Applies configured rules to ministry signal counts and missing ingested fields; flags require verification.',
     },
     {
-      metric: 'Baker-Bloom-Davis Zimbabwe EPU',
+      metric: 'KUVHURA Zimbabwe EPU Estimate (BBD-inspired)',
       current: latestEpuRow ? `${latestEpuRow.epuValue ?? 'N/A'} (${latestEpuRow.period})` : 'Standby',
-      warningThreshold: 'EPU ≥ 150 (Elevated Uncertainty) / ≥ 220 (Acute Policy Shock)',
-      status: !latestEpuRow || latestEpuRow.epuValue === null ? 'Standby' : (latestEpuRow.epuValue >= 220 ? 'ACUTE SHOCK' : (latestEpuRow.epuValue >= 150 ? 'ELEVATED' : 'NORMAL')),
+      warningThreshold: 'KUVHURA heuristic alert bands only; not official BBD thresholds',
+      status: !latestEpuRow || latestEpuRow.epuValue === null
+        ? 'Standby'
+        : `${latestEpuRow.epuValue >= 220 ? 'HIGH ALERT' : (latestEpuRow.epuValue >= 150 ? 'ELEVATED ALERT' : 'BELOW ALERT BAND')}${epuIsPartialMonth ? ' · PROVISIONAL PARTIAL MONTH' : ''}`,
       implication: isTech
-        ? 'Quantifies newspaper/policy uncertainty intensity across fiscal, monetary/ZWG, trade, and regulatory channels.'
-        : 'Measures how sharply policy uncertainty is rising in business and public news coverage.',
+        ? `KUVHURA's BBD-inspired newspaper-frequency estimate, not an official Baker-Bloom-Davis Zimbabwe series. Bands are heuristic; calibration: ${epuCalibrationStatus}; baseline locked: ${epuBaselineLocked ?? 'unknown'}; active outlets: ${latestEpuRow?.sampleDepth ?? 'N/A'}; core-panel outlets: ${latestEpuRow?.corePanelDepth ?? 'N/A'}; partial month: ${epuIsPartialMonth ? 'yes' : 'no'}.`
+        : `A KUVHURA news-frequency estimate, not an official BBD Zimbabwe index. Alert bands are heuristic${epuIsPartialMonth ? '; the current month is incomplete and provisional' : ''}.`,
     },
     {
       metric: 'Statutory Reporting Blind Spots & Survey n>=5 Gate',
       current: `${paSummary.missingDataCount} blind spots | Survey n=${surveyCount}`,
-      warningThreshold: 'Any Mandatory Statutory Omission > 0 or Survey n < 5',
+      warningThreshold: 'Any required field absent from ingested structured data or Survey n < 5',
       status: paSummary.missingDataCount > 0 || praxisWithheld ? 'TRANSPARENCY / SAMPLE GAP' : 'VERIFIED',
       implication: isTech
-        ? 'Enforces zero-imputation epistemic integrity: missing Treasury/OAG disclosures remain null, and Yp survey blending pauses below n=5.'
-        : 'Highlights missing official disclosures and protects survey accuracy until at least 5 verified responses arrive.',
+        ? 'Missing Treasury/OAG fields remain null; absence from the ingested snapshot does not establish non-publication. Yp survey blending pauses below n=5.'
+        : 'Shows which records are missing from the ingested snapshot; it does not prove they were unpublished. Survey blending requires at least 5 responses.',
     },
   ];
 
@@ -10138,8 +10144,8 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
       action: isTech
         ? 'Publish machine-readable quarterly devolution disbursements and municipal OAG compliance ledgers to close active Delay Loop D1 blind spots.'
         : 'Publish clear quarterly reports on local council funds and Auditor-General compliance so citizens and Parliament can track every dollar.',
-      expectedEffect: 'Reduces F_treas opacity risk, lowers EPU fiscal channel volatility, and resolves Null-Preserved reporting gaps.',
-      evidenceAnchor: `${paSummary.missingDataCount} active statutory blind spots; Treasury F_treas = ${oversight?.treasury?.score ?? 'N/A'}.`,
+      expectedEffect: 'Intended to improve disclosure and make reporting gaps measurable; effects on F_treas, EPU, or accountability require evaluation.',
+      evidenceAnchor: `${paSummary.missingDataCount} fields absent from the structured snapshot; Treasury F_treas = ${oversight?.treasury?.score ?? 'N/A'}.`,
     },
     {
       priority: 'P1 · Immediate',
@@ -10148,7 +10154,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
       action: isTech
         ? 'Institute pre-gazette regulatory impact assessments and 30-day statutory consultation windows for ministries exhibiting ≥1.5σ directive surges.'
         : 'Require clear public notice and impact checks before ministries issue rapid waves of Statutory Instruments or directives.',
-      expectedEffect: 'Dampens Reinforcing Loop R1 regulatory whiplash and lowers administrative friction across 4 sector clusters.',
+      expectedEffect: 'Intended to improve notice and impact assessment; any change in measured administrative friction should be evaluated.',
       evidenceAnchor: `${paSummary.anomalyCount} ministry surge anomalies; ${nationalNamedCount} Tier 1 Named Problems.`,
     },
     {
@@ -10158,7 +10164,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
       action: isTech
         ? `Target beneficial-ownership disclosure, gold/mineral royalty reconciliation, and localized environmental auditing in high-IEFR corridors${topProvinceByIefr ? ` led by ${topProvinceByIefr.name} (IEFR=${topProvinceByIefr.iefr})` : ''}.`
         : `Strengthen transparent mineral-royalty tracking and community oversight in the highest-pressure mining provinces${topProvinceByIefr ? `, starting with ${topProvinceByIefr.name}` : ''}.`,
-      expectedEffect: 'Narrows the Φ vs Φ_adj spatial gap and cushions rural livelihoods against extractive volatility.',
+      expectedEffect: 'Intended to improve extraction oversight; effects on modelled Φ divergence and household livelihoods require evaluation.',
       evidenceAnchor: `${provincialRows.length} provinces scored; ${extractionRows.length} extraction reports & ${riskHotspotRows.length} risk hotspots tracked.`,
     },
     {
@@ -10168,18 +10174,18 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
       action: isTech
         ? `Cross-verify live 5-platform discourse spikes${topSocialTheme ? ` (lead theme: ${topSocialTheme.theme})` : ''} against Hansard committee transcripts and expand verified field-survey coverage beyond the n>=5 epistemic gate.`
         : `Pair real-time social media trend alerts${topSocialTheme ? ` (currently led by ${topSocialTheme.theme})` : ''} with verified ground surveys and parliamentary records before escalating policy responses.`,
-      expectedEffect: 'Improves out-of-sample forecast calibration and unlocks verified Citizen Praxis (Yp) readings.',
+      expectedEffect: 'Intended to improve signal verification and survey coverage; forecast calibration and survey-based Yp require subsequent measurement.',
       evidenceAnchor: `${socialObj?.scannedPosts ?? 0} live social posts; Survey n=${surveyCount}; ${forecastRows.length} forecast backtest targets.`,
     },
   ];
 
   const p9Paragraphs = [
     isTech
-      ? `Cross-Model Triangulation Synthesis: Comparing structural equilibrium (Core Φ = ${basePhi ?? 'N/A'}, spatially adjusted Φ_adj = ${adjustedPhi ?? 'N/A'}) against the live Bayesian longitudinal engine (Φ_bayes = ${phiBayesVal ?? 'N/A'}, Markov Crisis Probability = ${markovCrisisProb !== null ? `${markovCrisisProb}%` : 'N/A'}), Pillar IV Administrative Friction (${paSummary.frictionRegime}, ${paSummary.anomalyCount} anomalies), and BBD EPU (${latestEpuRow?.epuValue ?? 'N/A'}) reveals whether macro-institutional stability is genuinely reinforced at provincial and ministerial layers or masked by delay loops (D1) and reporting blind spots (${paSummary.missingDataCount}).`
-      : `Big-Picture Strategic Synthesis: Putting all KUVHURA Observatory systems side by side—Core Regime Durability (${basePhi ?? 'N/A'}), live Systemic Risk (${phiBayesVal ?? 'N/A'}), Economic Policy Uncertainty (${latestEpuRow?.epuValue ?? 'N/A'}), 5-Platform Social Pulse (${socialObj?.scannedPosts ?? 0} posts), 10-Province Pressure, and 22-Ministry Surveillance (${paSummary.trackedSignals} signals)—gives decision-makers a single clear map of where pressure is building and which practical reforms deliver the fastest stabilization.`,
+      ? `Cross-Model Comparison (descriptive, not causal): Core Φ = ${basePhi ?? 'N/A'} and Φ_adj = ${adjustedPhi ?? 'N/A'} are modelled proxies; Φ_bayes = ${phiBayesVal ?? 'N/A'} and Markov model output = ${markovCrisisProb !== null ? `${markovCrisisProb}%` : 'N/A'} are separate model results. Administrative friction (${paSummary.frictionRegime}, ${paSummary.anomalyCount} anomalies) and ${latestEpuRow ? `the KUVHURA BBD-inspired EPU estimate (${latestEpuRow.epuValue ?? 'N/A'}${epuIsPartialMonth ? ', provisional partial month' : ''})` : 'the EPU feed'} provide additional signals, not proof of causal links. ${paSummary.missingDataCount} fields are absent from structured ingested data.`
+      : `Descriptive Signal Summary: Core Φ, Φ_bayes, the KUVHURA BBD-inspired EPU estimate, social-post counts, provincial indicators, and ministry records measure different things. Together they can guide monitoring, but they do not establish causal links or identify which intervention will stabilize conditions fastest.`,
     isTech
-      ? `Verification & Falsification Posture: All strategic priorities below are anchored directly to recorded telemetry, stochastic dispersion bounds, and out-of-sample holdout MAE checks (${forecastRows.length} forecast targets). Where official disclosures remain unreported or survey samples remain below n=5, strategic actions prioritize transparent measurement over assumption-driven intervention.`
-      : `Evidence-First Action Plan: Every priority action in the table below links directly back to verified Observatory indicators—ensuring recommendations focus on concrete bottlenecks (missing fiscal disclosures, sudden ministerial decrees, mining-corridor friction, and civic verification) rather than speculation.`,
+      ? `Verification & Falsification Posture: The briefing reports recorded telemetry and ${forecastRows.length} forecast backtests; these do not validate the causal mechanisms or scenario weights below. Scenarios are illustrative with analyst-assigned weights, and model thresholds are monitoring prompts rather than predictions. Missing ingested disclosures and survey n < 5 require measurement, not imputation.`
+      : `Evidence-First Action Plan: Actions below are recommendations prompted by Observatory signals, not demonstrated interventions. Scenario weights are analyst-assigned illustrative weights, not statistically estimated probabilities; each proposed effect requires follow-up measurement.`,
   ];
 
   const streamRows = [];
@@ -10217,50 +10223,50 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   const beatsNaiveCount = forecastRows.filter(f => f.beatsNaive === true).length;
 
   const executiveVerdict = isTech
-    ? `INSTITUTIONAL VERDICT: Structural regime durability stands at Base Φ = ${basePhi ?? 'N/A'} (${regimeState})${adjustedPhi !== null ? `, attenuating to Φ_adj = ${adjustedPhi}${phiGap !== null ? ` (spatial drag Δ = ${phiGap >= 0 ? '+' : ''}${phiGap})` : ''}` : ''}, while the longitudinal Bayesian engine registers Φ_bayes = ${phiBayesVal ?? 'N/A'} with a ${markovCrisisProb !== null ? `${markovCrisisProb}%` : 'N/A'} Markov crisis transition probability${latestEpuRow ? ` and BBD EPU at ${latestEpuRow.epuValue ?? 'N/A'} (${latestEpuRow.regime})` : ''}. Primary administrative stress concentrates in ${highestCluster ? `${highestCluster.cluster} (${highestCluster.stressScore}/100)` : 'core governance clusters'}${anomalyMinistries[0] ? `, led by ${anomalyMinistries[0].ministry} (z = ${anomalyMinistries[0].zScore}σ)` : ''}, compounded by ${paSummary.missingDataCount} statutory blind spots preserved as null under Delay Loop D1.`
-    : `EXECUTIVE VERDICT: Zimbabwe’s overall political-economy resilience sits in a "${regimeState}" posture (Core Durability Φ = ${basePhi ?? 'N/A'}${phiBayesVal !== null ? `, Live Systemic Risk Φ_bayes = ${phiBayesVal}` : ''}${markovCrisisProb !== null ? `, Crisis Odds = ${markovCrisisProb}%` : ''}), but headline figures mask acute localized strain. Pressure is sharpest in ${highestProv ? `${highestProv.name} (highest informal extraction friction at IEFR ${highestProv.iefr})` : 'key extractive corridors'} and ${highestCluster ? `the ${highestCluster.cluster} cluster (${highestCluster.stressScore}/100 stress)` : 'high-friction ministries'}, while ${paSummary.missingDataCount} missing official disclosures remain openly flagged rather than estimated.`;
+    ? `MODEL OUTPUT SUMMARY (not a forecast): Base Φ = ${basePhi ?? 'N/A'} and Φ_adj = ${adjustedPhi ?? 'N/A'} are heuristic proxies (${regimeState}); Φ_bayes = ${phiBayesVal ?? 'N/A'} and Markov model output = ${markovCrisisProb !== null ? `${markovCrisisProb}%` : 'N/A'} are separate model results${latestEpuRow ? `, alongside KUVHURA's BBD-inspired EPU estimate of ${latestEpuRow.epuValue ?? 'N/A'} (${latestEpuRow.regime})` : ''}. The highest current provincial and administrative scores are ${highestProv ? `${highestProv.name} (IEFR ${highestProv.iefr})` : 'not available'} and ${highestCluster ? `${highestCluster.cluster} (${highestCluster.stressScore}/100)` : 'not available'}. These indicators do not by themselves establish causes or forecast an outcome; ${paSummary.missingDataCount} fields are absent from structured ingested data.`
+    : `EXECUTIVE SUMMARY (descriptive, not predictive): Modelled Φ = ${basePhi ?? 'N/A'} is in the "${regimeState}" heuristic band${phiBayesVal !== null ? `; separate Φ_bayes output = ${phiBayesVal}` : ''}${markovCrisisProb !== null ? `; Markov model output = ${markovCrisisProb}%` : ''}. Current records show ${highestProv ? `${highestProv.name} with the highest IEFR (${highestProv.iefr})` : 'no provincial ranking'} and ${highestCluster ? `${highestCluster.cluster} with the highest administrative score (${highestCluster.stressScore}/100)` : 'no administrative cluster ranking'}. These are model outputs and ingested indicators, not forecasts or demonstrated causes; ${paSummary.missingDataCount} fields are absent from the ingested snapshot, which does not establish publication status.`;
 
   const page2Commentary = isTech
-    ? `Analytical Diagnosis: Core equilibrium (Φ = ${basePhi ?? 'N/A'}) relative to spatially adjusted durability (Φ_adj = ${adjustedPhi ?? 'N/A'}) isolates the structural wedge between national extractive/coercive capacity and sub-national friction. Realized Praxis (Yp) is ${praxisWithheld ? `explicitly withheld under the n >= 5 epistemic gate (current n=${surveyCount}) to prevent small-sample distortion` : `recorded at ${praxisPct ?? 'N/A'}% (${praxisSource})`}. Extractive records (${extraction.length}) reveal persistent sub-sectoral divergence between formal gold resilience and cyclical base-metal/IMP contractions.`
-    : `What This Means: Comparing the national resilience score (${basePhi ?? 'N/A'}) with the province-adjusted score (${adjustedPhi ?? 'N/A'}) shows how local mining and livelihood pressures drag down headline stability. Citizen mobilization readiness (Yp) is ${praxisWithheld ? `held back until at least 5 verified field responses are recorded (currently ${surveyCount})` : `currently measured at ${praxisPct ?? 'N/A'}%`}, ensuring every reported metric rests on verifiable evidence.`;
+    ? `Analytical Comparison: Core Φ = ${basePhi ?? 'N/A'} and spatially adjusted Φ_adj = ${adjustedPhi ?? 'N/A'} are model proxies; their difference does not isolate a causal effect. Yp is ${praxisWithheld ? `withheld under the n >= 5 survey gate (current n=${surveyCount})` : `${praxisPct ?? 'N/A'}% (${praxisSource}; model proxy unless survey-based)`}. Extractive records (${extraction.length}) show differences among reported mineral series in the periods shown.`
+    : `What This Means: The national model proxy (${basePhi ?? 'N/A'}) and province-adjusted proxy (${adjustedPhi ?? 'N/A'}) summarize different inputs; their difference does not prove that local conditions caused a change in national stability. Yp is ${praxisWithheld ? `withheld until at least 5 verified survey responses are recorded (currently ${surveyCount})` : `${praxisPct ?? 'N/A'}% (${praxisSource}; a proxy unless survey-based)`}.`;
 
   const page3Commentary = highestProv
     ? (isTech
-        ? `Spatial Asymmetry Finding: Across ${provincialRows.length} scored provinces, structural extraction friction peaks in ${highestProv.name} (IEFR = ${highestProv.iefr}, RSR = ${highestProv.rsr}, CLP = ${highestProv.clp})${lowestProv ? ` versus ${lowestProv.name} (IEFR = ${lowestProv.iefr}), a cross-provincial dispersion of ${(Number(highestProv.iefr || 0) - Number(lowestProv.iefr || 0)).toFixed(2)} IEFR points` : ''}. High IEFR coinciding with elevated CLP signals coercive extraction bottlenecks that erode rural household coping capacity.`
-        : `Provincial Takeaway: Conditions differ sharply across Zimbabwe’s ${provincialRows.length} provinces. ${highestProv.name} currently records the heaviest informal mining and securitization pressure (IEFR ${highestProv.iefr})${lowestProv ? `, compared with ${lowestProv.name} (IEFR ${lowestProv.iefr})` : ''}, highlighting where local livelihoods and resource governance face the greatest squeeze.`)
+        ? `Spatial Indicator Comparison: Among ${provincialRows.length} scored provinces, the highest IEFR is in ${highestProv.name} (IEFR = ${highestProv.iefr}, RSR = ${highestProv.rsr}, CLP = ${highestProv.clp})${lowestProv ? ` versus ${lowestProv.name} (IEFR = ${lowestProv.iefr}), a difference of ${(Number(highestProv.iefr || 0) - Number(lowestProv.iefr || 0)).toFixed(2)} IEFR points` : ''}. These are modelled indicators; their co-occurrence does not establish a causal effect on household coping capacity.`
+        : `Provincial Indicator Comparison: Among ${provincialRows.length} provinces, ${highestProv.name} has the highest modelled IEFR (${highestProv.iefr})${lowestProv ? `, compared with ${lowestProv.name} (${lowestProv.iefr})` : ''}. These scores guide review but do not alone measure local outcomes or establish causes.`)
     : 'Provincial spatial telemetry is active; geographic cross-sections reflect recorded structural baselines and verified local signals.';
 
   const page4Commentary = isTech
-    ? `Oversight Architecture Assessment: Constitutional transparency exhibits measurable asymmetry across Treasury (F_treas = ${oversight?.treasury?.score ?? 'N/A'}), Parliament/Hansard (F_parl = ${oversight?.parliament?.score ?? 'N/A'}), OAG audit publication depth (${oversight?.audit?.oag?.pdfCount ?? 'N/A'} live PDFs), and PRAZ procurement visibility (${oversight?.audit?.praz?.noticeCount ?? 'N/A'} notices). Where fiscal disclosure lags parliamentary scrutiny, legislative friction intensifies across Institutional Modules 1–8.`
-    : `Oversight Takeaway: Public accountability depends on whether Treasury, Parliament, the Auditor-General, and procurement authorities publish timely data. Live portal tracking (Treasury ${oversight?.treasury?.score ?? 'N/A'}, Parliament ${oversight?.parliament?.score ?? 'N/A'}, OAG ${oversight?.audit?.oag?.pdfCount ?? 'N/A'} reports) pinpoints exactly where public visibility is strong and where delays weaken accountability.`;
+    ? `Oversight Indicators: Current records show Treasury (F_treas = ${oversight?.treasury?.score ?? 'N/A'}), Parliament/Hansard (F_parl = ${oversight?.parliament?.score ?? 'N/A'}), OAG indexed PDFs (${oversight?.audit?.oag?.pdfCount ?? 'N/A'}), and PRAZ notices (${oversight?.audit?.praz?.noticeCount ?? 'N/A'}). These portal and feed counts describe ingested records; differences do not by themselves establish a transparency or legislative effect.`
+    : `Oversight Takeaway: Live portal and feed indicators include Treasury (${oversight?.treasury?.score ?? 'N/A'}), Parliament (${oversight?.parliament?.score ?? 'N/A'}), and indexed OAG reports (${oversight?.audit?.oag?.pdfCount ?? 'N/A'}). They describe observed access and counts, not the completeness of publication or the effect on accountability.`;
 
   const page6Commentary = isTech
-    ? `Pillar IV System Dynamics Diagnosis: Across ${paSummary.ministryCount || 22} Cabinet portfolios (${paSummary.trackedSignals} tracked signals), administrative friction registers "${paSummary.frictionRegime}" (score: ${paSummary.frictionScore ?? 'N/A'}).${highestCluster ? ` Sector stress is highest in ${highestCluster.cluster} (${highestCluster.stressScore}/100)${lowestCluster ? ` and lowest in ${lowestCluster.cluster} (${lowestCluster.stressScore}/100)` : ''}.` : ''}${anomalyMinistries.length ? ` Statistical surge anomalies (|z| >= ${paSummary.zThreshold}σ) flag ${anomalyMinistries.slice(0, 3).map(m => `${m.ministry} (${m.zScore}σ)`).join(', ')}, activating Reinforcing Loop R1 (directive saturation).` : ' No ministry currently breaches the surge anomaly threshold.'} Simultaneously, ${paSummary.missingDataCount} mandatory statutory disclosures remain null-preserved under Delay Loop D1.`
-    : `Ministry & Policy Takeaway: Out of ${paSummary.ministryCount || 22} Cabinet ministries, ${paSummary.activeMinistries} have active legislative or policy signals (${paSummary.trackedSignals} total), placing overall administrative friction at "${paSummary.frictionRegime}".${highestCluster ? ` The sharpest pressure sits in ${highestCluster.cluster} (${highestCluster.stressScore}/100).` : ''}${anomalyMinistries.length ? ` Rapid bursts of directives are flagged at ${anomalyMinistries.slice(0, 3).map(m => m.ministry).join(', ')}.` : ''} KUVHURA also preserves ${paSummary.missingDataCount} official reporting gaps openly so blind spots are never hidden.`;
+    ? `Pillar IV Policy-Administration Indicators: Across ${paSummary.ministryCount || 22} portfolios, ${paSummary.trackedSignals} signals are tracked; the rule-based friction score is "${paSummary.frictionRegime}" (${paSummary.frictionScore ?? 'N/A'}).${highestCluster ? ` The highest cluster score is ${highestCluster.cluster} (${highestCluster.stressScore}/100)${lowestCluster ? `; the lowest is ${lowestCluster.cluster} (${lowestCluster.stressScore}/100)` : ''}.` : ''}${anomalyMinistries.length ? ` The configured surge rule flags ${anomalyMinistries.slice(0, 3).map(m => `${m.ministry} (z = ${m.zScore}σ)`).join(', ')}.` : ' No ministry currently crosses the configured surge threshold.'} ${paSummary.missingDataCount} fields are absent from ingested structured data; this does not establish that a statutory disclosure was unpublished.`
+    : `Ministry & Policy Takeaway: ${paSummary.activeMinistries} of ${paSummary.ministryCount || 22} Cabinet ministries have active ingested legislative or policy signals (${paSummary.trackedSignals} total). The rule-based friction band is "${paSummary.frictionRegime}".${highestCluster ? ` The highest cluster score is ${highestCluster.cluster} (${highestCluster.stressScore}/100).` : ''}${anomalyMinistries.length ? ` Configured surge rules flag ${anomalyMinistries.slice(0, 3).map(m => m.ministry).join(', ')}.` : ''} ${paSummary.missingDataCount} fields are absent from this snapshot; publication status is unknown.`;
 
   const page8Commentary = hasLiveFullObservatory
     ? (isTech
-        ? `Cross-Feed Telemetry Synthesis: Over the ${timelineRows.length}-day longitudinal window, Bayesian Φ_bayes stands at ${phiBayesVal ?? 'N/A'} (7d Δ: ${phiBayes7dDelta !== null ? `${phiBayes7dDelta >= 0 ? '+' : ''}${phiBayes7dDelta}` : 'N/A'}, 30d Δ: ${phiBayes30dDelta !== null ? `${phiBayes30dDelta >= 0 ? '+' : ''}${phiBayes30dDelta}` : 'N/A'}) with Markov crisis transition probability at ${markovCrisisProb !== null ? `${markovCrisisProb}%` : 'N/A'}. Across 5 live social platforms (${socialObj?.scannedPosts ?? 0} sampled posts), discourse centers on ${socialThemes[0] ? `"${socialThemes[0].theme}" (${socialThemes[0].sharePct ?? 'N/A'}% share)` : 'macro-governance themes'}, triangulated against BBD Zimbabwe EPU (${latestEpuRow?.epuValue ?? 'N/A'} in ${latestEpuRow?.period || 'latest'}). In out-of-sample holdout testing, ${beatsNaiveCount}/${forecastRows.length} forecast series beat the naive benchmark—reinforcing disciplined caution against over-interpreting short-horizon point forecasts.`
-        : `Real-Time Pulse Takeaway: Live monitoring combines ${timelineRows.length} days of systemic risk tracking (Φ_bayes ${phiBayesVal ?? 'N/A'}, crisis probability ${markovCrisisProb ?? 'N/A'}%), ${socialObj?.scannedPosts ?? 0} social media posts across 5 platforms${socialThemes[0] ? ` (led by ${socialThemes[0].theme})` : ''}, and Zimbabwe’s Economic Policy Uncertainty index (${latestEpuRow?.epuValue ?? 'N/A'}). Forecast backtests openly show which predictions beat simple baselines (${beatsNaiveCount} of ${forecastRows.length}), keeping outlook claims grounded in verifiable accuracy.`)
-    : 'Live Systemic Risk, 5-Platform Social, BBD EPU, and Forecast feeds are connected for real-time longitudinal triangulation.';
+        ? `Cross-Feed Telemetry Summary: Over the ${timelineRows.length}-day window, Bayesian Φ_bayes = ${phiBayesVal ?? 'N/A'} (7d Δ: ${phiBayes7dDelta !== null ? `${phiBayes7dDelta >= 0 ? '+' : ''}${phiBayes7dDelta}` : 'N/A'}, 30d Δ: ${phiBayes30dDelta !== null ? `${phiBayes30dDelta >= 0 ? '+' : ''}${phiBayes30dDelta}` : 'N/A'}); Markov model output = ${markovCrisisProb !== null ? `${markovCrisisProb}%` : 'N/A'}. Across 5 sampled social platforms (${socialObj?.scannedPosts ?? 0} posts), discourse centers on ${socialThemes[0] ? `"${socialThemes[0].theme}" (${socialThemes[0].sharePct ?? 'N/A'}% share)` : 'macro-governance themes'}. KUVHURA's BBD-inspired EPU estimate is ${latestEpuRow?.epuValue ?? 'N/A'} (${latestEpuRow?.period || 'latest'}${epuIsPartialMonth ? ', provisional partial month' : ''}); it is not the official BBD series. In holdout testing, ${beatsNaiveCount}/${forecastRows.length} forecast series beat the naive benchmark; this does not establish future predictive accuracy.`
+        : `Monitoring Summary: ${timelineRows.length} days of model output (Φ_bayes ${phiBayesVal ?? 'N/A'}, Markov output ${markovCrisisProb ?? 'N/A'}%), ${socialObj?.scannedPosts ?? 0} sampled social posts across 5 platforms${socialThemes[0] ? ` (leading theme: ${socialThemes[0].theme})` : ''}, and KUVHURA’s BBD-inspired EPU estimate (${latestEpuRow?.epuValue ?? 'N/A'}${epuIsPartialMonth ? ', provisional partial month' : ''}). Backtests show how often forecasts beat simple baselines in the recorded holdout (${beatsNaiveCount} of ${forecastRows.length}); that history does not prove future accuracy.`)
+    : 'Systemic-risk model outputs, sampled social posts, KUVHURA’s BBD-inspired EPU estimate, and forecast records are presented together for descriptive monitoring; this does not establish causal relationships.';
 
   const scenarioMatrix = [
     {
-      scenario: 'Base Case · Managed Friction (55% Weight)',
-      triggers: `Φ_bayes holds near ${phiBayesVal ?? 'current'} (±2.0 pts); Markov crisis stays < 35%; BBD EPU remains in ${latestEpuRow?.regime || 'current'} band; no new >2.5σ fiscal/monetary shocks.`,
-      impact: 'Gold receipts cushion headline macro baselines while provincial IEFR disparities and Delay Loop D1 fiscal opacity persist across local councils.',
+      scenario: 'Base Case · Managed Friction (55% analyst-assigned weight)',
+      triggers: `Illustrative monitoring conditions: Φ_bayes near ${phiBayesVal ?? 'current'} (±2.0 pts); Markov model output below its 35% watch threshold; EPU estimate in its current alert band; no new >2.5σ fiscal/monetary signal surges.`,
+      impact: 'Hypothesis: mineral receipts may support headline macro baselines while provincial IEFR disparities and gaps in ingested fiscal data persist.',
       signposts: 'Quarterly ZIMSTAT IMP prints, RBZ ZWG corridor stability, Veritas Statutory Instrument weekly cadence.',
     },
     {
-      scenario: 'Downside Shock · Fiscal & Extractive Escalation (30% Weight)',
-      triggers: 'Markov crisis crosses ≥ 45%, BBD EPU spikes ≥ 200, or concurrent ≥ 2.0σ surges hit Finance & Mines ministries alongside acute FEWS NET food stress.',
-      impact: 'Widens Φ vs Φ_adj spatial drag, amplifies Reinforcing Loops R1/R2 (regulatory whiplash & service breakdown), and drives sustained 5-platform social mobilization spikes.',
+      scenario: 'Downside Shock · Fiscal & Extractive Escalation (30% analyst-assigned weight)',
+      triggers: 'Illustrative monitoring conditions: Markov model output ≥ 45%, EPU estimate ≥ 200, or concurrent ≥ 2.0σ signal surges in Finance and Mines alongside acute FEWS NET food stress.',
+      impact: 'Hypothesis: these signals may coincide with wider Φ/Φ_adj divergence, administrative friction, and increased social-media activity; these relationships are not established as causal.',
       signposts: 'Hansard F_parl emergency debates, Treasury supplementary-budget strain, ZWG parallel-spread widening.',
     },
     {
-      scenario: 'Stabilization Reform · Transparency Opening (15% Weight)',
-      triggers: 'Publication of machine-readable devolution & OAG municipal ledgers closes Loop D1 blind spots; pre-gazette consultation curbs ministry R1 surges; survey n ≥ 5 unlocks verified Yp.',
-      impact: 'Compresses EPU fiscal uncertainty channel, lowers F_treas friction, and narrows provincial-national resilience divergence.',
+      scenario: 'Stabilization Reform · Transparency Opening (15% analyst-assigned weight)',
+      triggers: 'Illustrative conditions: structured devolution and local-authority audit data become ingestible; consultation precedes new directives; survey n ≥ 5 permits survey-based Yp blending.',
+      impact: 'Hypothesis: better disclosure may improve measurement and support accountability; effects on EPU, F_treas, or modelled provincial divergence require evaluation.',
       signposts: 'OAG/PRAZ real-time audit disclosures, Treasury devolution dashboard release, sustained 30d Φ_bayes improvement.',
     },
   ];
@@ -10332,7 +10338,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
       problemTaxonomy: codebookTaxonomy,
     },
     page8: {
-      title: '8. Systemic Risk Trajectory, 5-Platform Social Pulse, BBD EPU, Forecasts & Extraction',
+      title: '8. Systemic Risk Trajectory, Social Pulse, KUVHURA EPU Estimate, Forecasts & Extraction',
       intro: p8Intro,
       commentary: page8Commentary,
       hasLiveData: hasLiveFullObservatory,
@@ -10364,8 +10370,13 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
       epuMeta: {
         updatedAt: epuObj?.updated_at || null,
         methodology: epuObj?.methodology_version || null,
+        calibrationStatus: epuCalibrationStatus,
+        baselineLocked: epuBaselineLocked,
+        isPartialMonth: epuIsPartialMonth,
         latestPeriod: latestEpuRow?.period || null,
         latestValue: latestEpuRow?.epuValue ?? null,
+        latestSampleDepth: latestEpuRow?.sampleDepth ?? null,
+        latestCorePanelDepth: latestEpuRow?.corePanelDepth ?? null,
         latest3mMa: latestEpuRow?.epu3mMa ?? null,
         momChange: epuMomChange,
         measuredMonthsCount: epuMeasuredRows.length,
@@ -10389,8 +10400,8 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     page9: {
       title: '9. Cross-Model Strategic Synthesis, 90-Day Scenarios & Actionable Countermeasures',
       intro: isTech
-        ? 'Synthesizes cross-subsystem risk convergence across Pillars I–IV, Systemic Risk, 5-Platform Social Pulse, BBD EPU, and Forecasts into explicit 90-day scenario branches, early-warning decision triggers, and evidence-anchored countermeasures.'
-        : 'Translates all KUVHURA Observatory indicators into a clear 90-day outlook, early-warning scorecard, and prioritized practical steps for transparency, stability, and institutional accountability.',
+        ? 'Compares model outputs, sampled social data, the KUVHURA BBD-inspired EPU estimate, and other telemetry in illustrative 90-day scenarios. Scenario weights are analyst-assigned, not estimated probabilities; triggers are monitoring prompts.'
+        : 'Summarizes model outputs and ingested records in an illustrative 90-day outlook. Scenario weights are analyst-assigned, not estimated probabilities, and triggers are monitoring prompts.',
       paragraphs: p9Paragraphs,
       scenarioMatrix,
       thresholdMatrix,
@@ -10557,7 +10568,7 @@ function generateExportPdfBuffer(briefing) {
         { width: pageWidth }
       );
       doc.fillColor('#64748B').font('Helvetica').fontSize(7.6).text(
-        `Strictly grounded in recorded KUVHURA telemetry (${briefing.updated}) · Epistemic null & n>=5 rules enforced · Model: ${briefing.aiExecutiveMemo.model || 'Gemini'}`,
+        `AI-generated draft; not independently fact-checked · Snapshot: ${briefing.updated} · Model: ${briefing.aiExecutiveMemo.model || 'Gemini'}`,
         { width: pageWidth }
       );
       doc.moveDown(0.35);
@@ -10856,7 +10867,7 @@ function generateExportPdfBuffer(briefing) {
       } else if (pageKey === 'page8') {
         const ts = section.timelineSummary || {};
         doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(9.2).text(
-          `Systemic Risk (${ts.pointsCount || 0}d): Φ_bayes = ${ts.phiBayes ?? 'N/A'} (7d Δ: ${ts.phiBayes7dDelta ?? 'N/A'}, 30d Δ: ${ts.phiBayes30dDelta ?? 'N/A'}) | Markov Crisis = ${ts.markovCrisisProb !== null && ts.markovCrisisProb !== undefined ? `${ts.markovCrisisProb}%` : 'N/A'} | FSI = ${ts.fsiScore ?? 'N/A'} | Hansard F_parl = ${ts.hansardScore ?? 'N/A'} | Treasury F_treas = ${ts.treasuryScore ?? 'N/A'}`,
+          `Systemic Risk (${ts.pointsCount || 0}d): Φ_bayes = ${ts.phiBayes ?? 'N/A'} (7d Δ: ${ts.phiBayes7dDelta ?? 'N/A'}, 30d Δ: ${ts.phiBayes30dDelta ?? 'N/A'}) | Markov model output = ${ts.markovCrisisProb !== null && ts.markovCrisisProb !== undefined ? `${ts.markovCrisisProb}%` : 'N/A'} | FSI = ${ts.fsiScore ?? 'N/A'} | Hansard F_parl = ${ts.hansardScore ?? 'N/A'} | Treasury F_treas = ${ts.treasuryScore ?? 'N/A'}`,
           { width: pageWidth, lineGap: 2 }
         );
         doc.moveDown(0.45);
@@ -10865,7 +10876,7 @@ function generateExportPdfBuffer(briefing) {
           doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('Recent Longitudinal Systemic Risk Trajectory (Latest 14 Days)', { width: pageWidth });
           doc.moveDown(0.25);
           drawPdfTable(
-            ['Date', 'Φ_bayes', 'Markov Crisis %', 'Regime State', 'FSI', 'Social Vol'],
+            ['Date', 'Φ_bayes', 'Markov Model Output %', 'Model State', 'FSI', 'Social Vol'],
             section.timelineRows.slice(-14).map(r => [
               r.date,
               r.phiBayes ?? 'N/A',
@@ -10938,10 +10949,10 @@ function generateExportPdfBuffer(briefing) {
 
         if (Array.isArray(section.epuSeriesRows) && section.epuSeriesRows.length > 0) {
           ensureSpace(95);
-          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('Baker-Bloom-Davis Zimbabwe EPU Series (Recent 12 Months)', { width: pageWidth });
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('KUVHURA BBD-Inspired EPU Estimate (Recent 12 Months; Not Official BBD Series)', { width: pageWidth });
           doc.moveDown(0.25);
           drawPdfTable(
-            ['Period', 'EPU Index', '3m Moving Avg', 'Regime', 'Alert Flag', 'Sample'],
+            ['Period', 'EPU', '3m MA', 'Regime', 'Alert', 'Sample', 'Month'],
             section.epuSeriesRows.slice(-12).map(e => [
               e.period,
               e.epuValue ?? 'N/A',
@@ -10949,8 +10960,9 @@ function generateExportPdfBuffer(briefing) {
               e.regime,
               e.alertFlag,
               e.sampleDepth ?? 'N/A',
+              e.periodStatus,
             ]),
-            [70, 68, 82, 110, 108, pageWidth - 438]
+            [62, 52, 62, 100, 82, 54, pageWidth - 412]
           );
           doc.moveDown(0.45);
           if (Array.isArray(section.epuChannels) && section.epuChannels.some(c => c.score !== null)) {
@@ -11158,7 +11170,7 @@ async function generateExportDocxBuffer(briefing) {
   if (briefing.aiExecutiveMemo && Array.isArray(briefing.aiExecutiveMemo.sections) && briefing.aiExecutiveMemo.sections.length > 0) {
     children.push(new DocxParagraph({ text: 'Chief Analyst Executive Memorandum (AI-Synthesized from Live Telemetry)', heading: DocxHeadingLevel.HEADING_2 }));
     children.push(new DocxParagraph({
-      children: [new DocxTextRun({ text: `Strictly grounded in recorded KUVHURA telemetry (${briefing.updated}) · Epistemic null & n>=5 rules enforced · Model: ${briefing.aiExecutiveMemo.model || 'Gemini'}`, italics: true, color: '475569', size: 17 })],
+      children: [new DocxTextRun({ text: `AI-generated draft; not independently fact-checked · Snapshot: ${briefing.updated} · Model: ${briefing.aiExecutiveMemo.model || 'Gemini'}`, italics: true, color: '475569', size: 17 })],
     }));
     for (const sec of briefing.aiExecutiveMemo.sections) {
       if (sec.heading) {
@@ -11376,13 +11388,13 @@ async function generateExportDocxBuffer(briefing) {
     } else if (pageKey === 'page8') {
       const ts = section.timelineSummary || {};
       children.push(new DocxParagraph({
-        text: `Systemic Risk (${ts.pointsCount || 0}d): Φ_bayes = ${ts.phiBayes ?? 'N/A'} (7d Δ: ${ts.phiBayes7dDelta ?? 'N/A'}, 30d Δ: ${ts.phiBayes30dDelta ?? 'N/A'}) | Markov Crisis = ${ts.markovCrisisProb !== null && ts.markovCrisisProb !== undefined ? `${ts.markovCrisisProb}%` : 'N/A'} | FSI = ${ts.fsiScore ?? 'N/A'} | Hansard F_parl = ${ts.hansardScore ?? 'N/A'} | Treasury F_treas = ${ts.treasuryScore ?? 'N/A'}`,
+        text: `Systemic Risk (${ts.pointsCount || 0}d): Φ_bayes = ${ts.phiBayes ?? 'N/A'} (7d Δ: ${ts.phiBayes7dDelta ?? 'N/A'}, 30d Δ: ${ts.phiBayes30dDelta ?? 'N/A'}) | Markov model output = ${ts.markovCrisisProb !== null && ts.markovCrisisProb !== undefined ? `${ts.markovCrisisProb}%` : 'N/A'} | FSI = ${ts.fsiScore ?? 'N/A'} | Hansard F_parl = ${ts.hansardScore ?? 'N/A'} | Treasury F_treas = ${ts.treasuryScore ?? 'N/A'}`,
       }));
       if (Array.isArray(section.timelineRows) && section.timelineRows.length > 0) {
         children.push(new DocxParagraph({ text: 'Longitudinal Systemic Risk Trajectory (Latest 20 Days)', heading: DocxHeadingLevel.HEADING_2 }));
         children.push(
           makeTable(
-            ['Date', 'Φ_bayes', 'Markov Crisis %', 'Regime State', 'FSI', 'Social Volume'],
+            ['Date', 'Φ_bayes', 'Markov Model Output %', 'Model State', 'FSI', 'Social Volume'],
             section.timelineRows.slice(-20).map(r => [r.date, r.phiBayes ?? 'N/A', r.markovCrisisPct !== null ? `${r.markovCrisisPct}%` : 'N/A', r.state || 'N/A', r.fsi ?? 'N/A', r.socialVolume ?? 'N/A'])
           )
         );
@@ -11424,11 +11436,11 @@ async function generateExportDocxBuffer(briefing) {
         );
       }
       if (Array.isArray(section.epuSeriesRows) && section.epuSeriesRows.length > 0) {
-        children.push(new DocxParagraph({ text: 'Baker-Bloom-Davis Zimbabwe EPU Series', heading: DocxHeadingLevel.HEADING_2 }));
+        children.push(new DocxParagraph({ text: 'KUVHURA BBD-Inspired EPU Estimate (not the official BBD series)', heading: DocxHeadingLevel.HEADING_2 }));
         children.push(
           makeTable(
-            ['Period', 'EPU Index', '3m Moving Avg', 'Regime', 'Alert Flag', 'Sample Depth'],
-            section.epuSeriesRows.slice(-12).map(e => [e.period, e.epuValue ?? 'N/A', e.epu3mMa ?? 'N/A', e.regime, e.alertFlag, e.sampleDepth ?? 'N/A'])
+            ['Period', 'EPU', '3m MA', 'Regime', 'Alert', 'Sample', 'Month'],
+            section.epuSeriesRows.slice(-12).map(e => [e.period, e.epuValue ?? 'N/A', e.epu3mMa ?? 'N/A', e.regime, e.alertFlag, e.sampleDepth ?? 'N/A', e.periodStatus])
           )
         );
         if (Array.isArray(section.epuChannels) && section.epuChannels.some(c => c.score !== null)) {
@@ -11915,7 +11927,7 @@ async function generateExportXlsxBuffer(briefing, periodFilter = 'all') {
   if (briefing.page8?.hasLiveData) {
     // --- TAB 9: Systemic_Risk_Timeline ---
     const wsSys = wb.addWorksheet('Systemic_Risk_Timeline');
-    styleHeaderRow(wsSys.addRow(['Date', 'Bayesian Φ_bayes', 'Markov Crisis Prob (%)', 'Regime State', 'FSI', 'Social Volume']));
+    styleHeaderRow(wsSys.addRow(['Date', 'Bayesian Φ_bayes', 'Markov Model Output (%)', 'Model State', 'FSI', 'Social Volume']));
     for (const pt of briefing.page8.timelineRows || []) {
       const row = wsSys.addRow([
         safeCell(pt.date),
@@ -11980,9 +11992,9 @@ async function generateExportXlsxBuffer(briefing, periodFilter = 'all') {
 
     // --- TAB 11: EPU_And_Forecasts ---
     const wsEpu = wb.addWorksheet('EPU_And_Forecasts');
-    styleHeaderRow(wsEpu.addRow(['Period', 'BBD EPU Index', '3m Moving Avg', 'Regime', 'Alert Flag', 'Sample Depth']));
+    styleHeaderRow(wsEpu.addRow(['Period', 'KUVHURA BBD-Inspired EPU Estimate', '3m Moving Avg', 'Regime', 'Alert Flag', 'Sample Depth', 'Month Status']));
     for (const e of briefing.page8.epuSeriesRows || []) {
-      const row = wsEpu.addRow([safeCell(e.period), e.epuValue, e.epu3mMa, safeCell(e.regime), safeCell(e.alertFlag), e.sampleDepth]);
+      const row = wsEpu.addRow([safeCell(e.period), e.epuValue, e.epu3mMa, safeCell(e.regime), safeCell(e.alertFlag), e.sampleDepth, safeCell(e.periodStatus)]);
       row.getCell(2).numFmt = '0.0';
       row.getCell(3).numFmt = '0.0';
     }
@@ -12252,6 +12264,19 @@ async function generateAiExecutiveMemo(briefing) {
     audience: briefing.audience,
     scope: briefing.scope,
     executiveVerdict: briefing.executiveVerdict,
+    methodologyCaveats: [
+      'Model bands and alert thresholds are analyst-defined heuristics, not validated forecasts.',
+      'Scenario weights are analyst-assigned illustrative weights, not statistically estimated probabilities.',
+      'Missing values describe the ingested snapshot and do not establish non-publication.',
+      'Proxy-derived Yp is not a measured citizen-efficiency rate.',
+      'The KUVHURA EPU is BBD-inspired, not the official BBD Zimbabwe series.',
+    ],
+    scenarioOutlook: (briefing.page9?.scenarioMatrix || []).map(s => ({
+      scenario: s.scenario,
+      triggers: s.triggers,
+      impact: s.impact,
+      signposts: s.signposts,
+    })),
     scorecard: briefing.page1?.pillarScorecard || [],
     coreModels: (briefing.page2?.coreModelRows || []).slice(0, 12),
     provincialSummary: briefing.page3?.provincialSummary || null,
@@ -12292,7 +12317,11 @@ RULES:
    ### Governance Bottlenecks, Blind Spots & Risk Transmission
    ### 90-Day Strategic Outlook & Falsifiable Watchpoints
 3. Write cohesive, high-density prose paragraphs (1–2 tight paragraphs per heading). Zero generic filler, zero boilerplate, zero markdown tables, zero raw LaTeX ($...$ — use plain Unicode symbols Φ, Φ_adj, Φ_bayes, Yp, σ, Δ).
-4. NEVER invent numbers, sources, or ministries absent from the snapshot. Preserve statutory omissions as [Reporting Blind Spot (Null Preserved)] and respect the n >= 5 survey gate.`;
+4. NEVER invent numbers, sources, or ministries absent from the snapshot. Preserve statutory omissions as [Reporting Blind Spot (Null Preserved)] and respect the n >= 5 survey gate.
+5. Treat all model bands and scenario weights as analyst-defined heuristics, not validated forecasts or probabilities. Do not infer imminent rupture, causality, or permanent publication failure from a threshold or missing ingested field. Call proxy-derived Yp a model proxy, not measured citizen efficiency.
+6. Describe EPU only as KUVHURA's BBD-inspired estimate; it is not the official BBD Zimbabwe series. Identify partial-month data and baseline calibration status when supplied.
+7. Copy model values exactly from the supplied scorecard/core-model records; do not recalculate them. Keep Φ and Φ_adj distinct, and say unavailable if a value is absent.
+8. Do not claim independent fact-checking, source verification, or strict factual validation. This is an AI-generated draft for human review.`;
 
   try {
     const ai = createGeminiClient(apiKey);
@@ -12325,13 +12354,22 @@ RULES:
     });
     const sections = parseAiExecutiveMemoSections(value);
     if (!sections.length) return null;
-    const memo = { model, generatedAt: new Date().toISOString(), sections };
+    const memo = {
+      model,
+      generatedAt: new Date().toISOString(),
+      verificationStatus: 'AI-generated draft; not independently fact-checked',
+      sections,
+    };
     aiExecutiveMemoCache.set(cacheKey, { createdAt: Date.now(), memo });
     return memo;
   } catch (err) {
     console.warn('[EXPORT] AI Executive Memorandum skipped (using deterministic A-grade prose):', err?.message || err);
     return null;
   }
+}
+
+function shouldIncludeAiExecutiveMemo(queryValue) {
+  return String(queryValue ?? '0').trim() === '1';
 }
 
 app.get('/api/export', async (req, res) => {
@@ -12342,7 +12380,7 @@ app.get('/api/export', async (req, res) => {
     const rawScope = String(req.query.scope || 'full').trim().toLowerCase();
     const scope = ['full', 'systemic_social', 'policy_admin', 'core_models'].includes(rawScope) ? rawScope : 'full';
     const period = String(req.query.period || 'all').trim();
-    const includeAiBrief = String(req.query.aiBrief ?? '1').trim() !== '0';
+    const includeAiBrief = shouldIncludeAiExecutiveMemo(req.query.aiBrief);
 
     if (!['pdf', 'docx', 'xlsx', 'json'].includes(fmt)) {
       return res.status(400).json({ error: 'Unsupported format. Use format=pdf, docx, xlsx, or json.' });

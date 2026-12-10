@@ -49,6 +49,16 @@ class DepthTelemetryPipelineTests(unittest.TestCase):
         self.assertIn("[Measured Directly]", governance[0]["explanation"])
         self.assertIn("[Conceptual / Analytical Bucket]", governance[1]["explanation"])
 
+        imtt, paye, policy_rate = macro_fiscal
+        self.assertEqual(imtt["period"], "2027 Budget Proposal (19 Nov 2026)")
+        self.assertEqual(imtt["status"], "proposed_not_enacted")
+        self.assertIn("Treat as a proposal", imtt["notes"])
+        self.assertEqual(paye["period"], "2027 Budget Proposal (19 Nov 2026)")
+        self.assertNotIn("qoq_pct", paye)
+        self.assertEqual(policy_rate["value"], 25.0)
+        self.assertEqual(policy_rate["period"], "2026-11-27")
+        self.assertEqual(policy_rate["status"], "effective")
+
     def test_stochastic_layer_and_pipeline_write(self):
         cache = {}
         update_stochastic_layer(cache, "mineral_qoq_dispersion", 33.07)
@@ -61,10 +71,15 @@ class DepthTelemetryPipelineTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_cache = os.path.join(tmpdir, "telemetry_cache.json")
+            with open(tmp_cache, "w", encoding="utf-8") as f:
+                json.dump({"preserved": {"non_finite": float("nan")}}, f)
             run_depth_pipeline(cache_path=tmp_cache)
             self.assertTrue(os.path.exists(tmp_cache))
             with open(tmp_cache, "r", encoding="utf-8") as f:
-                saved = json.load(f)
+                raw_cache = f.read()
+            self.assertNotIn("NaN", raw_cache)
+            saved = json.loads(raw_cache, parse_constant=lambda token: self.fail(f"Invalid JSON constant: {token}"))
+            self.assertIsNone(saved["preserved"]["non_finite"])
             self.assertEqual(len(saved["depth_records"]), 13)
             self.assertIn("mineral_qoq_dispersion", saved["stochastic_streams"])
             self.assertIn("legislative_plc_friction", saved["stochastic_streams"])

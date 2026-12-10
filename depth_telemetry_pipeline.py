@@ -38,6 +38,16 @@ def _smooth_step(history, current_val, alpha=0.2):
     return round((alpha * val) + ((1.0 - alpha) * float(history[-1])), 4)
 
 
+def _json_safe(value):
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_json_safe(item) for item in value]
+    return value
+
+
 def _regime_bucket(smoothed_val, volatility):
     if smoothed_val is None:
         return "Unclassified / Stale"
@@ -148,12 +158,12 @@ def build_macro_fiscal_records():
             "domain": "macro_fiscal",
             "value": 1.25,
             "unit": "pct",
-            "period": "2026 Budget",
+            "period": "2027 Budget Proposal (19 Nov 2026)",
             "lineage": "Measured Directly",
-            "status": "cached",
-            "source_title": "Ministry of Finance 2026 National Budget Statement",
-            "source_url": "https://www.zimtreasury.gov.zw/",
-            "notes": "Intermediated Money Transfer Tax reduced to 1.25% on ZiG transactions (1.75% on FX).",
+            "status": "proposed_not_enacted",
+            "source_title": "2027 National Budget Statement; Finance Bill H.B. 14, 2026",
+            "source_url": "https://zimtreasury.co.zw/wp-content/uploads/2026/11/2027-National-Budget.pdf",
+            "notes": "Budget proposal: 1.25% on ZiG transactions and 1.75% on foreign-currency transactions, proposed to take effect 1 January 2027. Treat as a proposal until enacted.",
             "updated_at": now_iso,
         },
         {
@@ -162,27 +172,26 @@ def build_macro_fiscal_records():
             "domain": "macro_fiscal",
             "value": 150.0,
             "unit": "usd",
-            "period": "2026 Budget",
-            "qoq_pct": 50.0,
+            "period": "2027 Budget Proposal (19 Nov 2026)",
             "lineage": "Measured Directly",
-            "status": "cached",
-            "source_title": "Ministry of Finance 2026 National Budget Statement",
-            "source_url": "https://www.zimtreasury.gov.zw/",
-            "notes": "Raised from USD 100 to USD 150/month to cushion formal wage earners.",
+            "status": "proposed_not_enacted",
+            "source_title": "2027 National Budget Statement; Finance Bill H.B. 14, 2026",
+            "source_url": "https://zimtreasury.co.zw/wp-content/uploads/2026/11/2027-National-Budget.pdf",
+            "notes": "Budget proposal: monthly PAYE tax-free threshold raised from USD 100 to USD 150, proposed to take effect 1 January 2027. Treat as a proposal until enacted.",
             "updated_at": now_iso,
         },
         {
             "id": "rbz-policy-rate-anchor-2026",
             "label": "RBZ Bank Policy Rate Anchor",
             "domain": "macro_fiscal",
-            "value": 35.0,
+            "value": 25.0,
             "unit": "pct",
-            "period": "H2 2026",
+            "period": "2026-11-27",
             "lineage": "Measured Directly",
-            "status": "cached",
-            "source_title": "Reserve Bank of Zimbabwe Monetary Policy Disclosures",
-            "source_url": "https://www.rbz.co.zw/",
-            "notes": "Tight liquidity stance maintained to anchor ZiG stability and curb parallel spread.",
+            "status": "effective",
+            "source_title": "RBZ Monetary Policy Committee Statement (27 November 2026)",
+            "source_url": "https://www.rbz.co.zw/documents/mps/2026/MPC_COMMUNIQUE_27_NOV_2026.pdf",
+            "notes": "Bank policy rate reduced from 27.5% to 25% with immediate effect on 27 November 2026.",
             "updated_at": now_iso,
         },
     ]
@@ -416,7 +425,7 @@ def run_depth_pipeline(cache_path=CACHE_PATH):
     cache["depth_updated_at"] = datetime.now(timezone.utc).isoformat()
 
     with open(cache_path, "w", encoding="utf-8") as f:
-        json.dump(cache, f, indent=2, ensure_ascii=False)
+        json.dump(_json_safe(cache), f, indent=2, ensure_ascii=False, allow_nan=False)
 
     print(f"Wrote {len(all_depth_records)} rebalanced depth records to {cache_path}.")
 
