@@ -98,6 +98,9 @@ import {
   readJsonStore
 } from './src/lib/real-data-ingestors.js';
 
+const EXPORT_PDF_FONT_REGULAR = fileURLToPath(import.meta.resolve('pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf'));
+const EXPORT_PDF_FONT_BOLD = fileURLToPath(import.meta.resolve('pdfjs-dist/standard_fonts/LiberationSans-Bold.ttf'));
+
 dns.setDefaultResultOrder('ipv4first');
 
 const __filename = fileURLToPath(import.meta.url);
@@ -10198,7 +10201,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
         ? ['page1', 'page2', 'page3', 'page5', 'page7']
         : (scope === 'systemic_social'
             ? ['page1', 'page8', 'page9', 'page5', 'page7']
-            : ['page1', 'page2', 'page3', 'page4', 'page6', 'page8', 'page9', 'page5', 'page7']));
+            : ['page1', 'page2', 'page3', 'page4', 'page5', 'page6', 'page7', 'page8', 'page9']));
 
   // --- A-Grade Dynamic Analytical Commentaries & 90-Day Scenario Matrix (computed directly from live snapshot) ---
   const sortedProvinces = [...provincialRows].sort((a, b) => (Number(b.iefr) || 0) - (Number(a.iefr) || 0));
@@ -10400,7 +10403,9 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
 
 function generateExportPdfBuffer(briefing) {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 40, bufferPages: true });
+    const doc = new PDFDocument({ size: 'A4', margin: 40, bufferPages: true, font: EXPORT_PDF_FONT_REGULAR });
+    doc.registerFont('Helvetica', EXPORT_PDF_FONT_REGULAR);
+    doc.registerFont('Helvetica-Bold', EXPORT_PDF_FONT_BOLD);
     const chunks = [];
     doc.on('data', chunk => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -10434,6 +10439,7 @@ function generateExportPdfBuffer(briefing) {
       }
       doc.fillColor('#0F172A').font('Helvetica').fontSize(8.8).text(String(bodyText), startX + 11, textY, { width: pageWidth - 22, lineGap: 2 });
       doc.y = y + boxH + 8;
+      doc.x = startX;
     };
 
     const drawSectionBanner = (sectionTitle, introText, commentaryText) => {
@@ -10453,14 +10459,17 @@ function generateExportPdfBuffer(briefing) {
     const drawPdfTable = (headers, rows, colWidths) => {
       const drawHeader = () => {
         const y = doc.y;
-        doc.rect(startX, y, pageWidth, 19).fill('#0F172A');
         doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(7.6);
+        const headerH = Math.max(19, ...headers.map((h, i) => doc.heightOfString(h, { width: colWidths[i] - 8 }) + 10));
+        doc.rect(startX, y, pageWidth, headerH).fill('#0F172A');
+        doc.fillColor('#FFFFFF');
         let x = startX;
         headers.forEach((h, i) => {
           doc.text(h, x + 4, y + 5, { width: colWidths[i] - 8 });
           x += colWidths[i];
         });
-        doc.y = y + 19;
+        doc.y = y + headerH;
+        doc.x = startX;
       };
 
       ensureSpace(70);
@@ -10488,6 +10497,7 @@ function generateExportPdfBuffer(briefing) {
           x += colWidths[i];
         });
         doc.y = y + rowH;
+        doc.x = startX;
       }
     };
 
@@ -10519,6 +10529,7 @@ function generateExportPdfBuffer(briefing) {
       { width: pageWidth - 24 }
     );
     doc.y = bannerTop + bannerH + 12;
+    doc.x = startX;
 
     if (briefing.executiveVerdict) {
       drawCalloutBox('Executive Verdict & Risk Posture', briefing.executiveVerdict, {
@@ -10605,7 +10616,7 @@ function generateExportPdfBuffer(briefing) {
               r.value === null || r.value === undefined ? 'Null Preserved' : String(r.value),
               r.unit,
               `${r.status} [${r.lineage}]`,
-              String(r.drivers || '').slice(0, 80),
+              String(r.drivers || ''),
             ]),
             [52, 118, 52, 58, 102, pageWidth - 382]
           );
@@ -10736,13 +10747,13 @@ function generateExportPdfBuffer(briefing) {
           drawPdfTable(
             ['Tier / Scope', 'Sev', 'Named Problem', 'Loop', 'Score', 'Evid (Share)', 'Primary Evidence / Diagnosis'],
             section.namedProblems.slice(0, 28).map(p => [
-              `${p.tier}: ${String(p.scopeLabel || '').slice(0, 22)}`,
+              `${p.tier}: ${String(p.scopeLabel || '')}`,
               p.severity,
-              String(p.name || '').slice(0, 44),
+              String(p.name || ''),
               p.loopCode,
               String(p.priorityScore ?? 'N/A'),
               `${p.evidenceCount} (${p.sharePct}%)`,
-              String(p.topEvidence || p.diagnosis || '').slice(0, 68),
+              String(p.topEvidence || p.diagnosis || ''),
             ]),
             [86, 44, 114, 28, 34, 52, pageWidth - 358]
           );
@@ -10776,8 +10787,8 @@ function generateExportPdfBuffer(briefing) {
           drawPdfTable(
             ['Ministry Portfolio', 'Cluster', 'Signals', 'Z-Score', 'Anomaly', 'Status'],
             section.ministryRows.slice(0, 30).map(m => [
-              String(m.ministry).slice(0, 44),
-              String(m.cluster).slice(0, 26),
+              String(m.ministry),
+              String(m.cluster),
               m.value === null ? 'Null' : String(m.value),
               m.zScore === null ? 'N/A' : `${m.zScore}σ`,
               m.anomalyFlag ? 'YES' : 'No',
@@ -10813,10 +10824,10 @@ function generateExportPdfBuffer(briefing) {
         drawPdfTable(
           ['Indicator / Locality', 'Period', 'Lineage', 'Source'],
           section.all_records.map(r => [
-            String(r.label || r.location_name || '').slice(0, 46),
-            String(r.period || 'N/A').slice(0, 18),
-            String(r.lineage || 'Proxy / Estimate').slice(0, 34),
-            String(r.source_title || 'Cited source').slice(0, 42),
+            String(r.label || r.location_name || ''),
+            String(r.period || 'N/A'),
+            String(r.lineage || 'Proxy / Estimate'),
+            String(r.source_title || 'Cited source'),
           ]),
           [168, 68, 130, pageWidth - 366]
         );
@@ -10875,8 +10886,8 @@ function generateExportPdfBuffer(briefing) {
           drawPdfTable(
             ['Category', 'Topic / Finding', 'Friction', 'Date'],
             section.hansardFindings.slice(0, 6).map(f => [
-              String(f.category || '').slice(0, 28),
-              String(f.topic || '').slice(0, 82),
+              String(f.category || ''),
+              String(f.topic || ''),
               f.friction ?? 'N/A',
               f.date || 'N/A',
             ]),
@@ -10918,7 +10929,7 @@ function generateExportPdfBuffer(briefing) {
               h.tag,
               String(h.mentions),
               h.theme,
-              String(h.platforms || '').slice(0, 46),
+              String(h.platforms || ''),
             ]),
             [38, 122, 56, 118, pageWidth - 334]
           );
@@ -10968,9 +10979,9 @@ function generateExportPdfBuffer(briefing) {
           drawPdfTable(
             ['Target Series', 'Latest Observed', 'Forecast', 'Holdout MAE', 'Naive MAE', 'Beats Naive'],
             section.forecastRows.map(f => [
-              String(f.label).slice(0, 34),
-              String(f.latestObserved).slice(0, 26),
-              String(f.forecastValue).slice(0, 26),
+              String(f.label),
+              String(f.latestObserved),
+              String(f.forecastValue),
               f.holdoutMAE ?? 'N/A',
               f.naiveHoldoutMAE ?? 'N/A',
               f.beatsNaive === true ? 'YES' : (f.beatsNaive === false ? 'No' : 'Provisional'),
@@ -10987,11 +10998,11 @@ function generateExportPdfBuffer(briefing) {
           drawPdfTable(
             ['Site / Corridor', 'Resource', 'Quantity', 'Period', 'Source'],
             section.extractionRows.slice(0, 12).map(e => [
-              String(e.site).slice(0, 34),
-              String(e.resource).slice(0, 24),
+              String(e.site),
+              String(e.resource),
               e.quantity !== null ? `${e.quantity} ${e.unit}`.trim() : 'N/A',
-              String(e.period).slice(0, 18),
-              String(e.source).slice(0, 38),
+              String(e.period),
+              String(e.source),
             ]),
             [125, 86, 80, 68, pageWidth - 359]
           );
@@ -11045,28 +11056,26 @@ function generateExportPdfBuffer(briefing) {
     }
 
     // Stamp institutional running footers with page numbers across all buffered pages
-    try {
-      const range = doc.bufferedPageRange();
-      const totalPages = range?.count || 0;
-      for (let i = 0; i < totalPages; i += 1) {
-        doc.switchToPage(range.start + i);
-        const footerY = doc.page.height - 26;
-        doc.moveTo(startX, footerY - 4).lineTo(startX + pageWidth, footerY - 4).strokeColor('#CBD5E1').lineWidth(0.5).stroke();
-        doc.fillColor('#64748B').font('Helvetica').fontSize(7.4).text(
-          `KUVHURA Observatory · Verified Political-Economy Briefing (${String(briefing.updated || '').slice(0, 10)}) · Private PII Excluded`,
-          startX,
-          footerY,
-          { width: pageWidth - 70, lineBreak: false }
-        );
-        doc.fillColor('#334155').font('Helvetica-Bold').fontSize(7.4).text(
-          `Page ${i + 1} of ${totalPages}`,
-          startX + pageWidth - 65,
-          footerY,
-          { width: 65, align: 'right', lineBreak: false }
-        );
-      }
-    } catch { /* fallback cleanly if page buffering unavailable */ }
-
+    const range = doc.bufferedPageRange();
+    const totalPages = range.count;
+    for (let i = 0; i < totalPages; i += 1) {
+      doc.switchToPage(range.start + i);
+      doc.page.margins.bottom = 0;
+      const footerY = doc.page.height - 26;
+      doc.moveTo(startX, footerY - 4).lineTo(startX + pageWidth, footerY - 4).strokeColor('#CBD5E1').lineWidth(0.5).stroke();
+      doc.fillColor('#64748B').font('Helvetica').fontSize(7.4).text(
+        `KUVHURA Observatory · Verified Political-Economy Briefing (${String(briefing.updated || '').slice(0, 10)}) · Private PII Excluded`,
+        startX,
+        footerY,
+        { width: pageWidth - 70, lineBreak: false }
+      );
+      doc.fillColor('#334155').font('Helvetica-Bold').fontSize(7.4).text(
+        `Page ${i + 1} of ${totalPages}`,
+        startX + pageWidth - 65,
+        footerY,
+        { width: 65, align: 'right', lineBreak: false }
+      );
+    }
     doc.end();
   });
 }

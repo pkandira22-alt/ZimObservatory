@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -1371,6 +1372,8 @@ test('export generators produce valid PDF, DOCX, and 8-tab Excel workbooks with 
     'DocxWidthType',
     'DocxShadingType',
     'ExcelJS',
+    'EXPORT_PDF_FONT_REGULAR',
+    'EXPORT_PDF_FONT_BOLD',
     `${auditFn}\n${exportFns}\nreturn { buildExportNarrativeSections, generateExportPdfBuffer, generateExportDocxBuffer, generateExportXlsxBuffer };`
   );
   const {
@@ -1390,7 +1393,9 @@ test('export generators produce valid PDF, DOCX, and 8-tab Excel workbooks with 
     docxMod.TableCell,
     docxMod.WidthType,
     docxMod.ShadingType,
-    ExcelJS
+    ExcelJS,
+    fileURLToPath(import.meta.resolve('pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf')),
+    fileURLToPath(import.meta.resolve('pdfjs-dist/standard_fonts/LiberationSans-Bold.ttf'))
   );
 
   const briefing = buildExportNarrativeSections({
@@ -1416,6 +1421,12 @@ test('export generators produce valid PDF, DOCX, and 8-tab Excel workbooks with 
     },
   }, 'technical', { scope: 'full' });
 
+  briefing.page1.highlights = ['Unicode check: Φ, σ, Δ, ≥ and ≤'];
+  briefing.page2.coreModelRows.push({
+    code: 'Φ', label: 'Durability', value: 1, unit: 'ratio', status: 'active', lineage: 'Proxy',
+    drivers: 'A detailed source description that must not be truncated at eighty characters and ends with COMPLETE SOURCE.',
+  });
+
   const [pdfBuf, docxBuf, xlsxBuf] = await Promise.all([
     generateExportPdfBuffer(briefing),
     generateExportDocxBuffer(briefing),
@@ -1424,6 +1435,26 @@ test('export generators produce valid PDF, DOCX, and 8-tab Excel workbooks with 
 
   assert.equal(pdfBuf.subarray(0, 5).toString('utf8'), '%PDF-');
   assert.ok(pdfBuf.length > 1500);
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const pdfTask = pdfjs.getDocument({ data: new Uint8Array(pdfBuf) });
+  const pdf = await pdfTask.promise;
+  const pages = [];
+  for (let i = 1; i <= pdf.numPages; i += 1) {
+    const page = await pdf.getPage(i);
+    const { items } = await page.getTextContent();
+    const text = items.map(item => item.str || '').join(' ');
+    pages.push(text);
+    assert.match(text, new RegExp(`Page ${i} of ${pdf.numPages}`));
+    assert.ok(items.some(item => item.str?.includes('KUVHURA Observatory · Verified Political-Economy Briefing')));
+    for (const item of items.filter(item => item.str?.trim())) {
+      assert.ok(item.transform[4] >= 39 && item.transform[4] + item.width <= page.view[2] - 39 + 1, `Text outside page margins: ${item.str}`);
+    }
+  }
+  const pdfText = pages.join(' ');
+  assert.match(pdfText, /Unicode check: Φ, σ, Δ, ≥ and ≤/);
+  assert.match(pdfText, /COMPLETE SOURCE/);
+  assert.ok(pdfText.indexOf('5. Stochastic') < pdfText.indexOf('6. Policy Administration'));
+  await pdfTask.destroy();
   assert.equal(docxBuf.subarray(0, 2).toString('utf8'), 'PK');
   assert.ok(docxBuf.length > 2000);
   assert.equal(xlsxBuf.subarray(0, 2).toString('utf8'), 'PK');
