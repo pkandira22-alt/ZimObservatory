@@ -243,35 +243,29 @@
   },
   {
     "date": "2026-12-11",
-    "phi": 60.33,
-    "markov_crisis_prob": 27.31,
+    "phi": 60.35,
+    "markov_crisis_prob": 24.4,
     "state": "Stable Consolidation",
-    "social_volume": 998,
-    "engagement_score_proxy": 237,
+    "social_volume": 958,
+    "engagement_score_proxy": 235,
     "sampled_platforms": [
       "Bluesky",
       "Mastodon",
-      "Reddit",
       "X",
       "YouTube"
     ],
-    "telemetry_source": "Node social telemetry (Bluesky, Mastodon, Reddit, X, YouTube)",
+    "telemetry_source": "Node social telemetry (Bluesky, Mastodon, X, YouTube)",
     "calibration_version": "v2_2026_12_07",
-    "updated_at": "2026-12-11T18:10:04.944Z",
-    "hansard_friction": 52.59,
+    "updated_at": "2026-12-11T23:14:01.467Z",
+    "hansard_friction": 52.28,
     "treasury_friction": 51.45,
-    "structural_phi": 15.45,
-    "structural_phi_updated_at": "2026-12-11T18:10:13.258Z",
+    "structural_phi": 24.14,
+    "structural_phi_updated_at": "2026-12-11T23:14:10.818Z",
     "tracked_topics": [
       {
         "topic": "Prisons And Correctional Services Bill",
         "category": "Bill Digests",
         "friction": 52.75
-      },
-      {
-        "topic": "Chapter 2:09 To Top Page",
-        "category": "Enacted Acts",
-        "friction": 52.7
       },
       {
         "topic": "Statutory Provisions On Referendums For Constitutional Amendments In Zimbabwe",
@@ -289,16 +283,6 @@
         "friction": 51.27
       },
       {
-        "topic": "Thematic Committtee On Peace And Security",
-        "category": "Enacted Acts",
-        "friction": 50.76
-      },
-      {
-        "topic": "Chapter 2:07 To Top Page",
-        "category": "Enacted Acts",
-        "friction": 50.38
-      },
-      {
         "topic": "The devolution fact sheet",
         "category": "Fact Sheets",
         "friction": 49.64
@@ -312,17 +296,32 @@
         "topic": "Social protection in Zimbabwe",
         "category": "Fact Sheets",
         "friction": 48.92
+      },
+      {
+        "topic": "Parliament of Zimbabwe Latest Hansard",
+        "category": "Hansards",
+        "friction": 48.69
+      },
+      {
+        "topic": "Zimbabwe’s GBV Crisis (2020–2024): Prevalence, Laws, and Gaps in Response",
+        "category": "Fact Sheets",
+        "friction": 47.97
+      },
+      {
+        "topic": "The Nightmare Realities of Leaving Care",
+        "category": "Policy Briefs",
+        "friction": 47.62
       }
     ],
     "macro_volatility_proxy": 15.48,
-    "fsi": 33.06,
+    "fsi": 32.14,
     "warning_level": "Latent Friction",
     "persisted": true,
     "data_mode": "live",
-    "data_source": "Node social telemetry (Bluesky, Mastodon, Reddit, X, YouTube)",
+    "data_source": "Node social telemetry (Bluesky, Mastodon, X, YouTube)",
     "granular_regime": "Balanced Institutional Equilibrium",
     "trajectory": "Rapid Degradation",
-    "velocity_delta": -2.43,
-    "stress_severity_index": 0.5384099999999999
+    "velocity_delta": -2.41,
+    "stress_severity_index": 0.53855
   }
 ]
