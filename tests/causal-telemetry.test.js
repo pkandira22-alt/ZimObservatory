@@ -137,3 +137,34 @@ test('buildLiveCausalTelemetry enforces honest readiness gates and estimates mul
   assert.equal(devEdge.status, 'withheld_blind_spot');
   assert.equal(payload.engine.epistemicGuardrails.surveyGatePassed, false);
 });
+
+test('summarizeFullObservatoryForCopilot exposes causalRelationshipsTelemetry with ATT, HonestDiD, and guardrails', async () => {
+  const { summarizeFullObservatoryForCopilot } = await import('../src/lib/copilot-hypothesis.js');
+  const papers = ['The Herald', 'The Chronicle', 'NewsDay', 'Daily News', 'Business Weekly'];
+  const months = ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
+  const epuPayload = {
+    sources: papers,
+    series: months.map((period, mIdx) => {
+      const counts = {};
+      papers.forEach((p, pIdx) => {
+        counts[p] = { total: 50, epu: pIdx >= 2 && mIdx >= 4 ? 10 : 3 };
+      });
+      return { period, counts };
+    }),
+  };
+  const causalTelemetry = buildLiveCausalTelemetry({
+    epuPayload,
+    timeline: [],
+    surveyTelemetry: { responseCount: 0 },
+  });
+  const obs = summarizeFullObservatoryForCopilot({ causalTelemetry });
+  assert.ok(obs?.causalRelationshipsTelemetry);
+  assert.equal(obs.causalRelationshipsTelemetry.edges.length, 5);
+  const epuEdge = obs.causalRelationshipsTelemetry.edges.find(e => e.edgeId === 'epu_independent_press_divergence');
+  assert.equal(epuEdge.status, 'estimated');
+  assert.ok(typeof epuEdge.postAtt?.att === 'number');
+  assert.ok(Array.isArray(epuEdge.honestDidGrid) && epuEdge.honestDidGrid.length === 5);
+  assert.equal(obs.causalRelationshipsTelemetry.epistemicGuardrails.surveyGateMinN, 5);
+  assert.equal(obs.causalRelationshipsTelemetry.epistemicGuardrails.nullImputationAllowed, false);
+});
+

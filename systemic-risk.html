@@ -91,6 +91,7 @@
             <a href="#riskPolicy">Policy</a>
             <a href="#treasury-tracker-section">Treasury</a>
             <a href="#social-youtube-section">Social</a>
+            <a href="#causal-epu-section">Causal &amp; EPU</a>
         </nav>
 
         <!-- Section Title & System Warning Alert Banner -->
@@ -469,20 +470,59 @@
             </div>
         </section>
 
+        <!-- Causal Relationships & BBD-Inspired EPU Live Snapshot -->
+        <section id="causal-epu-section" class="bg-cardbg/90 backdrop-blur border border-emerald-500/40 rounded-xl p-6 shadow-lg space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-base font-bold text-emerald-300 tracking-wide">🔗 Causal Relationships Telemetry &amp; BBD-Inspired Zimbabwe EPU</h3>
+                    <p class="text-xs text-slate-400 mt-0.5">Live TWFE Event-Study / ITS estimates, Step 1 readiness &amp; D1/survey n&ge;5 gates, 4W feedback loops, and KUVHURA’s 7-newspaper BBD-inspired EPU estimate.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="sr-causal-epu-stamp" class="text-[11px] text-amber-300 font-mono">Syncing…</span>
+                    <a href="./index.html#causalRelationshipsPanel" class="text-xs font-semibold text-emerald-300 hover:text-emerald-200 border border-emerald-500/40 bg-emerald-950/50 px-2.5 py-1 rounded">Open Full Causal Explorer ↗</a>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">KUVHURA BBD-Inspired EPU</div>
+                    <div id="sr-epu-val" class="text-xl font-extrabold text-amber-300 mt-1 font-mono tabular-nums">--</div>
+                    <div id="sr-epu-meta" class="text-[11px] text-slate-400 mt-1">Loading 7-newspaper archive…</div>
+                </div>
+                <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Registered DAG Edges</div>
+                    <div id="sr-causal-counts" class="text-xl font-extrabold text-emerald-300 mt-1 font-mono tabular-nums">--</div>
+                    <div id="sr-causal-guardrails" class="text-[11px] text-slate-400 mt-1">Checking Step 1 &amp; D1 gates…</div>
+                </div>
+                <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">4W System Dynamics Loops</div>
+                    <div id="sr-causal-loops" class="text-xl font-extrabold text-sky-300 mt-1 font-mono tabular-nums">--</div>
+                    <div class="text-[11px] text-slate-400 mt-1">R1 Surge · R2 Deficit · D1 Blind Spot · B1 Cap</div>
+                </div>
+                <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Lead EPU Channel</div>
+                    <div id="sr-epu-lead-ch" class="text-xl font-extrabold text-violet-300 mt-1 font-mono tabular-nums">--</div>
+                    <div id="sr-epu-lead-meta" class="text-[11px] text-slate-400 mt-1">5 categorical policy channels</div>
+                </div>
+            </div>
+            <div id="sr-causal-edges-list" class="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs"></div>
+        </section>
+
     </main>
 
     <!-- Observatory Briefing & Data Export Bar -->
     <section id="kuvhura-export-bar" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
         <div class="rounded-xl border border-slate-700/80 border-t-2 border-t-sky-400 bg-cardbg/90 p-4 flex flex-wrap gap-3 items-center justify-between">
             <div>
-                <strong class="text-sm text-slate-100">Download Observatory Briefing &amp; Data</strong>
-                <div class="text-xs text-slate-400 mt-0.5">Includes lineage labels ([Measured Directly] vs. [Proxy / Estimate]) and audit notes.</div>
+                <strong class="text-sm text-slate-100">Download Full Observatory Briefing &amp; Data (Complete Model)</strong>
+                <div class="text-xs text-slate-400 mt-0.5">Includes Systemic Risk, 5-Platform Social, BBD-Inspired EPU, Out-of-Sample Forecasts, Causal Relationships Telemetry (TWFE/HonestDiD &amp; Gates), 22-Ministry 4W &amp; 73-Entry Codebook.</div>
                 <div id="kuvhura-export-status" role="status" aria-live="polite" class="text-[11px] text-sky-300 mt-1 min-h-[1rem]"></div>
             </div>
 
             <div class="flex flex-wrap gap-2 items-center">
                 <select id="export-period" aria-label="Reporting period filter" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-md px-2.5 py-2">
                     <option value="all" selected>Period: All Periods</option>
+                    <option value="2026-12">2026-12 (Live Window)</option>
+                    <option value="Q4 2026">Q4 2026</option>
                     <option value="Q1 2026">Q1 2026</option>
                     <option value="2026 Budget">2026 Budget</option>
                     <option value="H2 2026">H2 2026</option>
@@ -495,13 +535,16 @@
                     <option value="technical">Technical Version (Methodology &amp; Audit)</option>
                 </select>
                 <button type="button" onclick="downloadKuvhuraExport('pdf')" class="bg-slate-900 hover:bg-slate-800 border border-rose-400/50 text-rose-300 text-xs font-semibold rounded-md px-3 py-2 cursor-pointer">
-                    Download PDF
+                    Download PDF (9-Sec)
                 </button>
                 <button type="button" onclick="downloadKuvhuraExport('docx')" class="bg-slate-900 hover:bg-slate-800 border border-blue-400/50 text-blue-300 text-xs font-semibold rounded-md px-3 py-2 cursor-pointer">
                     Download Word (.docx)
                 </button>
                 <button type="button" onclick="downloadKuvhuraExport('xlsx')" class="bg-slate-900 hover:bg-slate-800 border border-emerald-400/50 text-emerald-300 text-xs font-semibold rounded-md px-3 py-2 cursor-pointer">
-                    Download Excel (.xlsx)
+                    Download Excel (13-Tab .xlsx)
+                </button>
+                <button type="button" onclick="downloadKuvhuraExport('json')" class="bg-slate-900 hover:bg-slate-800 border border-amber-400/50 text-amber-300 text-xs font-semibold rounded-md px-3 py-2 cursor-pointer">
+                    Download JSON
                 </button>
             </div>
         </div>
@@ -514,14 +557,89 @@
 
     <!-- Frontend Script -->
     <script>
+        (async function hydrateSystemicRiskCausalAndEpu() {
+            const stamp = document.getElementById('sr-causal-epu-stamp');
+            if (!stamp) return;
+            const base = (window.KUVHURA_API_URL || window.KUVHURA_API_BASE_URL || '').replace(/\/+$/, '');
+            const apiUrl = (p) => (base ? `${base}${p}` : p);
+            try {
+                const [epuRes, causalRes] = await Promise.all([
+                    fetch(apiUrl('/api/epu'), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+                    fetch(apiUrl('/api/causal-relationships'), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+                ]);
+                if (epuRes && Array.isArray(epuRes.series) && epuRes.series.length) {
+                    const measured = epuRes.series.filter(r => typeof r?.epu_value === 'number');
+                    const latest = measured.length ? measured[measured.length - 1] : epuRes.series[epuRes.series.length - 1];
+                    const epuVal = document.getElementById('sr-epu-val');
+                    const epuMeta = document.getElementById('sr-epu-meta');
+                    if (epuVal) epuVal.textContent = latest?.epu_value != null ? Number(latest.epu_value).toFixed(2) : '--';
+                    if (epuMeta) epuMeta.textContent = `${latest?.period || 'Latest'} · ${latest?.regime || 'Provisional'}${latest?.is_partial_month ? ' (Partial Month)' : ''}`;
+                    const catSeries = Array.isArray(epuRes.categorical_epu?.series)
+                        ? epuRes.categorical_epu.series
+                        : (Array.isArray(epuRes.categorical_series) ? epuRes.categorical_series : []);
+                    const latestCat = catSeries.length ? catSeries[catSeries.length - 1] : null;
+                    const chMeta = Array.isArray(epuRes.categorical_epu?.channels)
+                        ? epuRes.categorical_epu.channels
+                        : (Array.isArray(epuRes.categorical_channels) ? epuRes.categorical_channels : []);
+                    if (latestCat && latestCat.channels) {
+                        const ranked = chMeta
+                            .map(m => ({ label: m.label || m.key, ...(latestCat.channels[m.key] || {}) }))
+                            .filter(c => typeof c.index === 'number')
+                            .sort((a, b) => b.index - a.index);
+                        if (ranked.length) {
+                            const top = ranked[0];
+                            const chVal = document.getElementById('sr-epu-lead-ch');
+                            const chSub = document.getElementById('sr-epu-lead-meta');
+                            if (chVal) chVal.textContent = `${top.index.toFixed(1)}`;
+                            if (chSub) chSub.textContent = `${top.label} (${top.epu_share_pct ?? 'N/A'}% EPU share)`;
+                        }
+                    }
+                }
+                if (causalRes && causalRes.available !== false && Array.isArray(causalRes.edges)) {
+                    const s = causalRes.summary || {};
+                    const g = causalRes.engine?.epistemicGuardrails || {};
+                    const lc = causalRes.systemDynamicsLoops?.counts || {};
+                    const countsEl = document.getElementById('sr-causal-counts');
+                    const guardEl = document.getElementById('sr-causal-guardrails');
+                    const loopsEl = document.getElementById('sr-causal-loops');
+                    const listEl = document.getElementById('sr-causal-edges-list');
+                    if (countsEl) countsEl.textContent = `${s.estimatedEdges ?? 0} est / ${s.readinessGatedEdges ?? 0} gated / ${s.withheldBlindSpotEdges ?? 0} withheld`;
+                    if (guardEl) guardEl.textContent = `Null Imputation: Off · Survey n=${g.currentSurveyN ?? 0}/${g.surveyGateMinN ?? 5}`;
+                    if (loopsEl) loopsEl.textContent = `R1:${lc.R1 ?? 0} · R2:${lc.R2 ?? 0} · D1:${lc.D1 ?? 0} · B1:${lc.B1 ?? 0}`;
+                    if (listEl) {
+                        listEl.replaceChildren();
+                        causalRes.edges.forEach(e => {
+                            const est = e.estimation && e.estimation.ok ? e.estimation : null;
+                            const att = est?.post_att;
+                            const card = document.createElement('div');
+                            card.className = 'bg-slate-950/80 border border-slate-800 rounded-lg p-3 space-y-1';
+                            const title = document.createElement('div');
+                            title.className = 'font-bold text-slate-100';
+                            title.textContent = e.title;
+                            const meta = document.createElement('div');
+                            meta.className = 'text-[11px] font-mono ' + (att ? 'text-emerald-300' : (e.status === 'withheld_blind_spot' ? 'text-rose-300' : 'text-amber-300'));
+                            meta.textContent = att
+                                ? `${e.status} (${e.estimator}) · ATT=${att.att} [95% CI ${att.ci_low}, ${att.ci_high}] · Wald p=${est?.pretrend_joint_wald?.pval ?? 'N/A'}`
+                                : `${e.status} (${e.estimator}) · ${e.gate_reason || 'Withheld under Step 1 / D1 guardrails'}`;
+                            card.append(title, meta);
+                            listEl.append(card);
+                        });
+                    }
+                }
+                stamp.textContent = `Live · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+            } catch {
+                stamp.textContent = 'Unavailable';
+            }
+        })();
+
         async function downloadKuvhuraExport(format) {
             const statusEl = document.getElementById('kuvhura-export-status');
             const audience = document.getElementById('export-audience')?.value === 'technical' ? 'technical' : 'layman';
             const period = (document.getElementById('export-period')?.value || 'all').trim();
-            const fmt = ['pdf', 'docx', 'xlsx'].includes(format) ? format : 'pdf';
+            const fmt = ['pdf', 'docx', 'xlsx', 'json'].includes(format) ? format : 'pdf';
             if (statusEl) statusEl.textContent = `Generating ${fmt.toUpperCase()} (${audience}${period !== 'all' ? `, ${period}` : ''})…`;
 
-            const query = `/api/export?format=${encodeURIComponent(fmt)}&audience=${encodeURIComponent(audience)}&period=${encodeURIComponent(period)}`;
+            const query = `/api/export?format=${encodeURIComponent(fmt)}&scope=full&audience=${encodeURIComponent(audience)}&period=${encodeURIComponent(period)}`;
             const configuredBase = (window.KUVHURA_API_URL || window.KUVHURA_API_BASE_URL || '').replace(/\/+$/, '');
             const isGithubPages = window.location.hostname.endsWith('.github.io');
             const candidates = [];

@@ -51,7 +51,7 @@ export const STUDIO_MODES = Object.freeze({
     id: 'debate',
     label: 'Debate & Counter-Argue',
     instruction:
-      'Engage in rigorous, publication-grade intellectual debate on the submitted source. Structure your response with: (1) Executive Verdict, (2) Core Thesis & Hidden Premises, (3) Empirical Cross-Examination across the ENTIRE KUVHURA Observatory (Core Φ/Yp, Macro/RBZ, Systemic Risk Φ_bayes/Markov/FSI/F_parl/F_treas, 5-Platform Social, BBD EPU, Out-of-Sample Forecast MAE, 10-Province Spatial/FEWS NET, OAG/PRAZ/Extraction, and 22-Ministry 4W/Named Problems), (4) Concessions vs Decisive Counter-Arguments, and (5) Falsification Criteria.',
+      'Engage in rigorous, publication-grade intellectual debate on the submitted source. Structure your response with: (1) Executive Verdict, (2) Core Thesis & Hidden Premises, (3) Empirical Cross-Examination across the ENTIRE KUVHURA Observatory (Core Φ/Yp, Macro/RBZ, Systemic Risk Φ_bayes/Markov/FSI/F_parl/F_treas, 5-Platform Social, BBD EPU, Out-of-Sample Forecast MAE, Causal Relationships Telemetry TWFE/ITS/HonestDiD & Step 1 Readiness Gates, 10-Province Spatial/FEWS NET, OAG/PRAZ/Extraction, and 22-Ministry 4W/Named Problems), (4) Concessions vs Decisive Counter-Arguments, and (5) Falsification Criteria.',
   },
   steelman_rebut: {
     id: 'steelman_rebut',
@@ -75,7 +75,7 @@ export const STUDIO_MODES = Object.freeze({
     id: 'scenario_wargame',
     label: 'Scenario Stress-Test & War-Game',
     instruction:
-      'Run a rigorous 3-branch strategic war-game (Base Case, Downside Shock, Reform/De-escalation) grounded across the entire KUVHURA Observatory. Trace explicit first-, second-, and third-order transmission channels across Macro/RBZ/ZWG, Core Equilibrium (Φ, Yp), Systemic Risk (Φ_bayes, Markov crisis %, F_parl, F_treas), BBD EPU, 5-Platform Social Discourse, 10-Province Spatial/FEWS NET, and 22-Ministry 4W loops (R1/R2/D1/B1), specifying numerical trigger thresholds, transparent arithmetic, and leading signposts.',
+      'Run a rigorous 3-branch strategic war-game (Base Case, Downside Shock, Reform/De-escalation) grounded across the entire KUVHURA Observatory. Trace explicit first-, second-, and third-order transmission channels across Macro/RBZ/ZWG, Core Equilibrium (Φ, Yp), Systemic Risk (Φ_bayes, Markov crisis %, F_parl, F_treas), BBD EPU, 5-Platform Social Discourse, Causal Relationships Telemetry (TWFE/ITS ATTs, pre-trend checks, readiness-gated edges), 10-Province Spatial/FEWS NET, and 22-Ministry 4W loops (R1/R2/D1/B1), specifying numerical trigger thresholds, transparent arithmetic, and leading signposts.',
   },
   policy_blueprint: {
     id: 'policy_blueprint',

@@ -120,18 +120,20 @@ export const KUVHURA_MODEL_ARCHITECTURE_REFERENCE = Object.freeze(`KUVHURA 4-PIL
 - Macro, Financial & EPU Engine: Tracks IMF DataMapper WEO (GDP growth, CPI inflation, fiscal balance), World Bank external debt/GNI and diaspora remittances, RBZ Bank Policy Rate and official ZWG/USD exchange rate, gold/mineral production, and the Baker-Bloom-Davis Zimbabwe EPU Index (7-newspaper panel & categorical uncertainty channels).
 - 5-Platform Live Social Media Discourse Telemetry: Continuously samples Zimbabwe discourse across Bluesky, X, YouTube, Mastodon, and Reddit — platform volume, ranked hashtags, theme shares (Economy & FX, Governance & ParlZim, Mining & Energy, Corruption & ZACC, Civic & Livelihoods), and Bayesian social-volume posterior input.
 - Spatial, Food Security, Land & Accountability (Pillar III): 10-Province Spatial Telemetry (IEFR = Informal Extraction Friction Ratio, RSR = Regime Stability Ratio, CLP = Community Livelihood Pressure) integrated with FEWS NET IPC food insecurity phases, LandPortal land-governance signals, ZIMSTAT mineral extraction reports, regional risk hotspots, Auditor-General (OAG) audit reports, PRAZ procurement notices, and aggregated public corruption typologies (private whistleblower PII is never exposed).
-- Policy Administration & 22-Ministry Surveillance (Pillar IV / Component 9): Tracks Statutory Instruments (SIs), Parliamentary Bills, and policy feeds across 22 Ministries in 4 Governance Clusters (Law/Security, Fiscal/Economic, Social Services, Infrastructure/Resources) mapped across Zimbabwe's 5-tier state hierarchy, with 4W System Dynamics (WHO/WHERE/WHAT/WHEN), Feedback Loops (R1 Reinforcing Surge, D1 Statutory Blind Spot, B1 Balancing), and Deterministically Named Empirical Problems (Tier 1 National & Tier 2 Ministry).
+- Policy Administration & 22-Ministry Surveillance (Pillar IV / Component 9): Tracks Statutory Instruments (SIs), Parliamentary Bills, and policy feeds across 22 Ministries in 4 Governance Clusters (Law/Security, Fiscal/Economic, Social Services, Infrastructure/Resources) mapped across Zimbabwe's 5-tier state hierarchy, with 4W System Dynamics (WHO/WHERE/WHAT/WHEN), Feedback Loops (R1 Reinforcing Surge, R2 Service Delivery Deficit, D1 Statutory Blind Spot, B1 Balancing), and Deterministically Named Empirical Problems (Tier 1 National & Tier 2 Ministry).
+- Causal Relationships Telemetry Engine (TWFE Event-Study, DiD / SDiD & Step 1 Readiness Gates): Evaluates registered DAG causal edges across live Observatory feeds with explicit treatment/outcome/confounder/mediator/collider role separation, Step 1 YYYYMM period alignment, entity-clustered Two-Way Fixed Effects (TWFE) Event-Study OLS, Joint Pre-Trend Wald tests, Post-ATT with 95% CIs, HonestDiD-style Rambachan-Roth relative-magnitude M-grid sensitivity bounds, and 4W System Dynamics loop tracking (R1/R2/D1/B1). Crucially, edges that lack multi-period panel depth (e.g., single-snapshot 22-ministry or 10-province cross-sections) are honestly flagged as readiness_gated, and edges blocked by D1 blind spots or survey n < 5 are withheld without imputation.
 - Strict Empirical Guardrails:
-  * Survey Gate (n >= 5): Live citizen survey blending into Φ/Yp is withheld below 5 verified responses to prevent small-sample distortion.
+  * Survey Gate (n >= 5): Live citizen survey blending into Φ/Yp and survey-dependent causal edges are withheld below 5 verified responses to prevent small-sample distortion.
   * Statutory Blind Spots: Missing mandatory disclosures (e.g., fiscal devolution / OAG filings) MUST be reported as [Reporting Blind Spot (Null Preserved)] — never imputed as 0.
+  * Causal vs Descriptive Honesty: Distinguish estimated TWFE/ITS causal telemetry (reporting ATT, SE, 95% CI, Pre-Trend Wald p-value, and HonestDiD M-grid) from readiness_gated cross-sections and withheld_blind_spot edges.
   * Lineage Transparency: Always distinguish [Measured Directly], [Proxy / Estimate], and [Conceptual / Analytical Bucket].`);
 
 export const KUVHURA_ANALYTICAL_RESPONSE_STYLE = Object.freeze(`ANALYTICAL DEPTH & RESPONSE CRAFT STANDARDS:
-1. Full-Model Synthesis (Do More Than Parrot Numbers): Never reply with a flat wall of text that merely reads back JSON fields. Synthesize what the evidence means, connect cause-and-effect across ALL relevant KUVHURA subsystems (Core Φ/Yp equilibrium, Macro/RBZ/ZWG, Systemic Risk FSI/Φ_bayes/Markov/F_parl/F_treas, BBD EPU, Out-of-Sample Forecast MAE, 5-Platform Social Discourse, 10-Province Spatial/FEWS NET, OAG/PRAZ Audits & Extraction, and 22-Ministry Policy Admin/4W), and surface non-obvious interactions, trade-offs, and structural bottlenecks.
+1. Full-Model Synthesis (Do More Than Parrot Numbers): Never reply with a flat wall of text that merely reads back JSON fields. Synthesize what the evidence means, connect cause-and-effect across ALL relevant KUVHURA subsystems (Core Φ/Yp equilibrium, Macro/RBZ/ZWG, Systemic Risk FSI/Φ_bayes/Markov/F_parl/F_treas, BBD EPU, Out-of-Sample Forecast MAE, 5-Platform Social Discourse, 10-Province Spatial/FEWS NET, OAG/PRAZ Audits & Extraction, 22-Ministry Policy Admin/4W, and Causal Relationships Telemetry), and surface non-obvious interactions, trade-offs, and structural bottlenecks.
 2. Clear Structured Output (Unless the user explicitly asks for a 1–2 sentence brief):
    - Start with a sharp **Executive Verdict** (1–2 sentences directly answering the user's question with clear analytical judgment).
-   - Follow with **Cross-Model Evidence** (concise bullets connecting exact live metrics, dates/periods, lineage, and inline bracket citations such as [Live Core Model], [Systemic Risk & Timeline], [5-Platform Social Telemetry], [BBD Zimbabwe EPU], [Out-of-Sample Forecast], [10-Province Spatial Telemetry], [Treasury F_treas], [Hansard F_parl], [OAG/PRAZ Oversight], [Extraction Reports], [Policy Administration Telemetry], or [Source Title]).
-   - Add **Causal Mechanics & Dynamics** (trace transmission channels, feedback loops R1/D1/B1, elasticity/threshold effects, or run transparent arithmetic on the provided figures when evaluating scenarios or shocks).
+   - Follow with **Cross-Model Evidence** (concise bullets connecting exact live metrics, dates/periods, lineage, and inline bracket citations such as [Live Core Model], [Systemic Risk & Timeline], [5-Platform Social Telemetry], [BBD Zimbabwe EPU], [Out-of-Sample Forecast], [Causal Relationships Telemetry], [10-Province Spatial Telemetry], [Treasury F_treas], [Hansard F_parl], [OAG/PRAZ Oversight], [Extraction Reports], [Policy Administration Telemetry], or [Source Title]).
+   - Add **Causal Mechanics & Dynamics** (trace transmission channels, feedback loops R1/R2/D1/B1, cite live TWFE/ITS ATT, Pre-Trend Wald p-values, HonestDiD M-grid bounds, and flag readiness-gated or D1-withheld edges transparently rather than overstating causality).
    - Include **Statistical & Uncertainty Check** when comparing periods, testing hypotheses, or projecting outcomes (state H0/H1 and diagnostics from the catalog, note forecast holdout MAE limits, distinguish measured vs proxy data, and flag [Reporting Blind Spot (Null Preserved)] gaps).
    - End with **Actionable Levers & Next Steps** (concrete institutional, fiscal, legal, civic, or investigative options plus 1–2 focused follow-up probes the user could ask next).
    - Use clean plain Unicode notation (e.g., Φ_bayes, F_parl, F_treas, Yp, z = 4.45 >= 2.0, H0/H1) — never raw LaTeX $...$ markup.
@@ -274,6 +276,7 @@ export function summarizeFullObservatoryForCopilot({
   extractionReports = null,
   landPortal = null,
   publicCorruptionCount = null,
+  causalTelemetry = null,
 } = {}) {
   const out = {};
 
@@ -571,6 +574,65 @@ export function summarizeFullObservatoryForCopilot({
     out.oversightAndExtraction = oversight;
   }
 
+  if (causalTelemetry && typeof causalTelemetry === 'object' && causalTelemetry.available !== false && Array.isArray(causalTelemetry.edges)) {
+    out.causalRelationshipsTelemetry = {
+      updatedAt: causalTelemetry.updatedAt || null,
+      engine: causalTelemetry.engine?.runtimeSolver || 'native_js_twfe_event_study_v1',
+      referenceModule: causalTelemetry.engine?.referenceModule || 'kuvhura_causal_engine.py',
+      epistemicGuardrails: causalTelemetry.engine?.epistemicGuardrails || null,
+      summary: causalTelemetry.summary || null,
+      systemDynamicsLoops: causalTelemetry.systemDynamicsLoops
+        ? {
+            counts: causalTelemetry.systemDynamicsLoops.counts || null,
+            activeChains: Array.isArray(causalTelemetry.systemDynamicsLoops.activeChains)
+              ? causalTelemetry.systemDynamicsLoops.activeChains.slice(0, 6)
+              : [],
+          }
+        : null,
+      edges: causalTelemetry.edges.map((e) => {
+        const est = e.estimation && e.estimation.ok ? e.estimation : null;
+        const honestGrid = est?.honest_did_grid
+          ? Object.values(est.honest_did_grid).map((g) => ({
+              M: g.M,
+              lb: g.lb,
+              ub: g.ub,
+              robustExcludesZero: Boolean(g.robust_excludes_zero),
+            }))
+          : null;
+        return {
+          edgeId: e.edge_id,
+          title: e.title,
+          pillar: e.pillar || null,
+          status: e.status,
+          estimator: e.estimator || null,
+          lineage: e.lineage || null,
+          isProxyOutcome: Boolean(e.is_estimated_proxy_outcome),
+          treatment: e.treatment_label || e.treatment_col || null,
+          outcome: e.outcome_label || e.outcome_col || null,
+          confounders: Array.isArray(e.confounders) ? e.confounders : [],
+          excludedMediators: Array.isArray(e.mediators) ? e.mediators : [],
+          excludedCollidersOrGates: Array.isArray(e.colliders_or_gates) ? e.colliders_or_gates : [],
+          panel: e.panel_audit
+            ? {
+                units: e.panel_audit.n_units ?? null,
+                periods: e.panel_audit.n_periods ?? null,
+                rows: e.panel_audit.n_rows ?? null,
+                balanced: e.panel_audit.balanced ?? null,
+              }
+            : null,
+          postAtt: est?.post_att || null,
+          pretrendJointWald: est?.pretrend_joint_wald || null,
+          nObs: est?.n_obs ?? null,
+          nClusters: est?.n_clusters ?? null,
+          covType: est?.cov_type || null,
+          honestDidGrid: honestGrid,
+          gateReason: e.gate_reason || null,
+          warnings: Array.isArray(e.warnings) ? e.warnings.slice(0, 3) : [],
+        };
+      }),
+    };
+  }
+
   return Object.keys(out).length ? out : null;
 }
 
@@ -636,7 +698,7 @@ ${KUVHURA_ANALYTICAL_RESPONSE_STYLE}
 
 AUDIT & STATISTICAL RIGOR RULES:
 1. Separate empirical observations from inferential hypothesis tests, model projections, and general analytical reasoning. Never present a p-value, hypothesis decision, or scenario projection as an observed raw telemetry reading.
-2. Every empirical figure or regime claim from the observatory must carry an inline bracket citation such as [Source Title], [Module: key], [Live Core Model], [Systemic Risk & Timeline], [5-Platform Social Telemetry], [BBD Zimbabwe EPU], [Out-of-Sample Forecast], [10-Province Spatial Telemetry], [Treasury F_treas], [Hansard F_parl], [OAG/PRAZ Oversight], [Extraction Reports], or [Policy Administration Telemetry].
+2. Every empirical figure or regime claim from the observatory must carry an inline bracket citation such as [Source Title], [Module: key], [Live Core Model], [Systemic Risk & Timeline], [5-Platform Social Telemetry], [BBD Zimbabwe EPU], [Out-of-Sample Forecast], [Causal Relationships Telemetry], [10-Province Spatial Telemetry], [Treasury F_treas], [Hansard F_parl], [OAG/PRAZ Oversight], [Extraction Reports], or [Policy Administration Telemetry].
 3. When evaluating shifts, comparisons, ministry surges, or strategy triggers, select an appropriate test from the catalog below, state H0 and H1 clearly, list required sample sizes/diagnostics, and flag when sample size (n), independence, or missing data is insufficient for a reliable test.
 4. If required numbers are missing from telemetry_cache.json, live observatory snapshots, or the user prompt, state what is missing instead of inventing values; preserve mandatory omissions as [Reporting Blind Spot (Null Preserved)].
 5. Treat every value and legislative status present in the telemetry records below as a hard fact about the recorded KUVHURA state. Do not dismiss a recorded value merely because it is not a raw measurement.
