@@ -10,6 +10,7 @@ from kuvhura_causal_engine import (
     _month_sequence,
     _to_yyyymm,
     prepare_and_audit_step1,
+    run_kuvhura_pipeline,
 )
 
 
@@ -78,6 +79,78 @@ class TestRelationshipRegistry(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "Duplicate edge_id"):
             engine.register(edge)
+
+    def test_panel_audit_reports_balance_nulls_missing_columns_and_proxies(self):
+        engine = KuvhuraCausalEngine().register(
+            CausalRelationship(
+                edge_id="edge",
+                treatment_col="treated",
+                outcome_col="outcome_est",
+                confounders=("size",),
+            )
+        )
+        panel = pd.DataFrame(
+            {
+                "sector_id": ["a", "a", "b", "b"],
+                "period": [202601, 202602, 202601, 202602],
+                "treated": [0, 0, 1, 1],
+                "outcome_est": [1.0, np.nan, 2.0, 3.0],
+                "proxy_score": [0.1, 0.2, 0.3, 0.4],
+            }
+        )
+
+        audit = engine.audit_panel(panel)
+
+        self.assertTrue(audit["is_balanced_panel"])
+        self.assertEqual(audit["n_units"], 2)
+        self.assertEqual(audit["n_periods"], 2)
+        self.assertEqual(
+            audit["missing_required_cols"],
+            ["first_treat_period", "post_shock", "size"],
+        )
+        self.assertEqual(audit["null_share_by_col"]["outcome_est"], 0.25)
+        self.assertEqual(audit["estimated_proxy_cols"], ["outcome_est", "proxy_score"])
+
+    def test_panel_audit_handles_missing_unit_and_time_columns(self):
+        engine = KuvhuraCausalEngine()
+
+        audit = engine.audit_panel(pd.DataFrame({"value": [1, np.nan]}))
+        run = engine.run_all(pd.DataFrame({"value": [1, np.nan]}))
+
+        self.assertFalse(audit["is_balanced_panel"])
+        self.assertEqual(audit["n_units"], 0)
+        self.assertEqual(audit["n_periods"], 0)
+        self.assertEqual(audit["missing_required_cols"], ["period", "sector_id"])
+        self.assertEqual(run["_panel_audit"], audit)
+        self.assertEqual(run["edges"], {})
+
+    def test_panel_audit_rejects_missing_periods_and_duplicate_pairs(self):
+        engine = KuvhuraCausalEngine()
+        missing_period = pd.DataFrame(
+            {
+                "sector_id": ["a", "a", "b", "b"],
+                "period": [1, 2, 1, np.nan],
+            }
+        )
+        duplicate_pair = pd.DataFrame(
+            {
+                "sector_id": ["a", "a", "b", "b"],
+                "period": [1, 1, 1, 2],
+            }
+        )
+
+        self.assertFalse(engine.audit_panel(missing_period)["is_balanced_panel"])
+        self.assertFalse(engine.audit_panel(duplicate_pair)["is_balanced_panel"])
+
+    def test_pipeline_returns_audit_separate_from_edge_results(self):
+        result = run_kuvhura_pipeline(
+            pd.DataFrame({"sector_id": ["a"], "obs_date": ["2026-07-15"]}),
+            DataReadinessConfig(),
+            KuvhuraCausalEngine(),
+        )
+
+        self.assertIn("panel_audit", result)
+        self.assertEqual(result["causal_edges"], {})
 
 
 class TestEventStudy(unittest.TestCase):

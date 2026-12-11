@@ -230,14 +230,65 @@ class KuvhuraCausalEngine:
             ]
         )
 
+    def audit_panel(self, df: pd.DataFrame) -> dict[str, object]:
+        """Summarize required columns, missingness, balance, and proxy outcomes."""
+        referenced = {self.unit_col, self.time_col, self.cluster_col}
+        for rel in self.relationships.values():
+            referenced.update(
+                [
+                    rel.treatment_col,
+                    rel.outcome_col,
+                    rel.cohort_col,
+                    rel.post_col,
+                    *rel.confounders,
+                ]
+            )
+
+        present = sorted(col for col in referenced if col in df.columns)
+        missing = sorted(referenced - set(present))
+        if self.unit_col in df.columns and self.time_col in df.columns:
+            keys = df[[self.unit_col, self.time_col]]
+            n_units = df[self.unit_col].nunique()
+            n_periods = df[self.time_col].nunique()
+            is_balanced = bool(
+                n_units > 0
+                and n_periods > 0
+                and keys.notna().all().all()
+                and not keys.duplicated().any()
+                and len(df) == n_units * n_periods
+            )
+        else:
+            is_balanced = False
+
+        return {
+            "n_edges": len(self.relationships),
+            "n_rows": int(len(df)),
+            "n_units": (
+                int(df[self.unit_col].nunique()) if self.unit_col in df.columns else 0
+            ),
+            "n_periods": (
+                int(df[self.time_col].nunique()) if self.time_col in df.columns else 0
+            ),
+            "is_balanced_panel": bool(is_balanced),
+            "missing_required_cols": missing,
+            "null_share_by_col": (
+                df[present].isna().mean().round(4).to_dict() if present else {}
+            ),
+            "estimated_proxy_cols": sorted(
+                col
+                for col in df.columns
+                if col.endswith(("_est", "_proxy", "_score"))
+            ),
+        }
+
     def estimate_edge(
         self,
         df: pd.DataFrame,
         rel: CausalRelationship,
-        rel_leads: Sequence[int] = (-3, -2),
-        rel_lags: Sequence[int] = (0, 1, 2),
+        rel_leads: Sequence[int] = (-4, -3, -2),
+        rel_lags: Sequence[int] = (0, 1, 2, 3),
         baseline_rel: int = -1,
-        placebo_shift_periods: int = 2,
+        placebo_shift_periods: int = 3,
         m_grid: Sequence[float] = (0.0, 0.5, 1.0, 1.5, 2.0),
     ) -> dict[str, object]:
         if placebo_shift_periods < 1:
@@ -529,8 +580,11 @@ class KuvhuraCausalEngine:
 
     def run_all(self, df: pd.DataFrame, **kwargs: object) -> dict[str, object]:
         return {
-            edge_id: self.estimate_edge(df, rel, **kwargs)
-            for edge_id, rel in self.relationships.items()
+            "_panel_audit": self.audit_panel(df),
+            "edges": {
+                edge_id: self.estimate_edge(df, rel, **kwargs)
+                for edge_id, rel in self.relationships.items()
+            },
         }
 
 
@@ -542,9 +596,10 @@ def run_kuvhura_pipeline(
 ) -> dict[str, object]:
     """Align source data before estimating all registered causal edges."""
     aligned_df, step1_report = prepare_and_audit_step1(raw_df, readiness_cfg)
-    causal_results = engine.run_all(aligned_df, **est_kwargs)
+    run_results = engine.run_all(aligned_df, **est_kwargs)
     return {
         "step1_readiness": step1_report,
         "aligned_panel": aligned_df,
-        "causal_edges": causal_results,
+        "panel_audit": run_results["_panel_audit"],
+        "causal_edges": run_results["edges"],
     }
