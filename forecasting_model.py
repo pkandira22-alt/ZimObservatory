@@ -12,6 +12,7 @@ Data sources:
 import calendar
 import datetime as dt
 import json
+import logging
 import math
 import urllib.error
 import urllib.parse
@@ -120,31 +121,29 @@ def fetch_zimstat_nada_catalog(limit=20):
     Labour Force Surveys, Agriculture Surveys, Poverty Surveys, and other
     macroeconomic and social indicators.
     """
-    try:
-        query = urllib.parse.urlencode({"ps": limit, "sk": 0})
-        url = f"{ZIMSTAT_NADA_API}/search?{query}"
-        payload = _request_json(url)
-        result = payload.get("result", {})
-        rows = result.get("rows", [])
-        
-        datasets = []
-        for row in rows:
-            datasets.append({
-                "id": row.get("id"),
-                "idno": row.get("idno"),
-                "title": row.get("title"),
-                "year_start": row.get("year_start"),
-                "year_end": row.get("year_end"),
-                "total_views": row.get("total_views"),
-                "total_downloads": row.get("total_downloads"),
-                "created": row.get("created"),
-                "changed": row.get("changed"),
-            })
-        
-        return datasets
-    except Exception as error:
-        print(f"Warning: Could not fetch ZIMSTAT NADA catalog: {error}")
-        return []
+    query = urllib.parse.urlencode({"ps": limit, "sk": 0})
+    url = f"{ZIMSTAT_NADA_API}/search?{query}"
+    payload = _request_json(url)
+    if not isinstance(payload, dict) or not isinstance(payload.get("result"), dict):
+        raise ValueError("Unexpected ZIMSTAT NADA catalog response")
+    rows = payload["result"].get("rows")
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise ValueError("Unexpected ZIMSTAT NADA catalog rows")
+
+    return [
+        {
+            "id": row.get("id"),
+            "idno": row.get("idno"),
+            "title": row.get("title"),
+            "year_start": row.get("year_start"),
+            "year_end": row.get("year_end"),
+            "total_views": row.get("total_views"),
+            "total_downloads": row.get("total_downloads"),
+            "created": row.get("created"),
+            "changed": row.get("changed"),
+        }
+        for row in rows
+    ]
 
 
 def fetch_zimstat_monthly_inflation():
@@ -580,12 +579,18 @@ def build_forecast_report():
         },
     ])
     
-    zimstat_datasets = []
+    catalog = {
+        "source": ZIMSTAT_DATA_PORTAL,
+        "nada_api": ZIMSTAT_NADA_API,
+        "description": "Recent datasets from Zimbabwe National Statistics Agency (ZIMSTAT) NADA Microdata Catalog",
+    }
     try:
-        zimstat_datasets = fetch_zimstat_nada_catalog(limit=15)
-    except Exception as error:
-        print(f"Warning: Could not load ZIMSTAT datasets: {error}")
-    
+        catalog["datasets"] = fetch_zimstat_nada_catalog(limit=15)
+        catalog["status"] = "available"
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
+        logging.warning("Could not load ZIMSTAT datasets: %s", error)
+        catalog.update(status="unavailable", error=str(error), datasets=[])
+
     return {
         "type": "forecast_report",
         "generatedAt": now.isoformat(timespec="seconds"),
@@ -598,12 +603,7 @@ def build_forecast_report():
             "forecast is not described as validated skill."
         ),
         "targets": targets,
-        "zimstatDataCatalog": {
-            "source": ZIMSTAT_DATA_PORTAL,
-            "nada_api": ZIMSTAT_NADA_API,
-            "description": "Recent datasets from Zimbabwe National Statistics Agency (ZIMSTAT) NADA Microdata Catalog",
-            "datasets": zimstat_datasets,
-        },
+        "zimstatDataCatalog": catalog,
     }
 
 

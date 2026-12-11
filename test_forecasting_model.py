@@ -1,3 +1,6 @@
+import contextlib
+import io
+import json
 import urllib.error
 import unittest
 from unittest.mock import Mock, patch
@@ -113,11 +116,12 @@ class RollingBacktestTests(unittest.TestCase):
         self.assertEqual(observations, [("2026-09", 0.12), ("2026-10", 0.15)])
         self.assertIn("CPI_Weighted_", source_url)
 
+    @patch("forecasting_model.fetch_zimstat_nada_catalog", return_value=[{"id": 42}])
     @patch("forecasting_model.fetch_gold_monthly_series")
     @patch("forecasting_model.fetch_world_bank_series")
     @patch("forecasting_model.fetch_zimstat_monthly_inflation")
     def test_report_includes_all_requested_targets_and_abstains_without_data(
-        self, fetch_zimstat, fetch_world_bank, fetch_gold
+        self, fetch_zimstat, fetch_world_bank, fetch_gold, _fetch_catalog
     ):
         fetch_world_bank.side_effect = [
             ([(year, float(year - 1960)) for year in range(1961, 2026)], "2026-10-08"),
@@ -147,6 +151,8 @@ class RollingBacktestTests(unittest.TestCase):
         self.assertEqual(targets["protests"]["status"], "unavailable")
         self.assertEqual(targets["phi"]["status"], "unavailable")
         self.assertEqual(targets["other"]["status"], "not_requested")
+        self.assertEqual(report["zimstatDataCatalog"]["status"], "available")
+        self.assertEqual(report["zimstatDataCatalog"]["datasets"], [{"id": 42}])
 
     @patch("forecasting_model.fetch_world_bank_series")
     def test_fetch_world_bank_telemetry_returns_latest_macro_indicators(self, fetch_series):
@@ -164,6 +170,29 @@ class RollingBacktestTests(unittest.TestCase):
     @patch("forecasting_model.fetch_world_bank_series", side_effect=TimeoutError("timed out"))
     def test_fetch_world_bank_telemetry_returns_none_on_error(self, _fetch_series):
         self.assertIsNone(fetch_world_bank_telemetry())
+
+    @patch("forecasting_model._forecast_gold_target", return_value={"id": "gold"})
+    @patch("forecasting_model._forecast_inflation_target", return_value={"id": "inflation"})
+    @patch("forecasting_model._forecast_annual_target", return_value={"id": "gdp"})
+    @patch("forecasting_model._request_json", side_effect=TimeoutError("catalog timed out"))
+    def test_catalog_failure_preserves_json_output_and_reports_unavailability(
+        self, _request, _gdp, _inflation, _gold
+    ):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            report = build_forecast_report()
+            print(json.dumps(report))
+
+        self.assertEqual(json.loads(output.getvalue())["type"], "forecast_report")
+        self.assertEqual(report["zimstatDataCatalog"]["status"], "unavailable")
+        self.assertIn("catalog timed out", report["zimstatDataCatalog"]["error"])
+
+    @patch("forecasting_model._request_json", return_value={"result": {}})
+    def test_catalog_rejects_malformed_response(self, _request):
+        from forecasting_model import fetch_zimstat_nada_catalog
+
+        with self.assertRaisesRegex(ValueError, "catalog rows"):
+            fetch_zimstat_nada_catalog()
 
 
 if __name__ == "__main__":
