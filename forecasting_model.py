@@ -283,6 +283,30 @@ def _predict(history, method, horizon=1):
         if len(history) < 13:
             return history[-1]
         return history[-1] + (history[-1] - history[-13]) * (horizon / 12)
+    if method == "damped_holt":
+        if len(history) < 3:
+            return history[-1]
+        alpha, beta, phi = 0.45, 0.15, 0.80
+        level = history[0]
+        trend = history[1] - history[0]
+        for value in history[1:]:
+            prev_level, prev_trend = level, trend
+            level = alpha * value + (1 - alpha) * (prev_level + phi * prev_trend)
+            trend = beta * (level - prev_level) + (1 - beta) * phi * prev_trend
+        damping_sum = sum(phi ** step for step in range(1, horizon + 1))
+        return level + damping_sum * trend
+    if method == "ar1_ridge":
+        n = len(history)
+        if n < horizon + 5:
+            return history[-1]
+        xs = history[:-horizon]
+        ys = history[horizon:]
+        x_mean = sum(xs) / len(xs)
+        y_mean = sum(ys) / len(ys)
+        sxx = sum((x - x_mean) ** 2 for x in xs) + 4.0
+        sxy = sum((x - x_mean) * (y - y_mean) for x, y in zip(xs, ys))
+        slope = sxy / sxx if sxx > 1e-12 else 0.0
+        return y_mean + slope * (history[-1] - x_mean)
     raise ValueError(f"Unknown forecast method: {method}")
 
 
@@ -355,7 +379,7 @@ def _forecast_annual_target(target_id, indicator, label, unit, now_year):
     years, observations = zip(*values)
     backtest = _rolling_backtest(
         list(observations),
-        ("last_value", "mean_5", "drift_5"),
+        ("last_value", "mean_5", "drift_5", "damped_holt", "ar1_ridge"),
         horizon=1,
         min_train=ANNUAL_MIN_TRAIN,
         holdout_count=ANNUAL_HOLDOUT,
@@ -392,12 +416,13 @@ def _forecast_annual_target(target_id, indicator, label, unit, now_year):
         backtest.get("status") == "skill_over_naive"
         and backtest.get("holdoutForecasts", 0) >= 5
     )
+    forecast_method = backtest.get("selectedMethod", "last_value") if skill_passed else "last_value"
     target.update({
         "status": "validated_candidate" if skill_passed else "baseline_only",
         "forecast": {
             "period": years[-1] + 1,
-            "value": _predict(list(observations), "last_value"),
-            "method": "last-observation baseline",
+            "value": _predict(list(observations), forecast_method),
+            "method": forecast_method if skill_passed else "last-observation baseline",
         },
         "reason": None if skill_passed else (
             "No tested candidate reliably outperformed the last-observation benchmark "
@@ -413,7 +438,7 @@ def _forecast_inflation_target(now):
     dates, values = zip(*observations)
     backtest = _rolling_backtest(
         list(values),
-        ("last_value", "mean_5", "drift_5"),
+        ("last_value", "mean_5", "drift_5", "damped_holt", "ar1_ridge"),
         horizon=1,
         min_train=INFLATION_MIN_TRAIN,
         holdout_count=INFLATION_HOLDOUT,

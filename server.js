@@ -98,6 +98,28 @@ import {
   readJsonStore
 } from './src/lib/real-data-ingestors.js';
 import { buildLiveCausalTelemetry } from './src/lib/causal-telemetry.js';
+import {
+  predictUnivariateSeries,
+  runAdvancedRollingBacktest,
+  buildPointAndIntervalForecast,
+  syncGdeltZimbabweEvents,
+  alignExogenousAnnualFeatures,
+  fetchZimbabweMacroExogenousMaps,
+  buildGdeltUnrestForecastTarget,
+} from './src/lib/predictive-engine.js';
+import {
+  loadForecastCalibrationLedger,
+  saveForecastCalibrationLedger,
+  recordProspectiveForecasts,
+  reconcileForecastLedger,
+  summarizeCalibrationLedger,
+} from './src/lib/forecast-calibration.js';
+import {
+  loadDailyPanelArchive,
+  buildDailyPanelSnapshot,
+  upsertDailyPanelSnapshot,
+  summarizeDailyPanelArchive,
+} from './src/lib/panel-archiver.js';
 
 const EXPORT_PDF_FONT_REGULAR = fileURLToPath(import.meta.resolve('pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf'));
 const EXPORT_PDF_FONT_BOLD = fileURLToPath(import.meta.resolve('pdfjs-dist/standard_fonts/LiberationSans-Bold.ttf'));
@@ -2476,6 +2498,12 @@ if (timelineStorageDir) {
 }
 const LOCAL_SNAPSHOTS_FALLBACK_PATH = path.join(timelineStorageDir || PRIVATE_UPLOAD_DIR, 'daily_telemetry_snapshots.json');
 const REPO_SNAPSHOTS_PATH = path.join(__dirname, 'daily_telemetry_snapshots.json');
+const REPO_GDELT_EVENTS_PATH = path.join(__dirname, 'gdelt_zimbabwe_events.json');
+const LOCAL_GDELT_EVENTS_FALLBACK_PATH = path.join(timelineStorageDir || PRIVATE_UPLOAD_DIR, 'gdelt_zimbabwe_events.json');
+const REPO_CALIBRATION_LEDGER_PATH = path.join(__dirname, 'forecast_calibration_ledger.json');
+const LOCAL_CALIBRATION_LEDGER_FALLBACK_PATH = path.join(timelineStorageDir || PRIVATE_UPLOAD_DIR, 'forecast_calibration_ledger.json');
+const REPO_PANEL_ARCHIVE_PATH = path.join(__dirname, 'daily_panel_archive.json');
+const LOCAL_PANEL_ARCHIVE_FALLBACK_PATH = path.join(timelineStorageDir || PRIVATE_UPLOAD_DIR, 'daily_panel_archive.json');
 let hasHydratedPersistedTimeline = false;
 let persistedTimelineHydrationPromise = null;
 let lastPersistedSnapshotSignature = null;
@@ -9190,6 +9218,67 @@ app.get('/api/audit/records', async (req, res) => {
       }
     }
 
+    // 5g. Predictive Forecasting, GDELT Daily CAMEO Unrest, Calibration Ledger & Panel Archive
+    const forecastLive = await softAuditFetch(
+      () => (typeof getForecastReport === 'function' ? getForecastReport({ forceRefresh: false }) : null),
+      5500
+    );
+    if (forecastLive && Array.isArray(forecastLive.targets)) {
+      const gdeltTarget = forecastLive.targets.find(t => t.id === 'gdelt_unrest');
+      if (gdeltTarget && gdeltTarget.latestObserved) {
+        pushUnique({
+          id: 'predictive-gdelt-cameo-unrest',
+          label: 'GDELT 1.0 Daily CAMEO Zimbabwe Unrest & Coercion Events (14 + 17–19)',
+          domain: 'predictive_forecasting',
+          value: Number(gdeltTarget.latestObserved.value),
+          unit: 'events/day',
+          period: String(gdeltTarget.latestObserved.period || todayPeriod),
+          lineage: 'Measured Directly',
+          status: 'live',
+          source_title: 'GDELT 1.0 Daily CAMEO Global Event Export (ZI/ZWE — news-coded events)',
+          source_url: 'https://data.gdeltproject.org/events/index.html',
+          notes: `Observed Days: ${gdeltTarget.observedDays ?? 0} | Selected Method: ${gdeltTarget.backtest?.selectedMethod ?? 'n/a'} | Holdout MAE: ${gdeltTarget.backtest?.holdoutMAE ?? 'n/a'} vs Naive ${gdeltTarget.backtest?.naiveHoldoutMAE ?? 'n/a'} | Spike Brier: ${gdeltTarget.backtest?.walkforwardBrierScore ?? 'n/a'}`,
+          updated_at: forecastLive.generatedAt || nowIso,
+        });
+      }
+      const validatedMacro = forecastLive.targets.filter(t => t.status === 'validated_candidate' || t.status === 'provisional_candidate');
+      const baselineOnly = forecastLive.targets.filter(t => t.status === 'baseline_only');
+      pushUnique({
+        id: 'predictive-calibration-ledger',
+        label: 'Out-of-Sample Forecast Verification & Calibration Ledger',
+        domain: 'predictive_forecasting',
+        value: Number(forecastLive.calibrationLedger?.prospective_summary?.total_logged ?? 0),
+        unit: 'logged forecasts',
+        period: todayPeriod,
+        lineage: 'Measured Directly',
+        status: 'live',
+        source_title: 'KUVHURA Walk-Forward CV & Prospective Forecast Ledger',
+        source_url: 'https://api.worldbank.org/v2/country/ZW/indicator/NY.GDP.MKTP.KD.ZG?format=json',
+        notes: `Validated/Provisional Targets: ${validatedMacro.length}/${forecastLive.targets.length} | Baseline-Only: ${baselineOnly.length} | Prospective Pending: ${forecastLive.calibrationLedger?.prospective_summary?.pending ?? 0} | Resolved: ${forecastLive.calibrationLedger?.prospective_summary?.resolved ?? 0}`,
+        updated_at: forecastLive.generatedAt || nowIso,
+      });
+    }
+    const panelArch = loadDailyPanelArchive({
+      repoPath: REPO_PANEL_ARCHIVE_PATH,
+      fallbackPath: LOCAL_PANEL_ARCHIVE_FALLBACK_PATH,
+    });
+    const panelSummary = summarizeDailyPanelArchive(panelArch);
+    pushUnique({
+      id: 'longitudinal-panel-archive',
+      label: 'Longitudinal Daily Panel Archive (22 Ministries, 10 Provinces, 5-Ch EPU, GDELT)',
+      domain: 'predictive_forecasting',
+      value: panelSummary.total_archived_days,
+      unit: 'archived days',
+      period: panelSummary.latest_date || todayPeriod,
+      lineage: 'Measured Directly',
+      status: panelSummary.total_archived_days > 0 ? 'live' : 'pending',
+      source_title: 'KUVHURA Automated Daily Panel Archive (daily_panel_archive.json)',
+      source_url: 'https://parlzim.gov.zw/',
+      notes: `Ministry Panel Days: ${panelSummary.ministry_panel_days}/${panelSummary.required_panel_days_for_did} | Province Panel Days: ${panelSummary.province_panel_days}/${panelSummary.required_panel_days_for_did} | EPU Panel Days: ${panelSummary.epu_panel_days}`,
+      updated_at: nowIso,
+      extra_flags: panelSummary.ministry_causal_panel_ready ? [] : ['panel_accumulating_for_did'],
+    });
+
     const partitioned = auditAndPartitionRecords(inputs);
     res.json({
       available: true,
@@ -9571,6 +9660,10 @@ async function getLiveCausalTelemetrySnapshot({ forceRefresh = false } = {}) {
     provincialTelemetry = null;
   }
   const policyAdminStatus = typeof getPolicyAdminStatusSnapshot === 'function' ? getPolicyAdminStatusSnapshot() : null;
+  const panelArchiveSnapshots = loadDailyPanelArchive({
+    repoPath: REPO_PANEL_ARCHIVE_PATH,
+    fallbackPath: LOCAL_PANEL_ARCHIVE_FALLBACK_PATH,
+  });
   const payload = buildLiveCausalTelemetry({
     epuPayload,
     timeline: TELEMETRY_TIMELINE,
@@ -9580,6 +9673,7 @@ async function getLiveCausalTelemetrySnapshot({ forceRefresh = false } = {}) {
     surveyTelemetry,
     treasuryStatus: latestTreasuryStatus || readVerifiedTreasuryCache() || null,
     hansardStatus: latestHansardStatus || null,
+    panelArchiveSnapshots,
   });
   causalTelemetryCache = { expiresAt: Date.now() + 30 * 1000, payload };
   return payload;
@@ -10975,6 +11069,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
         horizon: forecastObj?.horizon || null,
       },
       forecastRows,
+      forecastCalibration: forecastObj,
       causalMeta,
       causalEdges,
       extractionRows,
@@ -12774,6 +12869,58 @@ async function generateExportXlsxBuffer(briefing, periodFilter = 'all') {
       wsCausal.addRow(['Null Imputation Policy', 'DISABLED (Null Preserved)', 'D1 blind spots & zero-article cells never imputed as zero']);
       wsCausal.views = [{ state: 'frozen', ySplit: 1 }];
     }
+
+    // --- TAB 14: Forecast_Calibration (Multivariate Walk-Forward & Prospective Calibration Ledger) ---
+    const forecastCal = briefing.page8?.forecastCalibration;
+    if (forecastCal && Array.isArray(forecastCal.targets) && forecastCal.targets.length) {
+      const wsCal = wb.addWorksheet('Forecast_Calibration');
+      wsCal.addRow([
+        'Target_ID', 'Label', 'Status', 'Selected_Method', 'Latest_Period', 'Latest_Value',
+        'Forecast_Period', 'Forecast_Value', 'Interval80_Low', 'Interval80_High',
+        'Holdout_MAE', 'Naive_MAE', 'Skill_vs_Naive_%', 'Holdout_RMSE',
+        'Directional_Acc_%', 'Empirical_Cov80_%', 'Walkforward_Brier', 'Exogenous_Predictors', 'Source'
+      ]);
+      styleHeaderRow(wsCal.getRow(1));
+      for (const t of forecastCal.targets) {
+        const bt = t.backtest || {};
+        const iv = Array.isArray(t.forecast?.interval80) ? t.forecast.interval80 : [];
+        wsCal.addRow([
+          safeCell(t.id || ''),
+          safeCell(t.label || ''),
+          safeCell(t.status || ''),
+          safeCell(bt.selectedMethod || t.forecast?.method || ''),
+          safeCell(t.latestObserved?.period ?? t.observedThrough ?? ''),
+          t.latestObserved?.value ?? '',
+          safeCell(t.forecast?.period ?? ''),
+          t.forecast?.value ?? '',
+          iv[0] ?? '',
+          iv[1] ?? '',
+          bt.holdoutMAE ?? '',
+          bt.naiveHoldoutMAE ?? '',
+          Number.isFinite(bt.skillVsNaive) ? +(bt.skillVsNaive * 100).toFixed(2) : '',
+          bt.holdoutRMSE ?? '',
+          Number.isFinite(bt.directionalAccuracy) ? +(bt.directionalAccuracy * 100).toFixed(1) : '',
+          Number.isFinite(bt.empiricalCoverage80) ? +(bt.empiricalCoverage80 * 100).toFixed(1) : '',
+          bt.walkforwardBrierScore ?? '',
+          safeCell(Array.isArray(t.exogenousPredictors) ? t.exogenousPredictors.join(', ') : ''),
+          safeCell(t.source || ''),
+        ]);
+      }
+      const calEntries = forecastCal.calibrationLedger?.recent_entries || [];
+      if (calEntries.length) {
+        wsCal.addRow([]);
+        wsCal.addRow(['Prospective_Ledger_Key', 'Target_ID', 'Origin_Period', 'Target_Period', 'Predicted', 'Realized', 'Abs_Error', 'Naive_Abs_Error', 'Brier_Score', 'Status', 'Method', 'Logged_At']);
+        styleHeaderRow(wsCal.getRow(wsCal.rowCount), subhdrStyle);
+        for (const e of calEntries) {
+          wsCal.addRow([
+            safeCell(e.key), safeCell(e.target_id), safeCell(e.origin_period), safeCell(e.target_period), e.predicted_value,
+            e.realized_value ?? '', e.abs_error ?? '', e.naive_abs_error ?? '',
+            e.brier_score ?? '', safeCell(e.status), safeCell(e.method), safeCell(e.logged_at)
+          ]);
+        }
+      }
+      wsCal.views = [{ state: 'frozen', ySplit: 1 }];
+    }
   }
 
   // Auto-fit column widths across all worksheets (ignoring formula objects)
@@ -13220,78 +13367,68 @@ let forecastReportCache = { data: null, fetchedAt: 0 };
 let forecastReportInFlight = null;
 
 function forecastPredictSeries(history, method, horizon = 1) {
-  if (!history.length) return 0;
-  if (method === 'last_value') return history[history.length - 1];
-  if (method === 'mean_5') {
-    const slice = history.slice(-5);
-    return slice.reduce((a, b) => a + b, 0) / slice.length;
-  }
-  if (method === 'drift_5') {
-    const width = Math.min(5, history.length - 1);
-    if (width < 1) return history[history.length - 1];
-    const step = (history[history.length - 1] - history[history.length - 1 - width]) / width;
-    return history[history.length - 1] + step * horizon;
-  }
-  if (method === 'seasonal_12') {
-    return history.length >= 13 ? history[history.length - 13] : history[history.length - 1];
-  }
-  if (method === 'drift_12') {
-    if (history.length < 13) return history[history.length - 1];
-    return history[history.length - 1] + (history[history.length - 1] - history[history.length - 13]) * (horizon / 12);
-  }
-  return history[history.length - 1];
+  return predictUnivariateSeries(history, method, horizon);
 }
 
 function runRollingOriginBacktest(values, methods, horizon, minTrain, holdoutCount) {
-  const eligible = [];
-  for (let i = minTrain - 1; i < values.length - horizon; i++) eligible.push(i);
-  const testCount = Math.min(holdoutCount, Math.max(0, Math.floor(eligible.length / 2)));
-  const testOrigins = testCount ? eligible.slice(-testCount) : [];
-  const valOrigins = testCount ? eligible.slice(0, -testCount) : [];
-  if (valOrigins.length < 3 || testOrigins.length < 3) {
-    return {
-      status: 'insufficient_history',
-      reason: 'Not enough rolling-origin observations for separate model selection and holdout testing.',
-      validationForecasts: valOrigins.length,
-      holdoutForecasts: testOrigins.length
-    };
-  }
-  const mae = pairs => pairs.reduce((sum, [p, a]) => sum + Math.abs(p - a), 0) / pairs.length;
-  const valErrors = {};
-  for (const method of methods) {
-    valErrors[method] = mae(valOrigins.map(o => [forecastPredictSeries(values.slice(0, o + 1), method, horizon), values[o + horizon]]));
-  }
-  const selectedMethod = Object.entries(valErrors).sort((a, b) => a[1] - b[1])[0][0];
-  const holdout = {};
-  for (const method of methods) {
-    const pairs = testOrigins.map(o => [forecastPredictSeries(values.slice(0, o + 1), method, horizon), values[o + horizon]]);
-    holdout[method] = { mae: mae(pairs), forecasts: pairs.length };
-  }
-  const naiveMae = holdout.last_value.mae;
-  const selectedMae = holdout[selectedMethod].mae;
-  const beatsNaive = selectedMethod !== 'last_value' && selectedMae < naiveMae;
-  return {
-    status: beatsNaive ? 'skill_over_naive' : 'no_skill_over_naive',
-    selectedMethod,
-    validationMAE: valErrors[selectedMethod],
-    holdoutMAE: selectedMae,
-    naiveHoldoutMAE: naiveMae,
-    skillVsNaive: naiveMae === 0 ? 0 : 1 - selectedMae / naiveMae,
-    beatsNaive,
-    validationForecasts: valOrigins.length,
-    holdoutForecasts: testOrigins.length,
-    holdoutOriginsOverlap: horizon > 1
-  };
+  return runAdvancedRollingBacktest({ values, methods, horizon, minTrain, holdoutCount });
 }
 
-async function buildNodeForecastReport() {
+let gdeltEventsCache = { data: null, fetchedAt: 0 };
+
+async function getGdeltZimbabweEventsArchive({ forceRefresh = false, maxFetchPerCall = 12, targetDays = 35 } = {}) {
+  const now = Date.now();
+  if (!forceRefresh && gdeltEventsCache.data && (now - gdeltEventsCache.fetchedAt) < 60 * 60 * 1000) {
+    return gdeltEventsCache.data;
+  }
+  const result = await syncGdeltZimbabweEvents({
+    repoPath: REPO_GDELT_EVENTS_PATH,
+    fallbackPath: LOCAL_GDELT_EVENTS_FALLBACK_PATH,
+    targetDays,
+    maxFetchPerCall,
+    timeoutMs: 12000
+  });
+  gdeltEventsCache = { data: result, fetchedAt: Date.now() };
+  return result;
+}
+
+async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetch = 10 } = {}) {
   const now = new Date();
   const nowYear = now.getUTCFullYear();
   const targets = [];
 
-  const fetchWorldBankAnnual = async (id, indicator, label, unit) => {
+  // Fetch exogenous macro predictors + GDELT daily CAMEO Zimbabwe event series concurrently
+  const [exogMaps, gdeltSync] = await Promise.all([
+    fetchZimbabweMacroExogenousMaps(nowYear).catch(() => ({})),
+    getGdeltZimbabweEventsArchive({ forceRefresh: forceGdeltRefresh, maxFetchPerCall: maxGdeltFetch }).catch(() => ({ series: [], fetchedCount: 0, fetchErrors: [], latestDate: null }))
+  ]);
+
+  const realizedMaps = {
+    gdp: new Map(),
+    inflation: new Map(),
+    gold: new Map(),
+    gdelt_unrest: new Map(),
+    protests: new Map(),
+    phi: new Map()
+  };
+
+  for (const row of gdeltSync.series || []) {
+    if (row?.date && Number.isFinite(Number(row.unrest_composite))) {
+      realizedMaps.gdelt_unrest.set(row.date, Number(row.unrest_composite));
+    }
+  }
+  for (const tl of TELEMETRY_TIMELINE) {
+    if (tl?.date && Number.isFinite(Number(tl.social_volume))) {
+      realizedMaps.protests.set(tl.date, Number(tl.social_volume));
+    }
+    if (tl?.date && Number.isFinite(Number(tl.phi))) {
+      realizedMaps.phi.set(tl.date, Number(tl.phi));
+    }
+  }
+
+  const fetchWorldBankAnnual = async (id, indicator, label, unit, exogSelectorKeys = []) => {
     const url = `https://api.worldbank.org/v2/country/ZW/indicator/${indicator}?format=json&per_page=1000`;
-    const resp = await fetch(url, { headers: { 'User-Agent': 'KUVHURA-Observatory/1.0' }, signal: AbortSignal.timeout(15000) });
+    const resp = await fetch(url, { headers: { 'User-Agent': 'KUVHURA-Observatory/2.0' }, signal: AbortSignal.timeout(15000) });
     if (!resp.ok) throw new Error(`World Bank HTTP ${resp.status}`);
     const payload = await resp.json();
     const rows = Array.isArray(payload) && Array.isArray(payload[1]) ? payload[1] : [];
@@ -13302,44 +13439,79 @@ async function buildNodeForecastReport() {
     if (!obs.length) throw new Error('No observations returned');
     const years = obs.map(o => o[0]);
     const values = obs.map(o => o[1]);
+    for (const [yr, val] of obs) {
+      if (realizedMaps[id]) realizedMaps[id].set(String(yr), val);
+    }
     const latestYear = years[years.length - 1];
-    const backtest = runRollingOriginBacktest(values, ['last_value', 'mean_5', 'drift_5'], 1, 15, 10);
+
+    const selectedMaps = {};
+    for (const k of exogSelectorKeys) {
+      if (exogMaps[k] && exogMaps[k].size >= 10) selectedMaps[k] = exogMaps[k];
+    }
+    const hasExog = Object.keys(selectedMaps).length > 0;
+    const aligned = hasExog ? alignExogenousAnnualFeatures(years, selectedMaps) : { featureNames: [], rows: null };
+    const candidateMethods = hasExog
+      ? ['last_value', 'mean_5', 'median_5', 'drift_5', 'damped_holt', 'ar1_ridge', 'arx_ridge', 'arx_ridge_tight', 'ensemble_top2']
+      : ['last_value', 'mean_5', 'median_5', 'drift_5', 'damped_holt', 'ar1_ridge'];
+
+    const backtest = runAdvancedRollingBacktest({
+      values,
+      featureRows: aligned.rows,
+      methods: candidateMethods,
+      horizon: 1,
+      minTrain: 15,
+      holdoutCount: 10
+    });
+
     const target = {
       id,
       label,
       unit,
-      source: 'World Bank API',
+      source: hasExog ? `World Bank API + Exogenous (${aligned.featureNames.join(', ')})` : 'World Bank API',
       sourceUrl: url,
       latestObserved: { period: latestYear, value: values[values.length - 1] },
+      exogenousPredictors: aligned.featureNames,
       backtest
     };
+
     if (nowYear - latestYear > 3) {
       target.status = 'stale_data';
       target.reason = `Latest observation is ${latestYear}; one-period-ahead forecast withheld.`;
     } else if (backtest.status === 'insufficient_history') {
       target.status = 'insufficient_history';
       target.reason = backtest.reason;
-    } else if (backtest.beatsNaive) {
+    } else if (backtest.beatsNaive && backtest.holdoutForecasts >= 5) {
       target.status = 'validated_candidate';
-      target.forecast = {
-        period: latestYear + 1,
-        value: forecastPredictSeries(values, backtest.selectedMethod, 1),
-        method: backtest.selectedMethod
-      };
+      target.forecast = buildPointAndIntervalForecast({
+        values,
+        featureRows: aligned.rows,
+        backtest,
+        horizon: 1,
+        nextPeriod: latestYear + 1
+      });
+      target.reason = `Out-of-sample walk-forward holdout passed: ${backtest.selectedMethod} improved MAE by ${(backtest.skillVsNaive * 100).toFixed(1)}% vs persistence (80% interval coverage ${(backtest.empiricalCoverage80 * 100).toFixed(0)}%).`;
     } else {
       target.status = 'baseline_only';
-      target.forecast = {
-        period: latestYear + 1,
-        value: values[values.length - 1],
-        method: 'last-observation baseline'
-      };
-      target.reason = 'The selected one-year-ahead candidate did not beat persistence on the held-out window. Displayed value is a reference baseline.';
+      target.forecast = buildPointAndIntervalForecast({
+        values,
+        featureRows: aligned.rows,
+        backtest: { ...backtest, beatsNaive: false },
+        horizon: 1,
+        nextPeriod: latestYear + 1
+      });
+      target.reason = 'No tested univariate or multivariate candidate beat last-observation persistence on the held-out window; latest reading shown as reference baseline.';
     }
     return target;
   };
 
   try {
-    targets.push(await fetchWorldBankAnnual('gdp', 'NY.GDP.MKTP.KD.ZG', 'Zimbabwe GDP growth', '% annual'));
+    targets.push(await fetchWorldBankAnnual(
+      'gdp',
+      'NY.GDP.MKTP.KD.ZG',
+      'Zimbabwe GDP growth',
+      '% annual',
+      ['imf_cpi', 'imf_current_account_pct_gdp', 'wb_external_debt_pct_gni', 'wb_remittances_pct_gdp']
+    ));
   } catch (err) {
     targets.push({ id: 'gdp', label: 'Zimbabwe GDP growth', status: 'unavailable', reason: `Could not load historical data: ${err.message}` });
   }
@@ -13347,7 +13519,7 @@ async function buildNodeForecastReport() {
   const fetchImfAnnualInflation = async () => {
     const url = 'https://www.imf.org/external/datamapper/api/v1/PCPIPCH/ZWE';
     const resp = await fetch(url, {
-      headers: { 'User-Agent': 'KUVHURA-Observatory/1.0', Accept: 'application/json' },
+      headers: { 'User-Agent': 'KUVHURA-Observatory/2.0', Accept: 'application/json' },
       signal: AbortSignal.timeout(12000)
     });
     if (!resp.ok) throw new Error(`IMF WEO HTTP ${resp.status}`);
@@ -13360,35 +13532,61 @@ async function buildNodeForecastReport() {
     if (obs.length < 18) throw new Error('Insufficient IMF WEO CPI history');
     const years = obs.map(o => o[0]);
     const values = obs.map(o => o[1]);
+    for (const [yr, val] of obs) realizedMaps.inflation.set(String(yr), val);
     const latestYear = years[years.length - 1];
-    const backtest = runRollingOriginBacktest(values, ['last_value', 'mean_5', 'drift_5'], 1, 15, 10);
+
+    const selectedMaps = {};
+    for (const k of ['imf_gdp', 'imf_current_account_pct_gdp', 'imf_govt_debt_pct_gdp', 'wb_external_debt_pct_gni']) {
+      if (exogMaps[k] && exogMaps[k].size >= 10) selectedMaps[k] = exogMaps[k];
+    }
+    const hasExog = Object.keys(selectedMaps).length > 0;
+    const aligned = hasExog ? alignExogenousAnnualFeatures(years, selectedMaps) : { featureNames: [], rows: null };
+    const candidateMethods = hasExog
+      ? ['last_value', 'mean_5', 'median_5', 'drift_5', 'damped_holt', 'ar1_ridge', 'arx_ridge', 'arx_ridge_tight', 'ensemble_top2']
+      : ['last_value', 'mean_5', 'median_5', 'drift_5', 'damped_holt', 'ar1_ridge'];
+
+    const backtest = runAdvancedRollingBacktest({
+      values,
+      featureRows: aligned.rows,
+      methods: candidateMethods,
+      horizon: 1,
+      minTrain: 15,
+      holdoutCount: 10
+    });
+
     const target = {
       id: 'inflation',
       label: 'Zimbabwe CPI inflation (IMF WEO)',
       unit: '% annual',
-      source: 'IMF World Economic Outlook DataMapper (PCPIPCH/ZWE)',
+      source: hasExog ? `IMF WEO (PCPIPCH/ZWE) + Exogenous (${aligned.featureNames.join(', ')})` : 'IMF World Economic Outlook DataMapper (PCPIPCH/ZWE)',
       sourceUrl: 'https://www.imf.org/external/datamapper/PCPIPCH@WEO/ZWE',
       latestObserved: { period: latestYear, value: values[values.length - 1] },
+      exogenousPredictors: aligned.featureNames,
       backtest
     };
     if (backtest.status === 'insufficient_history') {
       target.status = 'insufficient_history';
       target.reason = backtest.reason;
-    } else if (backtest.beatsNaive) {
+    } else if (backtest.beatsNaive && backtest.holdoutForecasts >= 5) {
       target.status = 'validated_candidate';
-      target.forecast = {
-        period: latestYear + 1,
-        value: forecastPredictSeries(values, backtest.selectedMethod, 1),
-        method: backtest.selectedMethod
-      };
+      target.forecast = buildPointAndIntervalForecast({
+        values,
+        featureRows: aligned.rows,
+        backtest,
+        horizon: 1,
+        nextPeriod: latestYear + 1
+      });
+      target.reason = `Out-of-sample walk-forward holdout passed: ${backtest.selectedMethod} improved CPI MAE by ${(backtest.skillVsNaive * 100).toFixed(1)}% vs persistence (80% interval coverage ${(backtest.empiricalCoverage80 * 100).toFixed(0)}%).`;
     } else {
       target.status = 'baseline_only';
-      target.forecast = {
-        period: latestYear + 1,
-        value: values[values.length - 1],
-        method: 'last-observation baseline'
-      };
-      target.reason = 'IMF WEO historical CPI series evaluated on rolling holdout; candidate did not beat persistence so the latest annual reading is shown as a reference baseline.';
+      target.forecast = buildPointAndIntervalForecast({
+        values,
+        featureRows: aligned.rows,
+        backtest: { ...backtest, beatsNaive: false },
+        horizon: 1,
+        nextPeriod: latestYear + 1
+      });
+      target.reason = 'IMF WEO historical CPI series evaluated with multivariate & damped candidates; none beat persistence on holdout so the latest annual reading is shown as reference baseline.';
     }
     return target;
   };
@@ -13397,7 +13595,7 @@ async function buildNodeForecastReport() {
     targets.push(await fetchImfAnnualInflation());
   } catch (imfErr) {
     try {
-      targets.push(await fetchWorldBankAnnual('inflation', 'FP.CPI.TOTL.ZG', 'Zimbabwe annual CPI inflation (World Bank)', '% annual'));
+      targets.push(await fetchWorldBankAnnual('inflation', 'FP.CPI.TOTL.ZG', 'Zimbabwe annual CPI inflation (World Bank)', '% annual', ['imf_gdp', 'wb_external_debt_pct_gni']));
     } catch (err) {
       targets.push({ id: 'inflation', label: 'Zimbabwe CPI inflation', status: 'unavailable', reason: `IMF (${imfErr.message}) & World Bank (${err.message})` });
     }
@@ -13405,7 +13603,7 @@ async function buildNodeForecastReport() {
 
   try {
     const goldUrl = 'https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?range=10y&interval=1mo';
-    const resp = await fetch(goldUrl, { headers: { 'User-Agent': 'KUVHURA-Observatory/1.0' }, signal: AbortSignal.timeout(15000) });
+    const resp = await fetch(goldUrl, { headers: { 'User-Agent': 'KUVHURA-Observatory/2.0' }, signal: AbortSignal.timeout(15000) });
     if (!resp.ok) throw new Error(`Yahoo Finance HTTP ${resp.status}`);
     const payload = await resp.json();
     const res0 = payload?.chart?.result?.[0];
@@ -13415,7 +13613,10 @@ async function buildNodeForecastReport() {
     for (let i = 0; i < Math.min(ts.length, closes.length); i++) {
       if (closes[i] !== null && Number.isFinite(Number(closes[i]))) {
         const d = new Date(ts[i] * 1000);
-        obs.push([`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`, Number(closes[i])]);
+        const ym = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+        const val = Number(closes[i]);
+        obs.push([ym, val]);
+        realizedMaps.gold.set(ym, val);
       }
     }
     if (!obs.length) throw new Error('No gold futures prices');
@@ -13423,30 +13624,41 @@ async function buildNodeForecastReport() {
     const latestMonth = obs[obs.length - 1][0];
     const [y, m] = latestMonth.split('-').map(Number);
     const nextPeriod = `${y + 1}-${String(m).padStart(2, '0')}`;
-    const backtest = runRollingOriginBacktest(values, ['last_value', 'seasonal_12', 'drift_12'], 12, 60, 24);
+    const backtest = runAdvancedRollingBacktest({
+      values,
+      methods: ['last_value', 'seasonal_12', 'drift_12', 'damped_holt', 'ar1_ridge'],
+      horizon: 12,
+      minTrain: 60,
+      holdoutCount: 24
+    });
     targets.push({
       id: 'gold',
       label: 'Gold futures (GC=F, 12-month horizon)',
       unit: 'USD/oz',
       source: 'Yahoo Finance (GC=F)',
-      sourceUrl: goldUrl,
+      sourceUrl: 'https://finance.yahoo.com/quote/GC%3DF/',
       latestObserved: { period: latestMonth, value: values[values.length - 1] },
       backtest,
       status: backtest.status === 'insufficient_history' ? 'insufficient_history' : (backtest.beatsNaive ? 'provisional_candidate' : 'baseline_only'),
       forecast: backtest.status === 'insufficient_history'
         ? undefined
-        : {
-            period: nextPeriod,
-            value: backtest.beatsNaive ? forecastPredictSeries(values, backtest.selectedMethod, 12) : values[values.length - 1],
-            method: backtest.beatsNaive ? backtest.selectedMethod : 'last-observation baseline'
-          },
+        : buildPointAndIntervalForecast({
+            values,
+            backtest,
+            horizon: 12,
+            nextPeriod,
+            minFloor: 0
+          }),
       reason: backtest.beatsNaive
-        ? 'Positive rolling holdout over persistence; 12-month monthly horizons overlap and remain provisional.'
+        ? `Positive rolling holdout (${backtest.selectedMethod}, +${(backtest.skillVsNaive * 100).toFixed(1)}% vs persistence); 12-month monthly horizons overlap and remain provisional.`
         : 'Candidate did not beat persistence on the rolling holdout window.'
     });
   } catch (err) {
     targets.push({ id: 'gold', label: 'Gold futures (GC=F)', status: 'unavailable', reason: `Could not load historical data: ${err.message}` });
   }
+
+  // GDELT 1.0 Daily CAMEO Zimbabwe Unrest & Coercion Event Target
+  targets.push(buildGdeltUnrestForecastTarget(gdeltSync.series || []));
 
   const buildLiveDailyTarget = (id, label, unit, extractValue, sourceLabel) => {
     const liveEntries = TELEMETRY_TIMELINE
@@ -13467,7 +13679,13 @@ async function buildNodeForecastReport() {
       };
     }
     const vals = liveEntries.map(extractValue);
-    const backtest = runRollingOriginBacktest(vals, ['last_value', 'mean_5', 'drift_5'], 1, 8, 6);
+    const backtest = runAdvancedRollingBacktest({
+      values: vals,
+      methods: ['last_value', 'mean_5', 'ewma_7', 'damped_holt', 'ar1_ridge'],
+      horizon: 1,
+      minTrain: 8,
+      holdoutCount: 6
+    });
     const nextDate = new Date(`${latestEntry.date}T00:00:00Z`);
     nextDate.setUTCDate(nextDate.getUTCDate() + 1);
     const nextPeriod = nextDate.toISOString().slice(0, 10);
@@ -13481,13 +13699,15 @@ async function buildNodeForecastReport() {
       latestObserved: { period: latestEntry.date, value: vals[vals.length - 1] },
       backtest,
       status: backtest.beatsNaive ? 'provisional_candidate' : 'baseline_only',
-      forecast: {
-        period: nextPeriod,
-        value: backtest.beatsNaive ? forecastPredictSeries(vals, backtest.selectedMethod, 1) : vals[vals.length - 1],
-        method: backtest.beatsNaive ? backtest.selectedMethod : 'last-observation baseline'
-      },
+      forecast: buildPointAndIntervalForecast({
+        values: vals,
+        backtest,
+        horizon: 1,
+        nextPeriod,
+        minFloor: id === 'phi' ? 5 : 0
+      }),
       reason: backtest.beatsNaive
-        ? `Rolling holdout across ${liveEntries.length} live recorded days.`
+        ? `Rolling holdout across ${liveEntries.length} live recorded days (${backtest.selectedMethod}).`
         : `Rolling holdout across ${liveEntries.length} live days did not beat persistence; latest live reading shown as baseline.`
     };
   };
@@ -13509,14 +13729,58 @@ async function buildNodeForecastReport() {
     )
   );
 
-  return {
+  const report = {
     type: 'forecast_report',
-    worker: 'node-native-backtest',
+    worker: 'node-multivariate-arx-v2',
     generatedAt: now.toISOString().replace(/\.\d+Z$/, '+00:00'),
-    horizon: 'one annual observation for macro series; 12 months for gold; 1-day live snapshot tracking for civic & Φ_bayes',
-    methodology: 'Rolling-origin backtests select candidates on earlier validation origins and score them on later holdouts against last-observation persistence. Inflation uses historical IMF WEO observations (≤ current year). Civic discourse and Φ_bayes exclude seeded history and evaluate once 15 live daily snapshots accumulate.',
+    horizon: '1-year ahead for macro (ARX-Ridge/Damped-Holt); 12-month gold; 1-day GDELT CAMEO unrest, civic discourse & Φ_bayes',
+    methodology: 'Leak-free expanding rolling-origin walk-forward CV tests univariate baselines (persistence, mean, median, damped Holt, AR1-Ridge) and multivariate ARX-Ridge with lagged exogenous predictors (IMF current account/debt, World Bank external debt/remittances, GDELT CAMEO intensity). Empirical 80% conformal intervals and probabilistic Brier scores are computed strictly out-of-sample, and live forecasts are logged into a persistent prospective calibration ledger.',
     targets
   };
+
+  // Load, reconcile, and persist timestamped Forecast Verification & Calibration Ledger
+  try {
+    const latestLiveTimeline = [...TELEMETRY_TIMELINE].reverse().find(e => e && typeof e.date === 'string' && Number.isFinite(e.phi)) || null;
+    let ledger = loadForecastCalibrationLedger({
+      repoPath: REPO_CALIBRATION_LEDGER_PATH,
+      fallbackPath: LOCAL_CALIBRATION_LEDGER_FALLBACK_PATH
+    });
+    const rec = recordProspectiveForecasts(ledger, {
+      forecastReport: report,
+      latestTimelineEntry: latestLiveTimeline,
+      nowIso: now.toISOString()
+    });
+    const recon = reconcileForecastLedger(rec.ledger, realizedMaps, now.toISOString());
+    if (rec.added > 0 || recon.resolvedNow > 0 || !existsSync(REPO_CALIBRATION_LEDGER_PATH)) {
+      saveForecastCalibrationLedger(recon.ledger, {
+        repoPath: REPO_CALIBRATION_LEDGER_PATH,
+        fallbackPath: LOCAL_CALIBRATION_LEDGER_FALLBACK_PATH
+      });
+    }
+    report.calibrationLedger = summarizeCalibrationLedger(recon.ledger, report);
+  } catch (calErr) {
+    console.warn('Forecast calibration ledger warning:', calErr.message);
+    report.calibrationLedger = null;
+  }
+
+  // Attach longitudinal daily panel archive progress
+  try {
+    const archiveRows = loadDailyPanelArchive({
+      repoPath: REPO_PANEL_ARCHIVE_PATH,
+      fallbackPath: LOCAL_PANEL_ARCHIVE_FALLBACK_PATH
+    });
+    report.panelArchive = summarizeDailyPanelArchive(archiveRows);
+  } catch {
+    report.panelArchive = null;
+  }
+
+  report.gdeltSummary = {
+    observedDays: (gdeltSync.series || []).length,
+    latestDate: gdeltSync.latestDate,
+    fetchedThisCycle: gdeltSync.fetchedCount || 0
+  };
+
+  return report;
 }
 
 function runPythonForecastWorker() {
@@ -13546,37 +13810,94 @@ async function getForecastReport({ forceRefresh = false } = {}) {
 
   forecastReportInFlight = (async () => {
     try {
-      const pyReport = await runPythonForecastWorker();
-      // If Python ZIMSTAT inflation or civic/phi targets are unavailable, enrich cleanly from live IMF/timeline Node backtest
-      const needsEnrich = (pyReport.targets || []).some(t =>
-        (t.id === 'inflation' && (t.status === 'unavailable' || t.status === 'stale_data'))
-        || ((t.id === 'protests' || t.id === 'phi') && t.status === 'unavailable')
-      );
-      if (needsEnrich) {
-        const nodeReport = await buildNodeForecastReport();
-        const nodeById = Object.fromEntries((nodeReport.targets || []).map(t => [t.id, t]));
-        pyReport.targets = pyReport.targets.map(t => {
-          if (t.id === 'inflation' && (t.status === 'unavailable' || t.status === 'stale_data') && nodeById.inflation && nodeById.inflation.status !== 'unavailable') {
-            return nodeById.inflation;
-          }
-          if ((t.id === 'protests' || t.id === 'phi') && t.status === 'unavailable' && nodeById[t.id]) {
-            return nodeById[t.id];
-          }
-          return t;
-        });
-      }
-      forecastReportCache = { data: pyReport, fetchedAt: Date.now() };
-      return pyReport;
-    } catch {
-      const nodeReport = await buildNodeForecastReport();
+      const nodeReport = await buildNodeForecastReport({ forceGdeltRefresh: forceRefresh, maxGdeltFetch: forceRefresh ? 15 : 8 });
       forecastReportCache = { data: nodeReport, fetchedAt: Date.now() };
       return nodeReport;
+    } catch (nodeErr) {
+      try {
+        const pyReport = await runPythonForecastWorker();
+        forecastReportCache = { data: pyReport, fetchedAt: Date.now() };
+        return pyReport;
+      } catch {
+        throw nodeErr;
+      }
     } finally {
       forecastReportInFlight = null;
     }
   })();
 
   return forecastReportInFlight;
+}
+
+async function recordFullPredictivePanelSnapshot({ date = new Date().toISOString().slice(0, 10), timelineEntry = null } = {}) {
+  const softCall = (fn, ms = 8000) => Promise.race([
+    Promise.resolve().then(fn).catch(() => null),
+    new Promise(resolve => setTimeout(() => resolve(null), ms))
+  ]);
+
+  const [epuPayload, socialTrends, gdeltSync, policyAdminSheets, structuralInputs] = await Promise.all([
+    softCall(() => (epuService ? epuService.read({ maxWaitMs: 6000 }) : null), 7000)
+      .then(res => res || (epuService && typeof epuService.getLastGood === 'function' ? epuService.getLastGood() : null)),
+    softCall(() => (typeof getSocialHashtagTrends === 'function' ? getSocialHashtagTrends({ forceRefresh: false }) : null), 7000),
+    softCall(() => getGdeltZimbabweEventsArchive({ forceRefresh: false, maxFetchPerCall: 8 }), 15000),
+    softCall(() => (typeof getPolicyAdminSheetsSnapshot === 'function' ? getPolicyAdminSheetsSnapshot() : null), 8000),
+    softCall(() => (typeof gatherLiveModelAndStructuralInputs === 'function' ? gatherLiveModelAndStructuralInputs() : null), 10000)
+  ]);
+
+  let provincialList = [];
+  let macroData = null;
+  if (structuralInputs) {
+    try {
+      const lm = computeLiveModelParameters(structuralInputs);
+      const prov = computeStructuralProvincialTelemetry({ ...structuralInputs, liveModelParams: lm });
+      provincialList = Array.isArray(prov?.provinces)
+        ? prov.provinces.map(p => ({
+            province: p.name || p.id,
+            iefr: p.iefr,
+            fews_ipc_phase: p.fewsIpcMean ?? p.fewsIpcMax ?? null,
+            stress_index: p.rsr ?? null
+          }))
+        : [];
+      const m = structuralInputs.layer2Macro || lm?.macro || {};
+      macroData = {
+        rbz_policy_rate: m.rbzPolicyRate ?? m.policyRate ?? null,
+        zwg_usd: m.zwgPerUsd ?? m.exchangeRate ?? null,
+        gold_usd_oz: m.goldPrice ?? m.goldUsdOz ?? null,
+        wb_debt_gni_pct: m.debtGniPct ?? m.externalDebtGni ?? null,
+        imf_gdp_pct: m.gdpGrowth ?? m.imfGdp ?? null
+      };
+    } catch { /* ignore */ }
+  }
+
+  const rawMin = Array.isArray(policyAdminSheets?.diagnostics)
+    ? policyAdminSheets.diagnostics
+    : (Array.isArray(policyAdminSheets?.ministries) ? policyAdminSheets.ministries : []);
+
+  const gdeltLatest = Array.isArray(gdeltSync?.series) && gdeltSync.series.length
+    ? gdeltSync.series[gdeltSync.series.length - 1]
+    : null;
+
+  const panelSnap = buildDailyPanelSnapshot({
+    date,
+    timelineEntry: timelineEntry || (TELEMETRY_TIMELINE.length ? TELEMETRY_TIMELINE[TELEMETRY_TIMELINE.length - 1] : null),
+    epuPayload,
+    socialTrends,
+    gdeltLatest,
+    macroData,
+    policyAdminData: { ministries: rawMin },
+    provincialData: provincialList
+  });
+
+  const saved = upsertDailyPanelSnapshot(panelSnap, {
+    repoPath: REPO_PANEL_ARCHIVE_PATH,
+    fallbackPath: LOCAL_PANEL_ARCHIVE_FALLBACK_PATH
+  });
+
+  return {
+    saved: saved.saved,
+    summary: summarizeDailyPanelArchive(saved.snapshots),
+    latestSnapshot: panelSnap
+  };
 }
 
 app.get('/api/audit-oversight', async (req, res) => {
@@ -13596,6 +13917,60 @@ app.get('/api/forecast', async (req, res) => {
     res.json(report);
   } catch (err) {
     res.status(502).json({ type: 'forecast_report', error: err.message, targets: [] });
+  }
+});
+
+app.get('/api/forecast/calibration', async (req, res) => {
+  try {
+    const forceRefresh = req.query.refresh === '1';
+    const report = await getForecastReport({ forceRefresh });
+    res.json({
+      available: true,
+      generatedAt: report.generatedAt,
+      calibrationLedger: report.calibrationLedger || null,
+      panelArchive: report.panelArchive || null,
+      gdeltSummary: report.gdeltSummary || null
+    });
+  } catch (err) {
+    res.status(502).json({ available: false, error: err.message });
+  }
+});
+
+app.get('/api/panel-archive', async (req, res) => {
+  try {
+    const shouldRecord = req.query.record === '1';
+    if (shouldRecord) {
+      const recorded = await recordFullPredictivePanelSnapshot();
+      return res.json({ available: true, ...recorded });
+    }
+    const snapshots = loadDailyPanelArchive({
+      repoPath: REPO_PANEL_ARCHIVE_PATH,
+      fallbackPath: LOCAL_PANEL_ARCHIVE_FALLBACK_PATH
+    });
+    res.json({
+      available: true,
+      summary: summarizeDailyPanelArchive(snapshots),
+      latestSnapshot: snapshots.length ? snapshots[snapshots.length - 1] : null
+    });
+  } catch (err) {
+    res.status(500).json({ available: false, error: err.message });
+  }
+});
+
+app.get('/api/gdelt-events', async (req, res) => {
+  try {
+    const forceRefresh = req.query.refresh === '1';
+    const data = await getGdeltZimbabweEventsArchive({ forceRefresh, maxFetchPerCall: forceRefresh ? 15 : 8 });
+    res.json({
+      available: true,
+      source: 'GDELT 1.0 Daily CAMEO Global Event Export (ZI/ZWE)',
+      observedDays: data.series.length,
+      latestDate: data.latestDate,
+      fetchedThisCycle: data.fetchedCount,
+      series: data.series
+    });
+  } catch (err) {
+    res.status(502).json({ available: false, error: err.message, series: [] });
   }
 });
 
@@ -14640,28 +15015,38 @@ if (process.argv.includes('--update-treasury-cache')) {
     });
 } else if (process.argv.includes('--record-daily-snapshot')) {
   refreshDualEngineTimelineData({ allowPersistence: true, forcePersist: true })
-    .then(result => {
+    .then(async result => {
       const today = new Date().toISOString().slice(0, 10);
       const todayEntry = (result.timeline || []).find(entry => entry.date === today && Number.isFinite(entry.social_volume));
-      if (!todayEntry) {
-        console.warn(`Daily snapshot skipped: no live social telemetry available for ${today}`);
-        process.exit(0);
+      let savedList = null;
+      if (todayEntry) {
+        const snapshotToCommit = {
+          ...todayEntry,
+          tracked_topics: Array.isArray(todayEntry.tracked_topics)
+            ? todayEntry.tracked_topics.slice(0, 10).map(t => ({
+                topic: t?.topic || '',
+                category: t?.category || '',
+                friction: t?.friction ?? null
+              }))
+            : []
+        };
+        savedList = writeRepoDailySnapshot(snapshotToCommit);
+      } else {
+        console.warn(`Daily social snapshot skipped: no live social telemetry available for ${today}`);
       }
-      const snapshotToCommit = {
-        ...todayEntry,
-        tracked_topics: Array.isArray(todayEntry.tracked_topics)
-          ? todayEntry.tracked_topics.slice(0, 10).map(t => ({
-              topic: t?.topic || '',
-              category: t?.category || '',
-              friction: t?.friction ?? null
-            }))
-          : []
-      };
-      const savedList = writeRepoDailySnapshot(snapshotToCommit);
+      // Also archive multi-period panel (22 ministries, 10 provinces, 5-ch EPU, RBZ, GDELT) & reconcile calibration ledger
+      const panelResult = await recordFullPredictivePanelSnapshot({ date: today, timelineEntry: todayEntry }).catch(err => {
+        console.warn(`Panel archive warning: ${err.message}`);
+        return null;
+      });
+      const forecastResult = await getForecastReport({ forceRefresh: true }).catch(err => {
+        console.warn(`Forecast calibration sync warning: ${err.message}`);
+        return null;
+      });
       console.log(
-        `Daily telemetry snapshot recorded for ${today}: phi=${todayEntry.phi}, fsi=${todayEntry.fsi ?? 'n/a'}, ` +
-        `hansard=${todayEntry.hansard_friction ?? 'n/a'}, treasury=${todayEntry.treasury_friction ?? 'n/a'}, ` +
-        `social_volume=${todayEntry.social_volume}, archived_days=${savedList?.length ?? 0}`
+        `Daily predictive snapshot complete for ${today}: phi=${todayEntry?.phi ?? 'n/a'}, social_volume=${todayEntry?.social_volume ?? 'n/a'}, ` +
+        `timeline_days=${savedList?.length ?? 0}, panel_days=${panelResult?.summary?.total_archived_days ?? 'n/a'}, ` +
+        `gdelt_days=${forecastResult?.gdeltSummary?.observedDays ?? 'n/a'}, logged_forecasts=${forecastResult?.calibrationLedger?.prospective_summary?.total_logged ?? 'n/a'}`
       );
       process.exit(0);
     })
@@ -14724,6 +15109,14 @@ if (process.argv.includes('--update-treasury-cache')) {
         console.warn(`Initial mineral/spatial warmup warning: ${err.message}`);
       });
     }, 1500).unref();
+    // Non-blocking predictive warmup: ensure today's panel archive & forecast calibration ledger stay current
+    setTimeout(() => {
+      getForecastReport({ forceRefresh: false })
+        .then(() => recordFullPredictivePanelSnapshot())
+        .catch(err => {
+          console.warn(`Initial predictive panel/calibration warmup warning: ${err.message}`);
+        });
+    }, 8000).unref();
     setInterval(() => {
       getSocialHashtagTrends({ forceRefresh: false }).catch(err => {
         console.warn(`Scheduled social telemetry refresh warning: ${err.message}`);

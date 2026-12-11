@@ -68,9 +68,11 @@ jobs:
           git config user.email "bot@kuvhura.org"
           git config pull.rebase true
           git add -f telemetry_cache.json
-          git add treasury_cache.json daily_telemetry_snapshots.json
+          for f in treasury_cache.json daily_telemetry_snapshots.json daily_panel_archive.json gdelt_zimbabwe_events.json forecast_calibration_ledger.json; do
+            if [ -f "$f" ]; then git add "$f"; fi
+          done
           if ! git diff --cached --quiet; then
-            git commit -m "chore: automated daily ParlZim, Treasury & telemetry snapshot update"
+            git commit -m "chore: automated daily ParlZim, Treasury, GDELT, panel archive & calibration update"
             git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}"
             git push origin "HEAD:${GITHUB_REF_NAME:-main}"
           fi

@@ -1,0 +1,37 @@
+name: KUVHURA Observatory CI Tests
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  node-and-python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Node Dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Lint Server
+        run: npm run lint
+
+      - name: Run Node Unit Tests
+        run: npm test
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run Python Forecast & Causal Tests
+        run: python3 -m unittest test_forecasting_model.py

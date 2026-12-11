@@ -1,0 +1,335 @@
+{
+  "schema_version": "kuvhura_daily_panel_archive_v1",
+  "updated_at": "2026-12-11T18:13:10.033Z",
+  "archived_days": 1,
+  "snapshots": [
+    {
+      "date": "2026-12-11",
+      "recorded_at": "2026-12-11T18:13:10.033Z",
+      "systemic_risk": {
+        "phi": 60.35,
+        "fsi": 33.03,
+        "markov_crisis_prob": 27.22,
+        "hansard_friction": 52.59,
+        "treasury_friction": 51.45
+      },
+      "macro_rbz": {
+        "rbz_policy_rate": 0,
+        "zwg_usd": 0,
+        "gold_usd_oz": 0,
+        "wb_debt_gni_pct": 0,
+        "imf_gdp_pct": 0
+      },
+      "epu": {
+        "composite_index": 101.84,
+        "total_articles": 639,
+        "channels": {}
+      },
+      "social_5_platforms": {
+        "total_posts": 999,
+        "platforms": {
+          "Bluesky": {
+            "count": 482,
+            "status": "unknown"
+          },
+          "X": {
+            "count": 403,
+            "status": "unknown"
+          },
+          "YouTube": {
+            "count": 40,
+            "status": "unknown"
+          },
+          "Mastodon": {
+            "count": 37,
+            "status": "unknown"
+          },
+          "Reddit": {
+            "count": 37,
+            "status": "unknown"
+          }
+        }
+      },
+      "gdelt_events": {
+        "date": "2026-12-10",
+        "total_events": 146,
+        "protest_events": 2,
+        "coercion_events": 25,
+        "unrest_composite": 27,
+        "avg_goldstein": -0.004
+      },
+      "ministries_22": [
+        {
+          "ministry": "Health and Child Care",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 5,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Primary and Secondary Education",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 7,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Higher and Tertiary Education, Innovation, Science and Technology",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 1,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Local Government, Public Works and National Housing",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 15,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Finance, Economic Development and Investment Promotion",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 20,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Lands, Agriculture, Fisheries, Water and Rural Development",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 3,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Mines and Mining Development",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 3,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Energy and Power Development",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 1,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Transport and Infrastructural Development",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 4,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Public Service, Labour and Social Welfare",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 0,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Environment, Climate and Wildlife",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 2,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Justice, Legal and Parliamentary Affairs",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 48,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Home Affairs and Cultural Heritage",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 4,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Defence",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 1,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Foreign Affairs and International Trade",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 1,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Information, Publicity and Broadcasting Services",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 0,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Information Communication Technology, Postal and Courier Services",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 5,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Industry and Commerce",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 1,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Tourism and Hospitality Industry",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 2,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Youth, Sport, Arts and Recreation",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 1,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Women Affairs, Community, Small and Medium Enterprises Development",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 1,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Veterans of the Liberation Struggle Affairs",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 1,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Cross-Ministry / Unspecified",
+          "indicator": "Tracked Statutory Instruments, Bills & Policy Signals (Ministry-Mapped)",
+          "value": 154,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Finance, Economic Development and Investment Promotion",
+          "indicator": "Devolution Transfer Execution Ratio (Disbursed vs. Budgeted)",
+          "value": null,
+          "missing_data_flag": true,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Local Government, Public Works and National Housing",
+          "indicator": "Local Authorities Qualified/Adverse Audit Share",
+          "value": null,
+          "missing_data_flag": true,
+          "friction_score": null,
+          "si_count": null
+        },
+        {
+          "ministry": "Cross-Ministry / Unspecified",
+          "indicator": "Cross-Ministry Policy, Administration & Local Gov Friction",
+          "value": 60,
+          "missing_data_flag": false,
+          "friction_score": null,
+          "si_count": null
+        }
+      ],
+      "provinces_10": [
+        {
+          "province": "Harare Metropolitan",
+          "iefr": 3.73,
+          "fews_ipc_phase": 2,
+          "stress_index": 1.34
+        },
+        {
+          "province": "Bulawayo Metropolitan",
+          "iefr": 3.26,
+          "fews_ipc_phase": 2,
+          "stress_index": 1.24
+        },
+        {
+          "province": "Manicaland",
+          "iefr": 3.01,
+          "fews_ipc_phase": 2.34,
+          "stress_index": 2.8
+        },
+        {
+          "province": "Mashonaland Central",
+          "iefr": 2.29,
+          "fews_ipc_phase": 1.91,
+          "stress_index": 2.49
+        },
+        {
+          "province": "Mashonaland East",
+          "iefr": 2.41,
+          "fews_ipc_phase": 1.92,
+          "stress_index": 2.35
+        },
+        {
+          "province": "Mashonaland West",
+          "iefr": 2.69,
+          "fews_ipc_phase": 1.91,
+          "stress_index": 2.6
+        },
+        {
+          "province": "Midlands",
+          "iefr": 3.21,
+          "fews_ipc_phase": 2.15,
+          "stress_index": 3.1
+        },
+        {
+          "province": "Masvingo",
+          "iefr": 3.07,
+          "fews_ipc_phase": 2.41,
+          "stress_index": 2.82
+        },
+        {
+          "province": "Matabeleland North",
+          "iefr": 2.41,
+          "fews_ipc_phase": 2.44,
+          "stress_index": 2.69
+        },
+        {
+          "province": "Matabeleland South",
+          "iefr": 2.7,
+          "fews_ipc_phase": 2.28,
+          "stress_index": 2.5
+        }
+      ]
+    }
+  ]
+}

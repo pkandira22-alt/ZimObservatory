@@ -663,6 +663,7 @@ export function buildLiveCausalTelemetry({
   surveyTelemetry = null,
   treasuryStatus = null,
   hansardStatus = null,
+  panelArchiveSnapshots = [],
 } = {}) {
   const generatedAt = new Date().toISOString();
   const surveyN = Number(surveyTelemetry?.responseCount ?? 0);
@@ -926,17 +927,44 @@ export function buildLiveCausalTelemetry({
   }
   const ministries = [...ministriesByName.values()];
   const currentPeriodYm = generatedAt.slice(0, 7);
-  const ministryRows = ministries.map(m => ({
-    sector_id: m.ministry,
-    obs_date: currentPeriodYm,
-    statutory_directive_surge: m.zVal >= 1.5 ? 1 : 0,
-    first_treat_period: m.zVal >= 1.5 ? parsePeriodYYYYMM(currentPeriodYm) : 0,
-    policy_friction_score: m.score,
-    governance_cluster_baseline: m.cluster,
-    devolution_transfer_ratio: null,
-    oag_audit_compliance_share: null,
-    survey_n: surveyN,
-  }));
+  const ministryRowsByKey = new Map();
+  if (Array.isArray(panelArchiveSnapshots)) {
+    for (const snap of panelArchiveSnapshots) {
+      const ym = String(snap?.date || '').slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(ym) || !Array.isArray(snap?.ministries_22)) continue;
+      for (const m of snap.ministries_22) {
+        const name = String(m?.ministry || '').trim();
+        if (!name || name === 'Cross-Ministry / Unspecified') continue;
+        const score = Number.isFinite(Number(m.friction_score ?? m.value)) ? Number(m.friction_score ?? m.value) : null;
+        const siCount = Number(m.si_count ?? 0);
+        ministryRowsByKey.set(`${name}::${ym}`, {
+          sector_id: name,
+          obs_date: ym,
+          statutory_directive_surge: siCount >= 2 ? 1 : 0,
+          first_treat_period: siCount >= 2 ? parsePeriodYYYYMM(ym) : 0,
+          policy_friction_score: score,
+          governance_cluster_baseline: 'Archived',
+          devolution_transfer_ratio: null,
+          oag_audit_compliance_share: null,
+          survey_n: surveyN,
+        });
+      }
+    }
+  }
+  for (const m of ministries) {
+    ministryRowsByKey.set(`${m.ministry}::${currentPeriodYm}`, {
+      sector_id: m.ministry,
+      obs_date: currentPeriodYm,
+      statutory_directive_surge: m.zVal >= 1.5 ? 1 : 0,
+      first_treat_period: m.zVal >= 1.5 ? parsePeriodYYYYMM(currentPeriodYm) : 0,
+      policy_friction_score: m.score,
+      governance_cluster_baseline: m.cluster,
+      devolution_transfer_ratio: null,
+      oag_audit_compliance_share: null,
+      survey_n: surveyN,
+    });
+  }
+  const ministryRows = [...ministryRowsByKey.values()];
 
   const edge3Spec = validateCausalRelationship({
     edge_id: 'statutory_surge_to_ministry_friction',
@@ -979,11 +1007,37 @@ export function buildLiveCausalTelemetry({
   // =========================================================================
   const provinces = Array.isArray(provincialTelemetry?.provinces) ? provincialTelemetry.provinces : [];
   const provPeriod = (provincialTelemetry?.fewsNetReportingDate || generatedAt).slice(0, 7);
-  const provRows = provinces.map(p => {
+  const provRowsByKey = new Map();
+  if (Array.isArray(panelArchiveSnapshots)) {
+    for (const snap of panelArchiveSnapshots) {
+      const ym = String(snap?.date || '').slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(ym) || !Array.isArray(snap?.provinces_10)) continue;
+      for (const p of snap.provinces_10) {
+        const pname = String(p?.province || '').trim();
+        if (!pname) continue;
+        const ipc = Number(p.fews_ipc_phase);
+        const highStress = Number.isFinite(ipc) && ipc >= 2.5 ? 1 : 0;
+        provRowsByKey.set(`${pname}::${ym}`, {
+          sector_id: pname,
+          obs_date: ym,
+          fews_ipc_high_stress: highStress,
+          first_treat_period: highStress ? parsePeriodYYYYMM(ym) : 0,
+          iefr_proxy: Number.isFinite(Number(p.iefr)) ? Number(p.iefr) : null,
+          mining_activity_count: 0,
+          phi_adj: null,
+          devolution_transfer_ratio: null,
+          oag_audit_compliance_share: null,
+          survey_n: surveyN,
+        });
+      }
+    }
+  }
+  for (const p of provinces) {
     const ipc = Number(p.fewsIpcMean ?? p.fewsIpcMax);
     const highStress = Number.isFinite(ipc) && ipc >= 2.5 ? 1 : 0;
-    return {
-      sector_id: p.id || p.name,
+    const pname = p.id || p.name;
+    provRowsByKey.set(`${pname}::${provPeriod}`, {
+      sector_id: pname,
       obs_date: provPeriod,
       fews_ipc_high_stress: highStress,
       first_treat_period: highStress ? parsePeriodYYYYMM(provPeriod) : 0,
@@ -993,8 +1047,9 @@ export function buildLiveCausalTelemetry({
       devolution_transfer_ratio: null,
       oag_audit_compliance_share: null,
       survey_n: surveyN,
-    };
-  });
+    });
+  }
+  const provRows = [...provRowsByKey.values()];
 
   const edge4Spec = validateCausalRelationship({
     edge_id: 'fews_ipc_to_provincial_iefr',
@@ -1170,6 +1225,7 @@ export function buildLiveCausalTelemetry({
       timelineDays: sortedTl.length,
       provincesTracked: provinces.length,
       ministriesTracked: ministries.length,
+      archivedPanelDays: Array.isArray(panelArchiveSnapshots) ? panelArchiveSnapshots.length : 0,
       hansardScore: hansardStatus?.score ?? null,
       treasuryScore: treasuryStatus?.score ?? null,
     },

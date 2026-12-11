@@ -491,6 +491,8 @@ export function summarizeFullObservatoryForCopilot({
     out.outOfSampleForecasts = {
       generatedAt: forecast.generatedAt || null,
       horizon: forecast.horizon || null,
+      calibrationLedger: forecast.calibrationLedger?.prospective_summary || null,
+      panelArchive: forecast.panelArchive || null,
       targets: forecast.targets.map((t) => ({
         id: t.id,
         label: t.label,
@@ -498,9 +500,15 @@ export function summarizeFullObservatoryForCopilot({
         status: t.status || t.backtest?.status || null,
         latestObserved: t.latestObserved || null,
         forecast: t.forecast || null,
+        selectedMethod: t.backtest?.selectedMethod ?? null,
         holdoutMAE: t.backtest?.holdoutMAE ?? null,
         naiveHoldoutMAE: t.backtest?.naiveHoldoutMAE ?? null,
+        skillVsNaive: t.backtest?.skillVsNaive ?? null,
+        directionalAccuracy: t.backtest?.directionalAccuracy ?? null,
+        empiricalCoverage80: t.backtest?.empiricalCoverage80 ?? null,
+        walkforwardBrierScore: t.backtest?.walkforwardBrierScore ?? null,
         beatsNaive: t.backtest?.beatsNaive ?? null,
+        exogenousPredictors: Array.isArray(t.exogenousPredictors) ? t.exogenousPredictors : undefined,
       })),
     };
   }
