@@ -97,6 +97,7 @@ import {
   buildEmpirical30DayTimeline,
   readJsonStore
 } from './src/lib/real-data-ingestors.js';
+import { buildLiveCausalTelemetry } from './src/lib/causal-telemetry.js';
 
 const EXPORT_PDF_FONT_REGULAR = fileURLToPath(import.meta.resolve('pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf'));
 const EXPORT_PDF_FONT_BOLD = fileURLToPath(import.meta.resolve('pdfjs-dist/standard_fonts/LiberationSans-Bold.ttf'));
@@ -9283,6 +9284,64 @@ app.get('/api/depth-telemetry', (req, res) => {
   } catch (err) {
     console.warn('Error serving depth telemetry:', err.message);
     res.status(500).json({ error: 'Could not load depth telemetry.' });
+  }
+});
+
+let causalTelemetryCache = { expiresAt: 0, payload: null };
+
+async function getLiveCausalTelemetrySnapshot({ forceRefresh = false } = {}) {
+  const now = Date.now();
+  if (!forceRefresh && causalTelemetryCache.payload && causalTelemetryCache.expiresAt > now) {
+    return causalTelemetryCache.payload;
+  }
+  const softCall = (fn, ms = 6000) => Promise.race([
+    Promise.resolve().then(fn).catch(() => null),
+    new Promise(resolve => setTimeout(() => resolve(null), ms)),
+  ]);
+  const [epuPayload, surveyTelemetry, structuralInputs, policyAdminSheets] = await Promise.all([
+    softCall(() => (epuService ? epuService.read() : null), 6000),
+    softCall(() => fetchLiveSurveyTelemetry({ forceRefresh: false }), 6000),
+    softCall(() => gatherLiveModelAndStructuralInputs(), 12000),
+    softCall(() => (typeof getPolicyAdminSheetsSnapshot === 'function' ? getPolicyAdminSheetsSnapshot() : null), 8000),
+  ]);
+  let provincialTelemetry = null;
+  try {
+    const effectiveInputs = structuralInputs || {
+      socialPosts: Array.isArray(socialCache?.posts) ? socialCache.posts : [],
+      socialPayload: socialCache?.payload || null,
+      layer2Macro: latestFsiInputs || null,
+      fewsData: null,
+      corruptionRecords: Array.isArray(reports) ? reports : [],
+      spatialReports: [],
+    };
+    const liveModelParams = computeLiveModelParameters(effectiveInputs);
+    provincialTelemetry = computeStructuralProvincialTelemetry({ ...effectiveInputs, liveModelParams });
+  } catch {
+    provincialTelemetry = null;
+  }
+  const policyAdminStatus = typeof getPolicyAdminStatusSnapshot === 'function' ? getPolicyAdminStatusSnapshot() : null;
+  const payload = buildLiveCausalTelemetry({
+    epuPayload,
+    timeline: TELEMETRY_TIMELINE,
+    provincialTelemetry,
+    policyAdminStatus,
+    policyAdminSheets,
+    surveyTelemetry,
+    treasuryStatus: latestTreasuryStatus || readVerifiedTreasuryCache() || null,
+    hansardStatus: latestHansardStatus || null,
+  });
+  causalTelemetryCache = { expiresAt: Date.now() + 30 * 1000, payload };
+  return payload;
+}
+
+app.get('/api/causal-relationships', async (req, res) => {
+  try {
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const data = await getLiveCausalTelemetrySnapshot({ forceRefresh });
+    res.json(data);
+  } catch (err) {
+    console.warn('Error serving causal relationships telemetry:', err.message);
+    res.status(500).json({ available: false, error: err.message || 'Could not compute causal relationships telemetry.' });
   }
 });
 

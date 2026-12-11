@@ -1,11 +1,11 @@
 {
-  "score": 50.6,
+  "score": 51.45,
   "status": "available",
   "source": "zimtreasury_portals",
   "portalUrl": "https://zimtreasury.co.zw",
   "accessibleSources": 10,
   "totalSources": 10,
-  "charCount": 613846,
+  "charCount": 560372,
   "sources": [
     {
       "category": "Budget Documents (2023–2027 & Reviews)",
@@ -294,15 +294,14 @@
       ],
       "status": "available",
       "httpStatus": 200,
-      "score": 46.59,
-      "charCount": 61860,
-      "topicCount": 4,
-      "pdfCount": 1,
+      "score": 55.08,
+      "charCount": 8386,
+      "topicCount": 3,
+      "pdfCount": 0,
       "topics": [
         "Zim Economy Remains Resilient as Government Delivers on Budget Priorities",
         "Zimbabwe Launches US$4 Million Debt Clearance Project to Accelerate Creditor Re engagement",
-        "SADC Senior Officials Lay Foundation for Sustainable Health Financing and Universal Health Coverage",
-        "2027 Zimbabwe Infrastructure Programme"
+        "SADC Senior Officials Lay Foundation for Sustainable Health Financing and Universal Health Coverage"
       ]
     }
   ],
@@ -911,8 +910,8 @@
     }
   ],
   "summary_briefing": {
-    "headline": "10/10 Treasury portals live (Avg Ftreas 50.6 / 100) · Lead: Fiscal Risks Statement",
-    "executive_summary": "Live Ministry of Finance (zimtreasury.co.zw) fiscal & sovereign-debt telemetry across 10 of 10 portals records a composite fiscal risk score of 50.6 / 100 (Elevated posture), highest on Budget Documents (2023–2027 & Reviews) (63.4 / 100). 35 ranked Treasury publications & releases tracked spanning 2024-12-24 to 2026-12-09, led by #1 Fiscal Risks Statement (64.0 / 100). 7 official Ministry of Finance PDFs downloaded and read in full (231 pages).",
+    "headline": "10/10 Treasury portals live (Avg Ftreas 51.5 / 100) · Lead: Fiscal Risks Statement",
+    "executive_summary": "Live Ministry of Finance (zimtreasury.co.zw) fiscal & sovereign-debt telemetry across 10 of 10 portals records a composite fiscal risk score of 51.5 / 100 (Elevated posture), highest on Budget Documents (2023–2027 & Reviews) (63.4 / 100). 35 ranked Treasury publications & releases tracked spanning 2024-12-24 to 2026-12-09, led by #1 Fiscal Risks Statement (64.0 / 100). 7 official Ministry of Finance PDFs downloaded and read in full (231 pages).",
     "risk_posture": "Elevated",
     "date_window": "2024-12-24 to 2026-12-09",
     "issue_count": 35,
@@ -967,9 +966,9 @@
         "takeaway": "Memorandum of Economic and Financial Policies (MEFP), Government during the period January to September 2026, did not issue any guarantees. The Government is implementing an IMF supported Staff-Monitored Program, which sets a zero ceiling on contracting or guaranteeing of new external non-concessional debt. Going forward, the Government will only issue guara"
       }
     ],
-    "captured_at": "2026-12-09T09:49:13.017Z"
+    "captured_at": "2026-12-11T11:32:14.419Z"
   },
-  "updatedAt": "2026-12-09T09:49:13.017Z",
+  "updatedAt": "2026-12-11T11:32:14.419Z",
   "fromCache": false,
-  "cacheUpdatedAt": "2026-12-09T09:49:13.017Z"
+  "cacheUpdatedAt": "2026-12-11T11:32:14.419Z"
 }
