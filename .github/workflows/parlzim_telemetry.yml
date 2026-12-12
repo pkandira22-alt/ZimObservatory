@@ -59,6 +59,13 @@ jobs:
           SCRAPER_API_KEY: ${{ secrets.SCRAPER_API_KEY }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
+          ACLED_RESEARCH_EMAIL: ${{ secrets.ACLED_RESEARCH_EMAIL }}
+          ACLED_RESEARCH_PASSWORD: ${{ secrets.ACLED_RESEARCH_PASSWORD }}
+          ACLED_EMAIL: ${{ secrets.ACLED_EMAIL }}
+          ACLED_PASSWORD: ${{ secrets.ACLED_PASSWORD }}
+          ACLED_ACCESS_TOKEN: ${{ secrets.ACLED_ACCESS_TOKEN }}
+          ACLED_API_KEY: ${{ secrets.ACLED_API_KEY }}
+          D1_DISCLOSURE_FEED_URL: ${{ secrets.D1_DISCLOSURE_FEED_URL }}
         run: |
           node server.js --record-daily-snapshot
 
@@ -68,11 +75,11 @@ jobs:
           git config user.email "bot@kuvhura.org"
           git config pull.rebase true
           git add -f telemetry_cache.json
-          for f in treasury_cache.json daily_telemetry_snapshots.json daily_panel_archive.json gdelt_zimbabwe_events.json forecast_calibration_ledger.json; do
+          for f in treasury_cache.json daily_telemetry_snapshots.json daily_panel_archive.json gdelt_zimbabwe_events.json acled_zimbabwe_events.json forecast_calibration_ledger.json; do
             if [ -f "$f" ]; then git add "$f"; fi
           done
           if ! git diff --cached --quiet; then
-            git commit -m "chore: automated daily ParlZim, Treasury, GDELT, panel archive & calibration update"
+            git commit -m "chore: automated daily ParlZim, Treasury, GDELT, ACLED, panel archive & calibration update"
             git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}"
             git push origin "HEAD:${GITHUB_REF_NAME:-main}"
           fi

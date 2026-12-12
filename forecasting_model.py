@@ -266,6 +266,15 @@ def fetch_gold_spot_quote():
     }
 
 
+def _signed_log1p(value):
+    return math.copysign(math.log1p(abs(value)), value)
+
+
+def _signed_expm1(value):
+    clamped = max(-22.0, min(22.0, value))
+    return math.copysign(math.expm1(abs(clamped)), clamped)
+
+
 def _predict(history, method, horizon=1):
     if method == "last_value":
         return history[-1]
@@ -307,6 +316,35 @@ def _predict(history, method, horizon=1):
         sxy = sum((x - x_mean) * (y - y_mean) for x, y in zip(xs, ys))
         slope = sxy / sxx if sxx > 1e-12 else 0.0
         return y_mean + slope * (history[-1] - x_mean)
+    if method == "huber_ewma":
+        if len(history) < 4:
+            return history[-1]
+        diffs = sorted(abs(history[i] - history[i - 1]) for i in range(1, len(history)))
+        delta = max(diffs[len(diffs) // 2] * 1.5, 1e-3)
+        level = history[0]
+        for value in history[1:]:
+            err = value - level
+            clipped = max(-delta, min(delta, err))
+            level += 0.35 * clipped
+        return level
+    if method == "winsor_log_ar1":
+        n = len(history)
+        if n < horizon + 6:
+            return history[-1]
+        logs = [_signed_log1p(v) for v in history]
+        sorted_logs = sorted(logs)
+        cap_hi = sorted_logs[int(len(sorted_logs) * 0.90)]
+        cap_lo = sorted_logs[int(len(sorted_logs) * 0.10)]
+        winsor = [max(cap_lo, min(cap_hi, v)) for v in logs]
+        xs = winsor[:-horizon]
+        ys = winsor[horizon:]
+        x_mean = sum(xs) / len(xs)
+        y_mean = sum(ys) / len(ys)
+        sxx = sum((x - x_mean) ** 2 for x in xs) + 3.0
+        sxy = sum((x - x_mean) * (y - y_mean) for x, y in zip(xs, ys))
+        slope = max(0.0, min(0.92, sxy / sxx if sxx > 1e-12 else 0.0))
+        pred_log = y_mean + slope * (winsor[-1] - x_mean)
+        return _signed_expm1(pred_log)
     raise ValueError(f"Unknown forecast method: {method}")
 
 
@@ -316,7 +354,13 @@ def _mae(pairs):
     return sum(abs(prediction - actual) for prediction, actual in pairs) / len(pairs)
 
 
-def _rolling_backtest(values, methods, horizon, min_train, holdout_count):
+def _log_mae(pairs):
+    if not pairs:
+        return None
+    return sum(abs(_signed_log1p(prediction) - _signed_log1p(actual)) for prediction, actual in pairs) / len(pairs)
+
+
+def _rolling_backtest(values, methods, horizon, min_train, holdout_count, selection_metric="mae"):
     eligible_origins = list(range(min_train - 1, len(values) - horizon))
     test_count = min(holdout_count, max(0, len(eligible_origins) // 2))
     test_origins = eligible_origins[-test_count:] if test_count else []
@@ -330,13 +374,15 @@ def _rolling_backtest(values, methods, horizon, min_train, holdout_count):
         }
 
     validation_errors = {}
+    validation_selection = {}
     for method in methods:
         pairs = [
             (_predict(values[:origin + 1], method, horizon), values[origin + horizon])
             for origin in validation_origins
         ]
         validation_errors[method] = _mae(pairs)
-    selected_method = min(validation_errors, key=validation_errors.get)
+        validation_selection[method] = _log_mae(pairs) if selection_metric == "log_mae" else validation_errors[method]
+    selected_method = min(validation_selection, key=validation_selection.get)
 
     holdout = {}
     for method in methods:
@@ -346,6 +392,7 @@ def _rolling_backtest(values, methods, horizon, min_train, holdout_count):
         ]
         holdout[method] = {
             "mae": _mae(pairs),
+            "logMae": _log_mae(pairs),
             "forecasts": len(pairs),
             "start": test_origins[0],
             "end": test_origins[-1],
@@ -357,6 +404,7 @@ def _rolling_backtest(values, methods, horizon, min_train, holdout_count):
     beats_naive = selected_method != "last_value" and selected_mae < naive_mae
     return {
         "status": "skill_over_naive" if beats_naive else "no_skill_over_naive",
+        "selectionMetric": selection_metric,
         "selectedMethod": selected_method,
         "validationMAE": validation_errors[selected_method],
         "holdoutMAE": selected_mae,
@@ -438,7 +486,7 @@ def _forecast_inflation_target(now):
     dates, values = zip(*observations)
     backtest = _rolling_backtest(
         list(values),
-        ("last_value", "mean_5", "drift_5", "damped_holt", "ar1_ridge"),
+        ("last_value", "mean_5", "drift_5", "damped_holt", "ar1_ridge", "huber_ewma", "winsor_log_ar1"),
         horizon=1,
         min_train=INFLATION_MIN_TRAIN,
         holdout_count=INFLATION_HOLDOUT,

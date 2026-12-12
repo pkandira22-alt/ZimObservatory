@@ -8,6 +8,7 @@ import {
   runAdvancedRollingBacktest,
   parseGdeltZimbabweDailyCsv,
   buildGdeltUnrestForecastTarget,
+  buildEpuMonthlyForecastTarget,
   alignExogenousAnnualFeatures,
 } from '../src/lib/predictive-engine.js';
 import {
@@ -193,3 +194,79 @@ test('Daily Panel Archiver persists multi-domain snapshots and computes causal p
     rmSync(tmpFile, { force: true });
   }
 });
+
+test('winsor_log_ar1 with log_mae selection resists extreme hyperinflation regime shock and beats persistence on unmodified holdout', () => {
+  // Mean-reverting inflation process punctuated by a 2008-style hyperinflation regime break
+  const values = [
+    18, 42, 24, 31, 19, 36, 22, 48, 25, 52, 30, 88, 35, 110, 42, 160,
+    24411, 231150888, 6.2, 18.0, 4.5, 22.0, 5.1, 26.0, 4.8, 30.0,
+    12, 180, 35, 240, 48, 210, 52, 195, 45, 160
+  ];
+  const bt = runAdvancedRollingBacktest({
+    values,
+    methods: ['last_value', 'mean_5', 'damped_holt', 'ar1_ridge', 'huber_ewma', 'winsor_log_ar1'],
+    horizon: 1,
+    minTrain: 15,
+    holdoutCount: 10,
+    selectionMetric: 'log_mae',
+  });
+  assert.equal(bt.selectionMetric, 'log_mae');
+  assert.ok(['winsor_log_ar1', 'huber_ewma'].includes(bt.selectedMethod));
+  assert.equal(bt.beatsNaive, true);
+  assert.ok(bt.holdoutMAE < bt.naiveHoldoutMAE);
+  assert.ok(bt.candidateComparison.winsor_log_ar1.holdoutMAE < bt.naiveHoldoutMAE);
+  assert.ok(bt.holdoutLogMAE < bt.naiveHoldoutLogMAE);
+});
+
+test('buildGdeltUnrestForecastTarget learns weekday/weekend seasonality via log_arx_ridge over 90+ days', () => {
+  const series = [];
+  for (let i = 0; i < 95; i++) {
+    const dt = new Date(Date.UTC(2026, 7, 1 + i));
+    const dow = dt.getUTCDay();
+    const isWeekend = dow === 0 || dow === 6;
+    const unrest = isWeekend ? 14 + (i % 3) : 44 + (i % 5);
+    series.push({
+      date: dt.toISOString().slice(0, 10),
+      total_events: isWeekend ? 80 : 210,
+      protest_events: Math.floor(unrest * 0.25),
+      coercion_events: Math.ceil(unrest * 0.75),
+      unrest_composite: unrest,
+      avg_goldstein: isWeekend ? -1.5 : -3.8,
+    });
+  }
+  const target = buildGdeltUnrestForecastTarget(series);
+  assert.equal(target.id, 'gdelt_unrest');
+  assert.equal(target.status, 'validated_candidate');
+  assert.equal(target.backtest.beatsNaive, true);
+  assert.ok(target.exogenousPredictors.includes('next_day_weekend'));
+  assert.ok(target.backtest.holdoutForecasts >= 30);
+});
+
+test('buildEpuMonthlyForecastTarget validates monthly BBD-inspired EPU series and rolls Dec -> Jan cleanly', () => {
+  const series = [];
+  let yr = 2021;
+  let mo = 3;
+  for (let i = 0; i < 70; i++) {
+    const val = 100 + 35 * Math.sin(i * 0.9) + ((i % 2 === 0) ? 18 : -18);
+    series.push({
+      period: `${yr}-${String(mo).padStart(2, '0')}`,
+      epu_value: +Math.max(10, val).toFixed(2),
+      total_articles: 400 + i * 3,
+    });
+    mo++;
+    if (mo > 12) {
+      mo = 1;
+      yr++;
+    }
+  }
+  const target = buildEpuMonthlyForecastTarget({ series });
+  assert.equal(target.id, 'epu');
+  assert.equal(target.observedMonths, 70);
+  assert.equal(target.observedThrough, '2026-12');
+  assert.equal(target.forecast.period, '2027-01');
+  assert.equal(target.status, 'validated_candidate');
+  assert.equal(target.backtest.beatsNaive, true);
+  assert.ok(Number.isFinite(target.elevatedProbability));
+  assert.ok(Number.isFinite(target.backtest.walkforwardBrierScore));
+});
+

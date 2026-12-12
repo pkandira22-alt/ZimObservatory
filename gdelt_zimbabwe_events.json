@@ -1,5 +1,929 @@
 [
   {
+    "date": "2026-08-14",
+    "total_events": 214,
+    "protest_events": 0,
+    "coercion_events": 26,
+    "unrest_composite": 26,
+    "avg_goldstein": 0.597,
+    "avg_tone": -2.398,
+    "total_mentions": 1085,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-15",
+    "total_events": 204,
+    "protest_events": 0,
+    "coercion_events": 22,
+    "unrest_composite": 22,
+    "avg_goldstein": 1.047,
+    "avg_tone": -1.625,
+    "total_mentions": 1048,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-16",
+    "total_events": 260,
+    "protest_events": 4,
+    "coercion_events": 29,
+    "unrest_composite": 33,
+    "avg_goldstein": 0.775,
+    "avg_tone": -2.041,
+    "total_mentions": 1829,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-17",
+    "total_events": 331,
+    "protest_events": 1,
+    "coercion_events": 31,
+    "unrest_composite": 32,
+    "avg_goldstein": 0.924,
+    "avg_tone": -1.372,
+    "total_mentions": 1986,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-18",
+    "total_events": 486,
+    "protest_events": 7,
+    "coercion_events": 40,
+    "unrest_composite": 47,
+    "avg_goldstein": 1.595,
+    "avg_tone": -1.077,
+    "total_mentions": 3080,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-19",
+    "total_events": 310,
+    "protest_events": 0,
+    "coercion_events": 38,
+    "unrest_composite": 38,
+    "avg_goldstein": 0.365,
+    "avg_tone": -1.904,
+    "total_mentions": 2087,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-20",
+    "total_events": 173,
+    "protest_events": 2,
+    "coercion_events": 29,
+    "unrest_composite": 31,
+    "avg_goldstein": -0.064,
+    "avg_tone": -2.222,
+    "total_mentions": 956,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-21",
+    "total_events": 264,
+    "protest_events": 0,
+    "coercion_events": 22,
+    "unrest_composite": 22,
+    "avg_goldstein": 1.221,
+    "avg_tone": -0.65,
+    "total_mentions": 1438,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-22",
+    "total_events": 75,
+    "protest_events": 0,
+    "coercion_events": 8,
+    "unrest_composite": 8,
+    "avg_goldstein": 1.296,
+    "avg_tone": 0.418,
+    "total_mentions": 476,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-23",
+    "total_events": 190,
+    "protest_events": 0,
+    "coercion_events": 17,
+    "unrest_composite": 17,
+    "avg_goldstein": 1.182,
+    "avg_tone": -1.151,
+    "total_mentions": 1009,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-24",
+    "total_events": 197,
+    "protest_events": 0,
+    "coercion_events": 21,
+    "unrest_composite": 21,
+    "avg_goldstein": 0.688,
+    "avg_tone": -1.715,
+    "total_mentions": 1148,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-25",
+    "total_events": 259,
+    "protest_events": 1,
+    "coercion_events": 25,
+    "unrest_composite": 26,
+    "avg_goldstein": 2.093,
+    "avg_tone": -2.208,
+    "total_mentions": 1638,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-26",
+    "total_events": 169,
+    "protest_events": 1,
+    "coercion_events": 27,
+    "unrest_composite": 28,
+    "avg_goldstein": 0.224,
+    "avg_tone": -2.113,
+    "total_mentions": 899,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-27",
+    "total_events": 167,
+    "protest_events": 4,
+    "coercion_events": 24,
+    "unrest_composite": 28,
+    "avg_goldstein": 0.735,
+    "avg_tone": -2.157,
+    "total_mentions": 982,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-28",
+    "total_events": 161,
+    "protest_events": 0,
+    "coercion_events": 38,
+    "unrest_composite": 38,
+    "avg_goldstein": -0.032,
+    "avg_tone": -2.086,
+    "total_mentions": 1296,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-29",
+    "total_events": 84,
+    "protest_events": 1,
+    "coercion_events": 16,
+    "unrest_composite": 17,
+    "avg_goldstein": 0.788,
+    "avg_tone": -2.764,
+    "total_mentions": 528,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-30",
+    "total_events": 90,
+    "protest_events": 1,
+    "coercion_events": 9,
+    "unrest_composite": 10,
+    "avg_goldstein": 0.708,
+    "avg_tone": -2.404,
+    "total_mentions": 526,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-08-31",
+    "total_events": 175,
+    "protest_events": 2,
+    "coercion_events": 20,
+    "unrest_composite": 22,
+    "avg_goldstein": 0.405,
+    "avg_tone": -1.972,
+    "total_mentions": 1011,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-01",
+    "total_events": 138,
+    "protest_events": 0,
+    "coercion_events": 22,
+    "unrest_composite": 22,
+    "avg_goldstein": 0.237,
+    "avg_tone": -2.807,
+    "total_mentions": 1033,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-02",
+    "total_events": 180,
+    "protest_events": 1,
+    "coercion_events": 10,
+    "unrest_composite": 11,
+    "avg_goldstein": 1.542,
+    "avg_tone": -1.673,
+    "total_mentions": 1412,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-03",
+    "total_events": 166,
+    "protest_events": 0,
+    "coercion_events": 22,
+    "unrest_composite": 22,
+    "avg_goldstein": 1.553,
+    "avg_tone": -1.232,
+    "total_mentions": 1722,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-04",
+    "total_events": 194,
+    "protest_events": 0,
+    "coercion_events": 27,
+    "unrest_composite": 27,
+    "avg_goldstein": 0.242,
+    "avg_tone": -1.666,
+    "total_mentions": 1142,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-05",
+    "total_events": 38,
+    "protest_events": 0,
+    "coercion_events": 1,
+    "unrest_composite": 1,
+    "avg_goldstein": 1.034,
+    "avg_tone": -0.371,
+    "total_mentions": 147,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-06",
+    "total_events": 88,
+    "protest_events": 0,
+    "coercion_events": 9,
+    "unrest_composite": 9,
+    "avg_goldstein": 1.015,
+    "avg_tone": -1.692,
+    "total_mentions": 473,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-07",
+    "total_events": 186,
+    "protest_events": 0,
+    "coercion_events": 26,
+    "unrest_composite": 26,
+    "avg_goldstein": 0.501,
+    "avg_tone": -2.316,
+    "total_mentions": 1154,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-08",
+    "total_events": 190,
+    "protest_events": 0,
+    "coercion_events": 32,
+    "unrest_composite": 32,
+    "avg_goldstein": 0.162,
+    "avg_tone": -2.731,
+    "total_mentions": 977,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-09",
+    "total_events": 288,
+    "protest_events": 2,
+    "coercion_events": 29,
+    "unrest_composite": 31,
+    "avg_goldstein": 0.823,
+    "avg_tone": -1.466,
+    "total_mentions": 1679,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-10",
+    "total_events": 221,
+    "protest_events": 4,
+    "coercion_events": 24,
+    "unrest_composite": 28,
+    "avg_goldstein": 0.971,
+    "avg_tone": -1.346,
+    "total_mentions": 1491,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-11",
+    "total_events": 198,
+    "protest_events": 0,
+    "coercion_events": 20,
+    "unrest_composite": 20,
+    "avg_goldstein": 0.702,
+    "avg_tone": -1.787,
+    "total_mentions": 1113,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-12",
+    "total_events": 86,
+    "protest_events": 0,
+    "coercion_events": 12,
+    "unrest_composite": 12,
+    "avg_goldstein": 0.936,
+    "avg_tone": -3.232,
+    "total_mentions": 512,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-13",
+    "total_events": 119,
+    "protest_events": 1,
+    "coercion_events": 17,
+    "unrest_composite": 18,
+    "avg_goldstein": 0.718,
+    "avg_tone": -2.216,
+    "total_mentions": 547,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-14",
+    "total_events": 181,
+    "protest_events": 1,
+    "coercion_events": 12,
+    "unrest_composite": 13,
+    "avg_goldstein": 1.185,
+    "avg_tone": -0.063,
+    "total_mentions": 1536,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-15",
+    "total_events": 303,
+    "protest_events": 0,
+    "coercion_events": 42,
+    "unrest_composite": 42,
+    "avg_goldstein": 0.692,
+    "avg_tone": -1.091,
+    "total_mentions": 1602,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-16",
+    "total_events": 230,
+    "protest_events": 2,
+    "coercion_events": 31,
+    "unrest_composite": 33,
+    "avg_goldstein": 0.597,
+    "avg_tone": -0.775,
+    "total_mentions": 1243,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-17",
+    "total_events": 359,
+    "protest_events": 2,
+    "coercion_events": 35,
+    "unrest_composite": 37,
+    "avg_goldstein": 1.055,
+    "avg_tone": -0.622,
+    "total_mentions": 1714,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-18",
+    "total_events": 311,
+    "protest_events": 1,
+    "coercion_events": 37,
+    "unrest_composite": 38,
+    "avg_goldstein": 0.405,
+    "avg_tone": -0.728,
+    "total_mentions": 1853,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-19",
+    "total_events": 61,
+    "protest_events": 0,
+    "coercion_events": 15,
+    "unrest_composite": 15,
+    "avg_goldstein": -0.997,
+    "avg_tone": -4.142,
+    "total_mentions": 333,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-20",
+    "total_events": 175,
+    "protest_events": 1,
+    "coercion_events": 43,
+    "unrest_composite": 44,
+    "avg_goldstein": -0.124,
+    "avg_tone": -4.275,
+    "total_mentions": 1379,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-21",
+    "total_events": 354,
+    "protest_events": 4,
+    "coercion_events": 82,
+    "unrest_composite": 86,
+    "avg_goldstein": -0.468,
+    "avg_tone": -2.439,
+    "total_mentions": 8160,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-22",
+    "total_events": 203,
+    "protest_events": 2,
+    "coercion_events": 49,
+    "unrest_composite": 51,
+    "avg_goldstein": -0.426,
+    "avg_tone": -2.595,
+    "total_mentions": 1387,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-23",
+    "total_events": 180,
+    "protest_events": 3,
+    "coercion_events": 42,
+    "unrest_composite": 45,
+    "avg_goldstein": -0.588,
+    "avg_tone": -1.677,
+    "total_mentions": 1867,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-24",
+    "total_events": 123,
+    "protest_events": 0,
+    "coercion_events": 28,
+    "unrest_composite": 28,
+    "avg_goldstein": 0.421,
+    "avg_tone": -1.988,
+    "total_mentions": 667,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-25",
+    "total_events": 191,
+    "protest_events": 0,
+    "coercion_events": 33,
+    "unrest_composite": 33,
+    "avg_goldstein": 0.306,
+    "avg_tone": -0.985,
+    "total_mentions": 1912,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-26",
+    "total_events": 36,
+    "protest_events": 0,
+    "coercion_events": 0,
+    "unrest_composite": 0,
+    "avg_goldstein": 1.233,
+    "avg_tone": -1.649,
+    "total_mentions": 194,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-27",
+    "total_events": 93,
+    "protest_events": 1,
+    "coercion_events": 16,
+    "unrest_composite": 17,
+    "avg_goldstein": -1.437,
+    "avg_tone": -3.255,
+    "total_mentions": 483,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-28",
+    "total_events": 161,
+    "protest_events": 0,
+    "coercion_events": 20,
+    "unrest_composite": 20,
+    "avg_goldstein": 0.085,
+    "avg_tone": -0.856,
+    "total_mentions": 904,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-29",
+    "total_events": 239,
+    "protest_events": 3,
+    "coercion_events": 14,
+    "unrest_composite": 17,
+    "avg_goldstein": 1.576,
+    "avg_tone": -0.308,
+    "total_mentions": 1433,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-09-30",
+    "total_events": 212,
+    "protest_events": 0,
+    "coercion_events": 20,
+    "unrest_composite": 20,
+    "avg_goldstein": 1.284,
+    "avg_tone": -0.963,
+    "total_mentions": 1233,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-01",
+    "total_events": 334,
+    "protest_events": 0,
+    "coercion_events": 46,
+    "unrest_composite": 46,
+    "avg_goldstein": 0.209,
+    "avg_tone": -2.65,
+    "total_mentions": 1773,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-02",
+    "total_events": 246,
+    "protest_events": 1,
+    "coercion_events": 25,
+    "unrest_composite": 26,
+    "avg_goldstein": 0.639,
+    "avg_tone": -1.998,
+    "total_mentions": 1281,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-03",
+    "total_events": 112,
+    "protest_events": 5,
+    "coercion_events": 5,
+    "unrest_composite": 10,
+    "avg_goldstein": 1.713,
+    "avg_tone": -0.807,
+    "total_mentions": 549,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-04",
+    "total_events": 125,
+    "protest_events": 0,
+    "coercion_events": 3,
+    "unrest_composite": 3,
+    "avg_goldstein": 1.758,
+    "avg_tone": -1.724,
+    "total_mentions": 943,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-05",
+    "total_events": 279,
+    "protest_events": 5,
+    "coercion_events": 31,
+    "unrest_composite": 36,
+    "avg_goldstein": 0.901,
+    "avg_tone": -2.154,
+    "total_mentions": 1628,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-06",
+    "total_events": 248,
+    "protest_events": 0,
+    "coercion_events": 29,
+    "unrest_composite": 29,
+    "avg_goldstein": 0.902,
+    "avg_tone": -1.495,
+    "total_mentions": 1379,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-07",
+    "total_events": 252,
+    "protest_events": 2,
+    "coercion_events": 30,
+    "unrest_composite": 32,
+    "avg_goldstein": 1.149,
+    "avg_tone": -2.214,
+    "total_mentions": 1272,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-08",
+    "total_events": 231,
+    "protest_events": 0,
+    "coercion_events": 20,
+    "unrest_composite": 20,
+    "avg_goldstein": 0.914,
+    "avg_tone": -1.799,
+    "total_mentions": 1356,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-09",
+    "total_events": 218,
+    "protest_events": 0,
+    "coercion_events": 49,
+    "unrest_composite": 49,
+    "avg_goldstein": -0.511,
+    "avg_tone": -4.031,
+    "total_mentions": 1204,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-10",
+    "total_events": 90,
+    "protest_events": 0,
+    "coercion_events": 11,
+    "unrest_composite": 11,
+    "avg_goldstein": -0.084,
+    "avg_tone": -0.708,
+    "total_mentions": 511,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-11",
+    "total_events": 146,
+    "protest_events": 4,
+    "coercion_events": 8,
+    "unrest_composite": 12,
+    "avg_goldstein": -0.712,
+    "avg_tone": -2.106,
+    "total_mentions": 809,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-12",
+    "total_events": 275,
+    "protest_events": 0,
+    "coercion_events": 33,
+    "unrest_composite": 33,
+    "avg_goldstein": 0.454,
+    "avg_tone": -2.17,
+    "total_mentions": 1919,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-13",
+    "total_events": 243,
+    "protest_events": 2,
+    "coercion_events": 19,
+    "unrest_composite": 21,
+    "avg_goldstein": 0.933,
+    "avg_tone": -1.29,
+    "total_mentions": 1517,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-14",
+    "total_events": 320,
+    "protest_events": 1,
+    "coercion_events": 42,
+    "unrest_composite": 43,
+    "avg_goldstein": 0.158,
+    "avg_tone": -1.596,
+    "total_mentions": 2512,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-15",
+    "total_events": 236,
+    "protest_events": 0,
+    "coercion_events": 35,
+    "unrest_composite": 35,
+    "avg_goldstein": 0.018,
+    "avg_tone": -1.571,
+    "total_mentions": 1540,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-16",
+    "total_events": 342,
+    "protest_events": 0,
+    "coercion_events": 54,
+    "unrest_composite": 54,
+    "avg_goldstein": -0.177,
+    "avg_tone": -1.415,
+    "total_mentions": 1859,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-17",
+    "total_events": 182,
+    "protest_events": 2,
+    "coercion_events": 35,
+    "unrest_composite": 37,
+    "avg_goldstein": -0.392,
+    "avg_tone": -1.878,
+    "total_mentions": 1089,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-18",
+    "total_events": 200,
+    "protest_events": 0,
+    "coercion_events": 30,
+    "unrest_composite": 30,
+    "avg_goldstein": -0.201,
+    "avg_tone": -0.896,
+    "total_mentions": 1078,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-19",
+    "total_events": 208,
+    "protest_events": 0,
+    "coercion_events": 28,
+    "unrest_composite": 28,
+    "avg_goldstein": 0.003,
+    "avg_tone": -1.687,
+    "total_mentions": 1385,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-20",
+    "total_events": 196,
+    "protest_events": 1,
+    "coercion_events": 9,
+    "unrest_composite": 10,
+    "avg_goldstein": 0.768,
+    "avg_tone": -1.519,
+    "total_mentions": 1316,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-21",
+    "total_events": 300,
+    "protest_events": 4,
+    "coercion_events": 68,
+    "unrest_composite": 72,
+    "avg_goldstein": -0.631,
+    "avg_tone": -1.99,
+    "total_mentions": 1677,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-22",
+    "total_events": 384,
+    "protest_events": 3,
+    "coercion_events": 26,
+    "unrest_composite": 29,
+    "avg_goldstein": 1.51,
+    "avg_tone": -3.319,
+    "total_mentions": 2042,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-23",
+    "total_events": 256,
+    "protest_events": 0,
+    "coercion_events": 30,
+    "unrest_composite": 30,
+    "avg_goldstein": 0.989,
+    "avg_tone": -1.876,
+    "total_mentions": 1834,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-24",
+    "total_events": 113,
+    "protest_events": 0,
+    "coercion_events": 8,
+    "unrest_composite": 8,
+    "avg_goldstein": 1.337,
+    "avg_tone": -2.336,
+    "total_mentions": 618,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-25",
+    "total_events": 202,
+    "protest_events": 0,
+    "coercion_events": 17,
+    "unrest_composite": 17,
+    "avg_goldstein": 0.593,
+    "avg_tone": -2.045,
+    "total_mentions": 953,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-26",
+    "total_events": 201,
+    "protest_events": 1,
+    "coercion_events": 25,
+    "unrest_composite": 26,
+    "avg_goldstein": 0.521,
+    "avg_tone": -2.517,
+    "total_mentions": 1283,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-27",
+    "total_events": 290,
+    "protest_events": 1,
+    "coercion_events": 38,
+    "unrest_composite": 39,
+    "avg_goldstein": 0.91,
+    "avg_tone": -2.844,
+    "total_mentions": 1762,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-28",
+    "total_events": 270,
+    "protest_events": 0,
+    "coercion_events": 41,
+    "unrest_composite": 41,
+    "avg_goldstein": 0.585,
+    "avg_tone": -1.698,
+    "total_mentions": 1324,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-29",
+    "total_events": 181,
+    "protest_events": 0,
+    "coercion_events": 20,
+    "unrest_composite": 20,
+    "avg_goldstein": 1.044,
+    "avg_tone": -1.089,
+    "total_mentions": 865,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-30",
+    "total_events": 182,
+    "protest_events": 2,
+    "coercion_events": 23,
+    "unrest_composite": 25,
+    "avg_goldstein": 0.17,
+    "avg_tone": -1.261,
+    "total_mentions": 979,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-10-31",
+    "total_events": 70,
+    "protest_events": 0,
+    "coercion_events": 9,
+    "unrest_composite": 9,
+    "avg_goldstein": 1.031,
+    "avg_tone": -1.218,
+    "total_mentions": 619,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-11-01",
+    "total_events": 92,
+    "protest_events": 0,
+    "coercion_events": 7,
+    "unrest_composite": 7,
+    "avg_goldstein": 1.164,
+    "avg_tone": -2.54,
+    "total_mentions": 557,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-11-02",
+    "total_events": 173,
+    "protest_events": 0,
+    "coercion_events": 21,
+    "unrest_composite": 21,
+    "avg_goldstein": 0.655,
+    "avg_tone": -0.125,
+    "total_mentions": 911,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-11-03",
+    "total_events": 209,
+    "protest_events": 2,
+    "coercion_events": 22,
+    "unrest_composite": 24,
+    "avg_goldstein": 0.667,
+    "avg_tone": -0.745,
+    "total_mentions": 1126,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-11-04",
+    "total_events": 341,
+    "protest_events": 0,
+    "coercion_events": 20,
+    "unrest_composite": 20,
+    "avg_goldstein": 1.312,
+    "avg_tone": -2.376,
+    "total_mentions": 1726,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-11-05",
+    "total_events": 190,
+    "protest_events": 2,
+    "coercion_events": 35,
+    "unrest_composite": 37,
+    "avg_goldstein": 0.054,
+    "avg_tone": -1.381,
+    "total_mentions": 1189,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
     "date": "2026-11-06",
     "total_events": 174,
     "protest_events": 0,
@@ -250,7 +1174,9 @@
     "avg_goldstein": 0.612,
     "avg_tone": -1.246,
     "total_mentions": 834,
-    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)",
+    "intra_state_elite_events": 13,
+    "intra_state_conflict_events": 2
   },
   {
     "date": "2026-11-29",
@@ -261,7 +1187,9 @@
     "avg_goldstein": 1.864,
     "avg_tone": 0.566,
     "total_mentions": 508,
-    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)",
+    "intra_state_elite_events": 4,
+    "intra_state_conflict_events": 0
   },
   {
     "date": "2026-11-30",
@@ -272,7 +1200,9 @@
     "avg_goldstein": 1.342,
     "avg_tone": -2.372,
     "total_mentions": 1561,
-    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)",
+    "intra_state_elite_events": 23,
+    "intra_state_conflict_events": 6
   },
   {
     "date": "2026-12-01",
@@ -283,7 +1213,9 @@
     "avg_goldstein": -0.194,
     "avg_tone": -1.839,
     "total_mentions": 1628,
-    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)",
+    "intra_state_elite_events": 13,
+    "intra_state_conflict_events": 6
   },
   {
     "date": "2026-12-02",
@@ -294,7 +1226,9 @@
     "avg_goldstein": 0.292,
     "avg_tone": -1.993,
     "total_mentions": 1195,
-    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)",
+    "intra_state_elite_events": 9,
+    "intra_state_conflict_events": 1
   },
   {
     "date": "2026-12-03",
@@ -305,7 +1239,9 @@
     "avg_goldstein": 1.332,
     "avg_tone": -0.74,
     "total_mentions": 1105,
-    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)",
+    "intra_state_elite_events": 7,
+    "intra_state_conflict_events": 2
   },
   {
     "date": "2026-12-04",
@@ -316,7 +1252,9 @@
     "avg_goldstein": 1.065,
     "avg_tone": -1.021,
     "total_mentions": 1171,
-    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)",
+    "intra_state_elite_events": 10,
+    "intra_state_conflict_events": 2
   },
   {
     "date": "2026-12-05",
@@ -327,7 +1265,9 @@
     "avg_goldstein": 0.295,
     "avg_tone": -2.082,
     "total_mentions": 504,
-    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)",
+    "intra_state_elite_events": 2,
+    "intra_state_conflict_events": 0
   },
   {
     "date": "2026-12-06",
@@ -338,7 +1278,9 @@
     "avg_goldstein": 0.961,
     "avg_tone": -1.709,
     "total_mentions": 889,
-    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)",
+    "intra_state_elite_events": 3,
+    "intra_state_conflict_events": 0
   },
   {
     "date": "2026-12-07",
@@ -349,7 +1291,9 @@
     "avg_goldstein": 1.323,
     "avg_tone": -1.065,
     "total_mentions": 1493,
-    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)",
+    "intra_state_elite_events": 4,
+    "intra_state_conflict_events": 0
   },
   {
     "date": "2026-12-08",
@@ -360,7 +1304,9 @@
     "avg_goldstein": 1.157,
     "avg_tone": -0.364,
     "total_mentions": 1469,
-    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)",
+    "intra_state_elite_events": 13,
+    "intra_state_conflict_events": 5
   },
   {
     "date": "2026-12-09",
@@ -371,7 +1317,9 @@
     "avg_goldstein": 1.35,
     "avg_tone": -1.463,
     "total_mentions": 1645,
-    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)",
+    "intra_state_elite_events": 5,
+    "intra_state_conflict_events": 1
   },
   {
     "date": "2026-12-10",
@@ -382,6 +1330,21 @@
     "avg_goldstein": -0.004,
     "avg_tone": -1.391,
     "total_mentions": 1152,
-    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)",
+    "intra_state_elite_events": 3,
+    "intra_state_conflict_events": 1
+  },
+  {
+    "date": "2026-12-11",
+    "total_events": 254,
+    "protest_events": 0,
+    "coercion_events": 19,
+    "unrest_composite": 19,
+    "avg_goldstein": 2.543,
+    "avg_tone": -1.731,
+    "total_mentions": 2107,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)",
+    "intra_state_elite_events": 10,
+    "intra_state_conflict_events": 1
   }
 ]

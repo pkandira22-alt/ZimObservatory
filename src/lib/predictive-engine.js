@@ -130,8 +130,11 @@ export function fitRidgeRegression(X, y, lambda = 2.0) {
   };
 }
 
+const signedLog1p = x => Math.sign(x) * Math.log1p(Math.abs(x));
+const signedExpm1 = z => Math.sign(z) * Math.expm1(Math.abs(z));
+
 /**
- * Predict a single univariate series using named baseline or statistical candidate method.
+ * Predict a single univariate series using named baseline, robust, or log-space candidate method.
  */
 export function predictUnivariateSeries(history, method, horizon = 1) {
   if (!Array.isArray(history) || !history.length) return 0;
@@ -213,6 +216,85 @@ export function predictUnivariateSeries(history, method, horizon = 1) {
     return s;
   }
 
+  if (method === 'huber_ewma') {
+    if (n < 4) return last;
+    const sorted = [...history].sort((a, b) => a - b);
+    const med = sorted[Math.floor(n / 2)];
+    const devs = sorted.map(v => Math.abs(v - med)).sort((a, b) => a - b);
+    const mad = Math.max(devs[Math.floor(n / 2)] * 1.4826, 1.0);
+    let s = history[0];
+    for (let i = 1; i < n; i++) {
+      const r = history[i] - s;
+      const clipped = Math.max(-1.5 * mad, Math.min(1.5 * mad, r));
+      s += 0.35 * clipped;
+    }
+    return s;
+  }
+
+  if (method === 'log_ewma') {
+    const lh = history.map(signedLog1p);
+    let s = lh[0];
+    for (let i = 1; i < n; i++) s = 0.35 * lh[i] + 0.65 * s;
+    return signedExpm1(s);
+  }
+
+  if (method === 'log_damped_holt') {
+    if (n < 3) return last;
+    const lh = history.map(signedLog1p);
+    const alpha = 0.45;
+    const beta = 0.15;
+    const phi = 0.75;
+    let level = lh[0];
+    let trend = lh[1] - lh[0];
+    for (let i = 1; i < n; i++) {
+      const prevLevel = level;
+      const prevTrend = trend;
+      level = alpha * lh[i] + (1 - alpha) * (prevLevel + phi * prevTrend);
+      trend = beta * (level - prevLevel) + (1 - beta) * phi * prevTrend;
+    }
+    let dampingSum = 0;
+    let phiPow = phi;
+    for (let h = 1; h <= horizon; h++) {
+      dampingSum += phiPow;
+      phiPow *= phi;
+    }
+    return signedExpm1(level + dampingSum * trend);
+  }
+
+  if (method === 'log_ar1_ridge') {
+    if (n < horizon + 5) return last;
+    const lh = history.map(signedLog1p);
+    const X = [];
+    const y = [];
+    for (let i = 0; i < n - horizon; i++) {
+      const m3 = i >= 2 ? (lh[i] + lh[i - 1] + lh[i - 2]) / 3 : lh[i];
+      X.push([lh[i], m3]);
+      y.push(lh[i + horizon]);
+    }
+    const model = fitRidgeRegression(X, y, 5.0);
+    if (!model) return last;
+    const m3Now = n >= 3 ? (lh[n - 1] + lh[n - 2] + lh[n - 3]) / 3 : lh[n - 1];
+    return signedExpm1(model.predict([lh[n - 1], m3Now]));
+  }
+
+  if (method === 'winsor_log_ar1') {
+    // Strictly causal outlier-resistant log-AR(1): caps extreme currency-collapse shocks at 90th pct inside training window
+    if (n < horizon + 5) return last;
+    const lh = history.map(signedLog1p);
+    const sorted = [...lh].sort((a, b) => a - b);
+    const cap = sorted[Math.floor(sorted.length * 0.90)];
+    const clipped = lh.map(v => Math.min(v, cap));
+    const X = [];
+    const y = [];
+    for (let i = 0; i < n - horizon; i++) {
+      X.push([clipped[i]]);
+      y.push(clipped[i + horizon]);
+    }
+    const model = fitRidgeRegression(X, y, 4.0);
+    if (!model) return last;
+    return signedExpm1(model.predict([clipped[n - 1]]));
+  }
+
   return last;
 }
 
@@ -243,12 +325,40 @@ export function predictMultivariateArxRidge(history, featureRows, horizon = 1, l
   return model.predict([history[n - 1], mean3Now, diff1Now, ...curExog]);
 }
 
+/**
+ * Predict with multivariate ARX-Ridge in variance-stabilizing signed-log space (ideal for count/skewed series).
+ */
+export function predictLogMultivariateArxRidge(history, featureRows, horizon = 1, lambda = 8.0) {
+  const n = history.length;
+  if (n < horizon + 6 || !Array.isArray(featureRows) || featureRows.length < n) {
+    return predictUnivariateSeries(history, 'log_ar1_ridge', horizon);
+  }
+  const lh = history.map(signedLog1p);
+  const X = [];
+  const y = [];
+  for (let i = 0; i < n - horizon; i++) {
+    const exog = featureRows[i] || [];
+    const mean3 = i >= 2 ? (lh[i] + lh[i - 1] + lh[i - 2]) / 3 : lh[i];
+    X.push([lh[i], mean3, ...exog]);
+    y.push(lh[i + horizon]);
+  }
+  const model = fitRidgeRegression(X, y, lambda);
+  if (!model) return predictUnivariateSeries(history, 'log_ar1_ridge', horizon);
+
+  const curExog = featureRows[n - 1] || [];
+  const mean3Now = n >= 3 ? (lh[n - 1] + lh[n - 2] + lh[n - 3]) / 3 : lh[n - 1];
+  return signedExpm1(model.predict([lh[n - 1], mean3Now, ...curExog]));
+}
+
 function predictByMethod(values, featureRows, method, horizon) {
   if (method === 'arx_ridge') {
     return predictMultivariateArxRidge(values, featureRows, horizon, 5.0);
   }
   if (method === 'arx_ridge_tight') {
     return predictMultivariateArxRidge(values, featureRows, horizon, 14.0);
+  }
+  if (method === 'log_arx_ridge') {
+    return predictLogMultivariateArxRidge(values, featureRows, horizon, 8.0);
   }
   if (method === 'ensemble_top2') {
     const a = predictUnivariateSeries(values, 'damped_holt', horizon);
@@ -272,7 +382,8 @@ export function runAdvancedRollingBacktest({
   horizon = 1,
   minTrain = 15,
   holdoutCount = 10,
-  eventThreshold = null
+  eventThreshold = null,
+  selectionMetric = 'mae'
 }) {
   const n = Array.isArray(values) ? values.length : 0;
   const eligible = [];
@@ -297,9 +408,11 @@ export function runAdvancedRollingBacktest({
       const pred = predictByMethod(subVals, subFeat, method, horizon);
       const actual = values[o + horizon];
       const originVal = values[o];
-      return { origin: o, originVal, pred, actual, absErr: Math.abs(pred - actual), err: pred - actual };
+      const logErr = Math.abs(signedLog1p(pred) - signedLog1p(actual));
+      return { origin: o, originVal, pred, actual, absErr: Math.abs(pred - actual), err: pred - actual, logErr };
     });
     const maeVal = pairs.reduce((s, r) => s + r.absErr, 0) / pairs.length;
+    const logMaeVal = pairs.reduce((s, r) => s + r.logErr, 0) / pairs.length;
     const rmseVal = Math.sqrt(pairs.reduce((s, r) => s + r.err * r.err, 0) / pairs.length);
     let dirTotal = 0;
     let dirHits = 0;
@@ -312,15 +425,16 @@ export function runAdvancedRollingBacktest({
       }
     }
     const directionalAccuracy = dirTotal > 0 ? +(dirHits / dirTotal).toFixed(4) : null;
-    return { pairs, mae: maeVal, rmse: rmseVal, directionalAccuracy };
+    return { pairs, mae: maeVal, logMae: logMaeVal, rmse: rmseVal, directionalAccuracy };
   };
 
   const valMetrics = {};
   for (const method of methods) {
     valMetrics[method] = computeMetrics(valOrigins, method);
   }
+  const useLogSelect = selectionMetric === 'log_mae';
   const selectedMethod = Object.entries(valMetrics)
-    .sort((a, b) => a[1].mae - b[1].mae)[0][0];
+    .sort((a, b) => (useLogSelect ? a[1].logMae - b[1].logMae : a[1].mae - b[1].mae))[0][0];
 
   const holdoutMetrics = {};
   for (const method of methods) {
@@ -331,17 +445,30 @@ export function runAdvancedRollingBacktest({
   const selectedHoldout = holdoutMetrics[selectedMethod];
   const naiveMae = naiveHoldout.mae;
   const selectedMae = selectedHoldout.mae;
+  const naiveLogMae = naiveHoldout.logMae;
+  const selectedLogMae = selectedHoldout.logMae;
   const skillVsNaive = naiveMae === 0 ? 0 : 1 - selectedMae / naiveMae;
+  const logSkillVsNaive = naiveLogMae === 0 ? 0 : 1 - selectedLogMae / naiveLogMae;
+  // Strict unmodified raw-scale holdout gate: candidate must beat persistence on real holdout MAE
   const beatsNaive = selectedMethod !== 'last_value' && selectedMae < naiveMae;
 
-  // Empirical 80% conformal error radius from validation residuals (strictly non-leaky)
+  // Empirical 80% conformal error radius from validation residuals (strictly non-leaky).
+  // When selectionMetric === 'log_mae', construct multiplicative conformal intervals in signed-log space
+  // so an extreme historical hyperinflation residual in validation does not produce absurd ±5,000pp linear bounds.
   const valAbsErrors = valMetrics[selectedMethod].pairs.map(p => p.absErr).sort((a, b) => a - b);
   const q80Idx = Math.min(valAbsErrors.length - 1, Math.ceil(0.8 * valAbsErrors.length) - 1);
   const conformalRadius80 = valAbsErrors[Math.max(0, q80Idx)] || 0;
 
+  const valLogErrors = valMetrics[selectedMethod].pairs.map(p => p.logErr).sort((a, b) => a - b);
+  const conformalLogRadius80 = valLogErrors[Math.max(0, q80Idx)] || 0;
+
   let coverageHits = 0;
   for (const r of selectedHoldout.pairs) {
-    if (r.absErr <= conformalRadius80 + 1e-9) coverageHits++;
+    if (useLogSelect) {
+      if (r.logErr <= conformalLogRadius80 + 1e-9) coverageHits++;
+    } else if (r.absErr <= conformalRadius80 + 1e-9) {
+      coverageHits++;
+    }
   }
   const empiricalCoverage80 = +(coverageHits / selectedHoldout.pairs.length).toFixed(4);
 
@@ -362,7 +489,9 @@ export function runAdvancedRollingBacktest({
       m,
       {
         validationMAE: +valMetrics[m].mae.toFixed(4),
+        validationLogMAE: +valMetrics[m].logMae.toFixed(4),
         holdoutMAE: +holdoutMetrics[m].mae.toFixed(4),
+        holdoutLogMAE: +holdoutMetrics[m].logMae.toFixed(4),
         holdoutRMSE: +holdoutMetrics[m].rmse.toFixed(4),
         directionalAccuracy: holdoutMetrics[m].directionalAccuracy
       }
@@ -371,15 +500,22 @@ export function runAdvancedRollingBacktest({
 
   return {
     status: beatsNaive ? 'skill_over_naive' : 'no_skill_over_naive',
+    selectionMetric: useLogSelect ? 'log_mae' : 'mae',
     selectedMethod,
     validationMAE: +valMetrics[selectedMethod].mae.toFixed(4),
+    validationLogMAE: +valMetrics[selectedMethod].logMae.toFixed(4),
     holdoutMAE: +selectedMae.toFixed(4),
+    holdoutLogMAE: +selectedLogMae.toFixed(4),
     holdoutRMSE: +selectedHoldout.rmse.toFixed(4),
     naiveHoldoutMAE: +naiveMae.toFixed(4),
+    naiveHoldoutLogMAE: +naiveLogMae.toFixed(4),
     skillVsNaive: +skillVsNaive.toFixed(4),
+    logSkillVsNaive: +logSkillVsNaive.toFixed(4),
     beatsNaive,
     directionalAccuracy: selectedHoldout.directionalAccuracy,
     conformalRadius80: +conformalRadius80.toFixed(4),
+    conformalLogRadius80: +conformalLogRadius80.toFixed(4),
+    conformalScale: useLogSelect ? 'signed_log1p' : 'linear',
     empiricalCoverage80,
     walkforwardBrierScore,
     validationForecasts: valOrigins.length,
@@ -396,9 +532,20 @@ export function buildPointAndIntervalForecast({ values, featureRows = null, back
   const activeMethod = backtest.beatsNaive ? backtest.selectedMethod : 'last_value';
   const rawVal = predictByMethod(values, featureRows, activeMethod, horizon);
   const value = minFloor !== null ? Math.max(minFloor, rawVal) : rawVal;
-  const radius = Number.isFinite(backtest.conformalRadius80) ? backtest.conformalRadius80 : 0;
-  const lower80 = minFloor !== null ? Math.max(minFloor, value - radius) : value - radius;
-  const upper80 = value + radius;
+  let lower80;
+  let upper80;
+  if (backtest.conformalScale === 'signed_log1p' && Number.isFinite(backtest.conformalLogRadius80)) {
+    const z = signedLog1p(value);
+    const lr = backtest.conformalLogRadius80;
+    const rawLower = signedExpm1(z - lr);
+    const rawUpper = signedExpm1(z + lr);
+    lower80 = minFloor !== null ? Math.max(minFloor, rawLower) : rawLower;
+    upper80 = rawUpper;
+  } else {
+    const radius = Number.isFinite(backtest.conformalRadius80) ? backtest.conformalRadius80 : 0;
+    lower80 = minFloor !== null ? Math.max(minFloor, value - radius) : value - radius;
+    upper80 = value + radius;
+  }
   return {
     period: nextPeriod,
     value: +value.toFixed(4),
@@ -448,11 +595,16 @@ export function parseGdeltZimbabweDailyCsv(csvText, dateStr) {
   let totalEvents = 0;
   let protestEvents = 0;
   let coercionEvents = 0;
+  let intraStateEliteEvents = 0;
+  let intraStateConflictEvents = 0;
   let goldsteinSum = 0;
   let goldsteinCount = 0;
   let toneSum = 0;
   let toneCount = 0;
   let mentionsSum = 0;
+
+  const stateActorTypes = new Set(['GOV', 'MIL', 'ELI', 'JUD', 'LEG', 'SPY', 'COP']);
+  const intraConflictRoots = new Set(['10', '11', '12', '13', '16', '17', '18', '19']);
 
   for (const line of lines) {
     if (!line) continue;
@@ -468,6 +620,13 @@ export function parseGdeltZimbabweDailyCsv(csvText, dateStr) {
     const rootCode = cols[28];
     if (rootCode === '14') protestEvents++;
     if (rootCode === '17' || rootCode === '18' || rootCode === '19') coercionEvents++;
+
+    const actor1Type = cols[12];
+    const actor2Type = cols[22];
+    if (stateActorTypes.has(actor1Type) && stateActorTypes.has(actor2Type)) {
+      intraStateEliteEvents++;
+      if (intraConflictRoots.has(rootCode)) intraStateConflictEvents++;
+    }
 
     const goldstein = Number(cols[30]);
     if (Number.isFinite(goldstein)) {
@@ -489,6 +648,8 @@ export function parseGdeltZimbabweDailyCsv(csvText, dateStr) {
     protest_events: protestEvents,
     coercion_events: coercionEvents,
     unrest_composite: protestEvents + coercionEvents,
+    intra_state_elite_events: intraStateEliteEvents,
+    intra_state_conflict_events: intraStateConflictEvents,
     avg_goldstein: goldsteinCount ? +(goldsteinSum / goldsteinCount).toFixed(3) : null,
     avg_tone: toneCount ? +(toneSum / toneCount).toFixed(3) : null,
     total_mentions: mentionsSum,
@@ -527,7 +688,7 @@ function writeJsonSafe(filePath, data) {
 export async function syncGdeltZimbabweEvents({
   repoPath,
   fallbackPath = null,
-  targetDays = 35,
+  targetDays = 120,
   maxFetchPerCall = 12,
   timeoutMs = 12000
 } = {}) {
@@ -700,26 +861,50 @@ export function buildGdeltUnrestForecastTarget(gdeltSeries) {
   }
 
   const values = gdeltSeries.map(d => Number(d.unrest_composite));
+  // Strictly causal features: deterministic next-day calendar seasonality (weekend + cyclical DoW)
+  // combined with lagged rolling unrest, Goldstein conflict intensity, and log daily volume.
   const featureRows = gdeltSeries.map((d, idx) => {
     const prev7 = gdeltSeries.slice(Math.max(0, idx - 6), idx + 1);
-    const mean7Protest = prev7.reduce((s, r) => s + Number(r.protest_events || 0), 0) / prev7.length;
-    const mean7Coercion = prev7.reduce((s, r) => s + Number(r.coercion_events || 0), 0) / prev7.length;
+    const mean7Unrest = prev7.reduce((s, r) => s + Number(r.unrest_composite || 0), 0) / prev7.length;
     const goldstein = Number.isFinite(d.avg_goldstein) ? d.avg_goldstein : 0;
     const totalEv = Number.isFinite(d.total_events) ? d.total_events : 0;
-    return [mean7Protest, mean7Coercion, goldstein, totalEv];
+    const dt = new Date(`${d.date}T00:00:00Z`);
+    const nextDow = (dt.getUTCDay() + 1) % 7;
+    const isNextWeekend = (nextDow === 0 || nextDow === 6) ? 1 : 0;
+    return [
+      isNextWeekend,
+      Math.sin((2 * Math.PI * nextDow) / 7),
+      Math.cos((2 * Math.PI * nextDow) / 7),
+      Math.log1p(Math.max(0, mean7Unrest)),
+      goldstein,
+      Math.log1p(Math.max(0, totalEv))
+    ];
   });
 
   // Compute 75th percentile threshold on training prefix for walk-forward Brier score
-  const sortedTrain = [...values.slice(0, Math.max(10, Math.floor(values.length * 0.6)))].sort((a, b) => a - b);
+  const sortedTrain = [...values.slice(0, Math.max(10, Math.floor(values.length * 0.55)))].sort((a, b) => a - b);
   const spikeThreshold = sortedTrain[Math.floor(sortedTrain.length * 0.75)] ?? 10;
+
+  const minTrain = Math.min(30, Math.max(10, Math.floor(values.length * 0.25)));
+  const holdoutCount = Math.min(35, Math.max(5, Math.floor((values.length - minTrain) / 2)));
 
   const backtest = runAdvancedRollingBacktest({
     values,
     featureRows,
-    methods: ['last_value', 'mean_5', 'ewma_7', 'damped_holt', 'ar1_ridge', 'arx_ridge', 'arx_ridge_tight', 'ensemble_top2'],
+    methods: [
+      'last_value',
+      'mean_5',
+      'ewma_7',
+      'damped_holt',
+      'ar1_ridge',
+      'huber_ewma',
+      'log_ar1_ridge',
+      'arx_ridge',
+      'log_arx_ridge'
+    ],
     horizon: 1,
-    minTrain: 10,
-    holdoutCount: Math.min(12, Math.max(5, Math.floor((values.length - 10) / 2))),
+    minTrain,
+    holdoutCount,
     eventThreshold: spikeThreshold
   });
 
@@ -756,14 +941,109 @@ export function buildGdeltUnrestForecastTarget(gdeltSeries) {
       coercionEvents: latest.coercion_events,
       avgGoldstein: latest.avg_goldstein
     },
-    exogenousPredictors: ['7d_protest_mean', '7d_coercion_mean', 'avg_goldstein_intensity', 'total_zw_event_volume'],
+    exogenousPredictors: [
+      'next_day_weekend',
+      'next_day_dow_sin',
+      'next_day_dow_cos',
+      'log_7d_unrest_mean',
+      'avg_goldstein_intensity',
+      'log_total_zw_events'
+    ],
     spikeThreshold,
     spikeProbability,
     backtest,
     status: skillPassed ? 'validated_candidate' : 'baseline_only',
     forecast,
     reason: skillPassed
-      ? `Out-of-sample walk-forward backtest across ${gdeltSeries.length} daily GDELT CAMEO observations: ${backtest.selectedMethod} beat persistence by ${(backtest.skillVsNaive * 100).toFixed(1)}% MAE (80% interval coverage ${(backtest.empiricalCoverage80 * 100).toFixed(0)}%, spike Brier ${backtest.walkforwardBrierScore}).`
+      ? `Out-of-sample walk-forward backtest across ${gdeltSeries.length} daily GDELT CAMEO observations (${backtest.holdoutForecasts} non-overlapping holdout days): ${backtest.selectedMethod} beat persistence by ${(backtest.skillVsNaive * 100).toFixed(1)}% MAE (80% interval coverage ${(backtest.empiricalCoverage80 * 100).toFixed(0)}%, spike Brier ${backtest.walkforwardBrierScore}).`
       : `Evaluated across ${gdeltSeries.length} daily GDELT CAMEO observations; no candidate beat persistence on holdout so latest observation is shown as reference baseline.`
+  };
+}
+
+/**
+ * Evaluate KUVHURA's measured monthly BBD-inspired Zimbabwe Economic Policy Uncertainty
+ * index (2021–present) on rolling walk-forward holdouts (1-month ahead, non-overlapping).
+ */
+export function buildEpuMonthlyForecastTarget(epuPayload) {
+  const rawSeries = Array.isArray(epuPayload?.series) ? epuPayload.series : [];
+  const validRows = rawSeries
+    .filter(r => r && typeof r.period === 'string' && /^\d{4}-\d{2}$/.test(r.period) && Number.isFinite(Number(r.epu_value)))
+    .sort((a, b) => a.period.localeCompare(b.period));
+
+  if (validRows.length < 24) {
+    const latest = validRows.length ? validRows[validRows.length - 1] : null;
+    return {
+      id: 'epu',
+      label: 'Zimbabwe Policy Uncertainty Index (KUVHURA BBD-Inspired Monthly EPU, 1-month)',
+      unit: 'index (base 100)',
+      source: 'KUVHURA Live Monthly EPU Archive (BBD-inspired methodology, not official Baker-Bloom-Davis)',
+      sourceUrl: '/api/epu',
+      latestObserved: latest ? { period: latest.period, value: Number(latest.epu_value) } : null,
+      observedMonths: validRows.length,
+      requiredMonths: 24,
+      status: 'collecting_history',
+      reason: `KUVHURA monthly EPU archive has ${validRows.length}/24 measured months; accumulating before rolling holdout validation.`
+    };
+  }
+
+  const values = validRows.map(r => Number(r.epu_value));
+  const elevatedThreshold = 135;
+  const minTrain = 18;
+  const holdoutCount = Math.min(18, Math.max(6, Math.floor((values.length - minTrain) / 2)));
+
+  const backtest = runAdvancedRollingBacktest({
+    values,
+    featureRows: null,
+    methods: ['last_value', 'mean_5', 'ewma_7', 'damped_holt', 'ar1_ridge', 'huber_ewma'],
+    horizon: 1,
+    minTrain,
+    holdoutCount,
+    eventThreshold: elevatedThreshold
+  });
+
+  const latest = validRows[validRows.length - 1];
+  const [yrStr, moStr] = latest.period.split('-');
+  let nextYr = Number(yrStr);
+  let nextMo = Number(moStr) + 1;
+  if (nextMo > 12) {
+    nextMo = 1;
+    nextYr += 1;
+  }
+  const nextPeriod = `${nextYr}-${String(nextMo).padStart(2, '0')}`;
+
+  const skillPassed = backtest.status === 'skill_over_naive' && backtest.holdoutForecasts >= 6;
+  const forecast = buildPointAndIntervalForecast({
+    values,
+    featureRows: null,
+    backtest,
+    horizon: 1,
+    nextPeriod,
+    minFloor: 0
+  });
+
+  const scale = Math.max(backtest.conformalRadius80 || 20, 5);
+  const elevatedProbability = +(1 / (1 + Math.exp(-(forecast.value - elevatedThreshold) / scale))).toFixed(4);
+
+  return {
+    id: 'epu',
+    label: 'Zimbabwe Policy Uncertainty Index (KUVHURA BBD-Inspired Monthly EPU, 1-month)',
+    unit: 'index (base 100)',
+    source: 'KUVHURA Live Monthly EPU Archive (BBD-inspired methodology, not official Baker-Bloom-Davis)',
+    sourceUrl: '/api/epu',
+    observedMonths: validRows.length,
+    observedThrough: latest.period,
+    latestObserved: {
+      period: latest.period,
+      value: Number(latest.epu_value),
+      totalArticles: Number.isFinite(Number(latest.total_articles)) ? Number(latest.total_articles) : null
+    },
+    elevatedThreshold,
+    elevatedProbability,
+    backtest,
+    status: skillPassed ? 'validated_candidate' : 'baseline_only',
+    forecast,
+    reason: skillPassed
+      ? `Out-of-sample walk-forward backtest across ${validRows.length} measured monthly KUVHURA EPU observations (${backtest.holdoutForecasts} non-overlapping holdout months): ${backtest.selectedMethod} beat persistence by ${(backtest.skillVsNaive * 100).toFixed(1)}% MAE (80% interval coverage ${(backtest.empiricalCoverage80 * 100).toFixed(0)}%, elevated-regime Brier ${backtest.walkforwardBrierScore}).`
+      : `Evaluated across ${validRows.length} measured monthly KUVHURA EPU observations; no candidate beat persistence on holdout so latest reading is shown as reference baseline.`
   };
 }
