@@ -22,6 +22,11 @@ body.observatory-layers :is(.card-panel, .deck-banner, .hero-box, .predictor-box
 
 body.observatory-layers :is(.card-panel, .deck-banner)[style*="border-top"] {
   border-top-width: 1px !important;
+  border-top-color: var(--layer-line) !important;
+}
+body.observatory-layers #component9Panel [style*="border-left: 3px"],
+body.observatory-layers #dualEngineWarnings[style*="border-left:4px"] {
+  border-left-width: 2px !important;
 }
 
 body.observatory-layers :is(.panel-hdr, .deck-top) {
