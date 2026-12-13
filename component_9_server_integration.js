@@ -207,7 +207,6 @@ export const MINISTRY_SECTOR_CLUSTERS = {
     'Home Affairs and Cultural Heritage',
     'Defence',
     'Information, Publicity and Broadcasting Services',
-    'Cross-Ministry / Unspecified',
   ],
   'Fiscal & Economic': [
     'Finance, Economic Development and Investment Promotion',
@@ -235,6 +234,9 @@ export const MINISTRY_SECTOR_CLUSTERS = {
 };
 
 export function getMinistryCluster(ministryName) {
+  if (!ministryName || ministryName === 'Cross-Ministry / Unspecified') {
+    return 'Cross-Ministry / Unmapped';
+  }
   for (const [cluster, ministries] of Object.entries(MINISTRY_SECTOR_CLUSTERS)) {
     if (ministries.includes(ministryName)) return cluster;
   }
@@ -671,26 +673,40 @@ export function updateStochasticStream(existingStream, rawValue, timestamp) {
 export function computeCrossMinistryFrictionScore({
   totalInstrumentSignals,
   activeMinistriesCount,
+  anomalyCount = 0,
+  maxMinistryZScore = 0,
   devolutionDisbursementRatio = null,
   unapprovedCouncilBudgets = null,
   auditQualifiedCouncilsPct = null,
 }) {
   let score = 25.0;
-  score += Math.min(totalInstrumentSignals * 1.5, 20.0);
-  score += Math.min(activeMinistriesCount * 1.5, 15.0);
+  // Smooth log-scaled volume contribution across real feed range (0..450+ signals) so score never pins flat at 14 signals
+  const safeSignals = Math.max(0, Number(totalInstrumentSignals) || 0);
+  if (safeSignals > 0) {
+    score += Math.min(25.0, (Math.log1p(safeSignals) / Math.log1p(450)) * 25.0);
+  }
+  // Proportional breadth across all 22 catalog ministries (instead of saturating at 10)
+  const safeActive = Math.max(0, Number(activeMinistriesCount) || 0);
+  score += Math.min(15.0, (safeActive / 22.0) * 15.0);
+
+  // Concentration / statistical surge pressure from single-ministry anomalies (up to +10 pts)
+  const safeAnom = Math.max(0, Number(anomalyCount) || 0);
+  const safeMaxZ = Math.max(0, Number(maxMinistryZScore) || 0);
+  const zExcess = safeMaxZ > 1.5 ? Math.min(5.0, (safeMaxZ - 1.5) * 1.5) : 0;
+  score += Math.min(10.0, safeAnom * 2.5 + zExcess);
 
   if (typeof devolutionDisbursementRatio === 'number' && Number.isFinite(devolutionDisbursementRatio)) {
     const clamped = Math.max(0.0, Math.min(1.0, devolutionDisbursementRatio));
-    score += Math.max(0.0, 1.0 - clamped) * 15.0;
+    score += Math.max(0.0, 1.0 - clamped) * 10.0;
   }
 
   if (typeof unapprovedCouncilBudgets === 'number' && Number.isFinite(unapprovedCouncilBudgets)) {
-    score += Math.min(unapprovedCouncilBudgets * 1.25, 10.0);
+    score += Math.min(unapprovedCouncilBudgets * 1.0, 7.0);
   }
 
   if (typeof auditQualifiedCouncilsPct === 'number' && Number.isFinite(auditQualifiedCouncilsPct)) {
     const clampedPct = Math.max(0.0, Math.min(100.0, auditQualifiedCouncilsPct));
-    score += (clampedPct / 100.0) * 15.0;
+    score += (clampedPct / 100.0) * 8.0;
   }
 
   return Number(Math.min(100.0, Math.max(0.0, score)).toFixed(2));
@@ -2804,12 +2820,24 @@ export async function collectComponent9Telemetry(options = {}) {
   });
 
   // 3. Derived Cross-Ministry & Local Government Friction Score
-  const activeMinistries = Array.from(countsByMinistry.values()).filter(
-    (items) => items.length > 0
-  ).length;
+  // Compute preliminary ministry diagnostics first so anomaly concentration dynamically informs Friction Stock
+  const prelimDiagnostics = buildSpatioTemporalDiagnostics(records);
+  const mappedMinistryCounts = Array.from(countsByMinistry.entries()).filter(
+    ([ministryName]) => ministryName !== 'Cross-Ministry / Unspecified'
+  );
+  const activeMinistries = mappedMinistryCounts.filter(([, items]) => items.length > 0).length;
+  const mappedSignalsTotal = mappedMinistryCounts.reduce((acc, [, items]) => acc + items.length, 0);
+  const prelimAnomalies = prelimDiagnostics.filter((d) => d.anomaly_flag);
+  const maxMinistryZScore = prelimDiagnostics.reduce(
+    (mx, d) => (typeof d.z_score === 'number' && Math.abs(d.z_score) > mx ? Math.abs(d.z_score) : mx),
+    0
+  );
+
   const frictionScore = computeCrossMinistryFrictionScore({
-    totalInstrumentSignals: dedupedItems.length,
+    totalInstrumentSignals: mappedSignalsTotal,
     activeMinistriesCount: activeMinistries,
+    anomalyCount: prelimAnomalies.length,
+    maxMinistryZScore,
     devolutionDisbursementRatio: devRatio,
     unapprovedCouncilBudgets: unapprovedBudgets,
     auditQualifiedCouncilsPct: qualifiedPct,
@@ -2833,8 +2861,14 @@ export async function collectComponent9Telemetry(options = {}) {
     source_url: primarySourceUrl,
     fetched_at: now,
     analytical_note:
-      'Analytical bucket combining ministry-mapped statutory/bill/policy signals, active ministry breadth, devolution transfer ratios, council budget delays, and OAG audit flags.',
-    metadata: { active_ministries_count: activeMinistries },
+      'Analytical bucket combining log-scaled ministry-mapped statutory/policy signals, 22-ministry breadth, statistical surge concentration, devolution transfer ratios, council budget delays, and OAG audit flags.',
+    metadata: {
+      active_ministries_count: activeMinistries,
+      mapped_signals_total: mappedSignalsTotal,
+      unmapped_overflow_signals: (countsByMinistry.get('Cross-Ministry / Unspecified') || []).length,
+      anomaly_count: prelimAnomalies.length,
+      max_ministry_z_score: Number(maxMinistryZScore.toFixed(2)),
+    },
   });
 
   const updatedStream = updateStochasticStream(existingStream, frictionScore, now);

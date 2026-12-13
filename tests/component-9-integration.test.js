@@ -469,6 +469,15 @@ test('Cross-Ministry catch-all bucket is preserved for visibility but excluded f
 
   const sysDiag = buildSystemDynamicsDiagnosis(sampleRecords, { mode: 'full_4w', zThreshold: 1.5 });
   assert.equal(sysDiag.primaryProblem.who.ministry, 'Finance, Economic Development and Investment Promotion');
+  // Cross-Ministry / Unspecified must not inflate Governance, Law & Security cluster totalSignals
+  const govCluster = sysDiag.systemDynamics.clusterBreakdown.find((c) => c.cluster === 'Governance, Law & Security');
+  assert.equal(govCluster.totalSignals, 1); // Only Defence (1), excluding Cross-Ministry (159)
+
+  // Friction Stock scales dynamically across real volume/breadth/anomaly ranges without flat-capping at 14 signals
+  const lowFriction = computeCrossMinistryFrictionScore({ totalInstrumentSignals: 20, activeMinistriesCount: 6, anomalyCount: 0, maxMinistryZScore: 1.0 });
+  const midFriction = computeCrossMinistryFrictionScore({ totalInstrumentSignals: 150, activeMinistriesCount: 15, anomalyCount: 1, maxMinistryZScore: 2.5 });
+  const highFriction = computeCrossMinistryFrictionScore({ totalInstrumentSignals: 380, activeMinistriesCount: 21, anomalyCount: 2, maxMinistryZScore: 4.0 });
+  assert.ok(lowFriction > 25 && lowFriction < midFriction && midFriction < highFriction && highFriction <= 100);
 });
 
 

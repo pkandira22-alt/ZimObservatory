@@ -2563,7 +2563,9 @@ function mergeSnapshotEntryFields(existing, incoming) {
     'fsi',
     'hansard_friction',
     'treasury_friction',
-    'structural_phi'
+    'structural_phi',
+    'active_feeds_count',
+    'social_volume_per_feed'
   ];
   for (const key of preserveNumericKeys) {
     if (!Number.isFinite(incoming[key]) && Number.isFinite(existing[key])) {
@@ -6056,12 +6058,16 @@ async function refreshDualEngineTimelineDataInternal({ allowPersistence = true, 
     });
 
     const platformSuffix = sampledPlatforms.length ? ` (${sampledPlatforms.join(', ')})` : '';
+    const activeFeedsCount = Math.max(1, platformCount);
+    const socialVolumePerFeed = Number((socialVolume / activeFeedsCount).toFixed(2));
     const entry = {
       date: today,
       phi: currentPhi,
       markov_crisis_prob: projectedCrisisProb,
       state: stateForPhi(currentPhi),
       social_volume: socialVolume,
+      active_feeds_count: activeFeedsCount,
+      social_volume_per_feed: socialVolumePerFeed,
       engagement_score_proxy: engagementProxy,
       sampled_platforms: sampledPlatforms,
       telemetry_source: `Node social telemetry${platformSuffix}`,
@@ -7126,6 +7132,36 @@ function computeLiveModelParameters({
 // ---------------------------------------------------------------------------
 // LIVE STRUCTURAL TELEMETRY & 10-PROVINCE SPATIAL OVERLAY (IEFR, RSR, CLP)
 // ---------------------------------------------------------------------------
+const HARARE_LOCAL_SPECIFIC_REGEX =
+  /\b(chitungwiza|epworth|mbare|glen\s+view|kuwadzana|highfield|avondale|borrowdale|harare\s+city|city\s+of\s+harare|harare\s+council|harare\s+mayor|harare\s+residents|harare\s+water|harare\s+cbd|harare\s+metropolitan|parirenyatwa|budiriro|dzivarasekwa|mabvuku|hatcliffe|mabelreign|waterfalls|mufakose|warren\s+park|sunningdale|southerton|msasa|ruwa)\b/i;
+const NATIONAL_CAPITAL_CONTEXT_REGEX =
+  /\b(parliament|cabinet|treasury|rbz|reserve\s+bank|mnangagwa|zanu[-\s]?pf|politburo|foreign\s+affairs|embassy|imf|world\s+bank|sadc|national\s+budget|finance\s+bill|statutory\s+instrument|ministry\s+of|government\s+gazette|presidium|senate|national\s+assembly)\b/i;
+const HARARE_DATELINE_PREFIX_RE =
+  /^\s*(?:by\s+[^—–:-]{2,40}\s+in\s+)?harare(?:\s*,\s*zimbabwe)?\s*[:—–-]\s*/i;
+const HARARE_OUTLET_TAG_RE =
+  /\b(?:harare\s+live|the\s+herald\s*\(harare\)|herald\s+harare)\b/gi;
+
+function isHarareLocalProvincialSignal(text, otherProvinceRegexes) {
+  const cleaned = String(text || '')
+    .replace(HARARE_DATELINE_PREFIX_RE, '')
+    .replace(HARARE_OUTLET_TAG_RE, ' ')
+    .trim();
+  if (!cleaned) return { matched: false, datelineExcluded: true };
+  if (HARARE_LOCAL_SPECIFIC_REGEX.test(cleaned)) {
+    return { matched: true, datelineExcluded: false };
+  }
+  if (!/\bharare\b/i.test(cleaned)) {
+    return { matched: false, datelineExcluded: true };
+  }
+  // If bare "Harare" only appears alongside another specific province or purely national capital politics,
+  // treat it as capital-city dateline/national coverage rather than Harare Metropolitan local stress.
+  const mentionsOtherProvince = otherProvinceRegexes.some(re => re.test(cleaned));
+  if (mentionsOtherProvince || NATIONAL_CAPITAL_CONTEXT_REGEX.test(cleaned)) {
+    return { matched: false, datelineExcluded: true };
+  }
+  return { matched: true, datelineExcluded: false };
+}
+
 const ZIMBABWE_PROVINCIAL_BASELINES = Object.freeze([
   {
     id: 'harare',
@@ -7287,6 +7323,10 @@ function computeStructuralProvincialTelemetry({
   const nationalLandPortalBoost = clampRange(lpSignals.length * 0.015, 0, 0.22);
 
   let totalProvinceMatches = 0;
+  let harareDatelinesExcluded = 0;
+  const nonHarareProvinceRegexes = ZIMBABWE_PROVINCIAL_BASELINES
+    .filter(p => p.id !== 'harare')
+    .map(p => p.regex);
 
   const provinces = ZIMBABWE_PROVINCIAL_BASELINES.map(prov => {
     let socialMentions = 0;
@@ -7302,6 +7342,13 @@ function computeStructuralProvincialTelemetry({
     for (const post of posts) {
       const text = String(post?.text || '');
       if (!text || !prov.regex.test(text)) continue;
+      if (prov.id === 'harare') {
+        const check = isHarareLocalProvincialSignal(text, nonHarareProvinceRegexes);
+        if (!check.matched) {
+          if (check.datelineExcluded) harareDatelinesExcluded += 1;
+          continue;
+        }
+      }
       socialMentions += 1;
       for (const [theme, re] of Object.entries(PROVINCIAL_THEME_REGEX)) {
         if (re.test(text)) {
@@ -7443,6 +7490,7 @@ function computeStructuralProvincialTelemetry({
     available: true,
     updatedAt: new Date().toISOString(),
     provinceCount: provinces.length,
+    harareDatelinesExcluded,
     scannedPosts: posts.length,
     geoMatchedSignals: totalProvinceMatches,
     landPortalRecords: lpSignals.length,
@@ -13583,9 +13631,27 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
       realizedMaps.epu.set(row.period, Number(row.epu_value));
     }
   }
+  const computeNormalizedCivicDiscourse = (tl) => {
+    if (Number.isFinite(Number(tl?.social_volume_per_feed)) && Number(tl.social_volume_per_feed) >= 0) {
+      return Number(Number(tl.social_volume_per_feed).toFixed(2));
+    }
+    const raw = Number(tl?.social_volume);
+    if (!Number.isFinite(raw)) return null;
+    const activeFeeds = Array.isArray(tl?.sampled_platforms) && tl.sampled_platforms.length > 0
+      ? tl.sampled_platforms.length
+      : (Number.isFinite(Number(tl?.active_feeds_count)) && Number(tl.active_feeds_count) > 0
+          ? Number(tl.active_feeds_count)
+          : null);
+    if (activeFeeds) {
+      return Number((raw / activeFeeds).toFixed(2));
+    }
+    return Number(raw.toFixed(2));
+  };
+
   for (const tl of TELEMETRY_TIMELINE) {
-    if (tl?.date && Number.isFinite(Number(tl.social_volume))) {
-      realizedMaps.protests.set(tl.date, Number(tl.social_volume));
+    const normalizedDiscourse = computeNormalizedCivicDiscourse(tl);
+    if (tl?.date && Number.isFinite(normalizedDiscourse)) {
+      realizedMaps.protests.set(tl.date, normalizedDiscourse);
     }
     if (tl?.date && Number.isFinite(Number(tl.phi))) {
       realizedMaps.phi.set(tl.date, Number(tl.phi));
@@ -13893,10 +13959,10 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
   targets.push(
     buildLiveDailyTarget(
       'protests',
-      'Civic discourse intensity (sampled daily posts)',
-      'posts/day',
-      e => e.social_volume,
-      'KUVHURA live social stream (5 platforms · proxy, not verified protest-event counts)'
+      'Civic discourse intensity (feed-normalized posts/day)',
+      'posts/active feed',
+      e => computeNormalizedCivicDiscourse(e),
+      'KUVHURA live social stream (normalized by active platforms · proxy, not verified protest counts)'
     ),
     buildLiveDailyTarget(
       'phi',
