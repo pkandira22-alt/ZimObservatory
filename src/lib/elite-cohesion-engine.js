@@ -73,6 +73,7 @@ function loadArchiveArticles({ sqlitePath = null, jsonlFallbackPath = null } = {
     let db = null;
     try {
       db = new DatabaseSync(sqlitePath, { readOnly: true });
+      try { db.exec('PRAGMA busy_timeout = 3000;'); } catch {}
       const rows = db
         .prepare('SELECT period, title, text, source, url FROM articles ORDER BY period ASC')
         .all();
