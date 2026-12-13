@@ -64,15 +64,18 @@ export const MINISTRY_CATALOG = [
       'local government', 'rural district council', 'urban council', 'municipality',
       'city of harare', 'city of bulawayo', 'devolution', 'by-law', 'by-laws',
       'council tariff', 'water tariff', 'municipal rates', 'public works', 'housing',
-      'mlgpw', 'council', 'mayor', 'vending',
+      'housing stands', 'residential stands', 'town council', 'local board',
+      'rural council', 'traditional leaders', 'mlgpw', 'council', 'mayor', 'vending',
     ],
   ],
   [
     'Finance, Economic Development and Investment Promotion',
     [
       'finance', 'finance bill', 'treasury', 'budget', 'fiscal', 'appropriation', 'revenue',
-      'tax', 'imtt', 'paye', 'customs', 'customs and excise', 'excise', 'zimra',
+      'tax', 'income tax', 'value added tax', 'capital gains', 'imtt', 'paye',
+      'customs', 'customs and excise', 'excise', 'zimra', 'exchange control',
       'reserve bank', 'rbz', 'zig', 'monetary', 'public debt', 'procurement', 'praz',
+      'securities', 'insurance', 'zida', 'zimstats', 'government spending', 'gvt spending',
     ],
   ],
   [
@@ -80,7 +83,8 @@ export const MINISTRY_CATALOG = [
     [
       'agriculture', 'agricultural', 'farming', 'farmer', 'cereal', 'grain', 'gmb',
       'livestock', 'veterinary', 'irrigation', 'water', 'dam level', 'dam wall', 'kunzvi',
-      'lands', 'fisheries', 'rural development', 'zimlac', 'zimvac',
+      'lands', 'land commission', 'fisheries', 'rural development', 'zimlac', 'zimvac',
+      'tobacco', 'cotton', 'maize', 'wheat', 'timb', 'zinwa', 'dairy', 'horticulture',
     ],
   ],
   [
@@ -93,7 +97,9 @@ export const MINISTRY_CATALOG = [
   [
     'Energy and Power Development',
     [
-      'energy and power', 'electricity', 'zesa', 'zetdc', 'zpc', 'zwpc', 'power cut',
+      'energy and power', 'energy regulatory', 'energy source', 'energy sector',
+      'energy policy', 'energy ministry', 'renewable energy', 'rural electrification',
+      'electricity', 'zesa', 'zetdc', 'zpc', 'zwpc', 'power cut',
       'power outage', 'power supply', 'power station', 'power utility', 'power tariff',
       'solar power', 'hydro power', 'power generation', 'electric power', 'load shedding',
       'grid', 'fuel price', 'fuel prices', 'fuel supply', 'fuel shortage', 'fuel levy',
@@ -104,15 +110,18 @@ export const MINISTRY_CATALOG = [
     'Transport and Infrastructural Development',
     [
       'transport', 'roads', 'road rehabilitation', 'roadworks', 'road repair', 'road fund',
-      'pothole', 'potholes', 'highway', 'zinara', 'railway', 'nrz', 'aviation',
-      'airport', 'border post', 'infrastructure',
+      'road traffic', 'tollgate', 'toll fees', 'pothole', 'potholes', 'highway', 'zinara',
+      'railway', 'nrz', 'aviation', 'civil aviation', 'caaz', 'air zimbabwe',
+      'airport', 'border post', 'driver licence', 'infrastructure',
     ],
   ],
   [
     'Public Service, Labour and Social Welfare',
     [
-      'public service', 'civil service', 'labour', 'labor', 'employment',
-      'wage', 'wages', 'pension', 'nssa', 'social welfare', 'social protection',
+      'public service', 'public service commission', 'civil service', 'labour', 'labor',
+      'employment', 'employment council', 'collective bargaining', 'retrenchment',
+      'minimum wage', 'salary review', 'wage', 'wages', 'pension', 'nssa',
+      'social welfare', 'social protection',
     ],
   ],
   [
@@ -125,15 +134,19 @@ export const MINISTRY_CATALOG = [
   [
     'Justice, Legal and Parliamentary Affairs',
     [
-      'justice', 'legal', 'parliamentary legal committee', 'plc', 'court',
-      'courts', 'constitution', 'constitutional', 'attorney-general', 'judiciary',
+      'justice', 'legal', 'parliament', 'parliamentary', 'parliamentary legal committee',
+      'national assembly', 'senate', 'plc', 'court', 'courts', 'high court', 'supreme court',
+      'magistrate', 'constitution', 'constitutional', 'attorney-general', 'judiciary',
+      'electoral', 'zec', 'criminal law', 'companies and other business entities',
     ],
   ],
   [
     'Home Affairs and Cultural Heritage',
     [
-      'home affairs', 'police', 'zrp', 'immigration', 'passport',
-      'civil registry', 'cultural heritage',
+      'home affairs', 'police', 'zrp', 'immigration', 'passport', 'citizenship',
+      'civil registry', 'birth certificate', 'national id', 'registrar general',
+      'registrar-general', 'public holiday', 'public holidays', 'prohibition of business',
+      'cultural heritage',
     ],
   ],
   [
@@ -162,7 +175,8 @@ export const MINISTRY_CATALOG = [
     'Industry and Commerce',
     [
       'industry and commerce', 'manufacturing', 'industrial', 'commerce',
-      'retail', 'import licence', 'import license', 'consumer',
+      'standards association', 'competition and tariff', 'trade measures',
+      'control of goods', 'shop licences', 'retail', 'import licence', 'import license', 'consumer',
     ],
   ],
   [
@@ -512,6 +526,9 @@ export function classifyMinistry(text) {
   return bestMinistry;
 }
 
+const VERITAS_NAV_NOISE_RE =
+  /^(?:bill\s+tracker|bills?\s+(?:tracker|watch|index|list|archive)|acts?\s+(?:tracker|index|list|archive)|statutory\s+instruments?(?:\s+\d{4})?|government\s+gazettes?(?:\s+\d{4})?|gazettes?\s+index|veritas(?:\s+zimbabwe)?|latest\s+(?:bills?|acts?|statutory\s+instruments?)|all\s+(?:bills?|acts?|statutory\s+instruments?))$/i;
+
 export function parseVeritasHtml(html, baseUrl, itemKind, fetchedAt) {
   if (!html) return [];
   const items = [];
@@ -523,6 +540,7 @@ export function parseVeritasHtml(html, baseUrl, itemKind, fetchedAt) {
     const rawHref = (match[1] || '').trim();
     const title = decodeHtmlEntities((match[2] || '').replace(/<[^>]+>/g, ' '));
     if (!title || title.length < 10) continue;
+    if (VERITAS_NAV_NOISE_RE.test(title)) continue;
 
     const lowered = title.toLowerCase();
     const isMatch =
@@ -685,16 +703,22 @@ export function computeCrossMinistryFrictionScore({
  * - Flags anomalies where |z_score| >= 1.5
  * - Flags missing data where status in ('no_reported_quantity', 'source_unavailable')
  */
+function isCatchAllMinistryCountRecord(record) {
+  return record?.ministry === 'Cross-Ministry / Unspecified' && record?.unit === 'count';
+}
+
 export function buildSpatioTemporalDiagnostics(records, zThreshold = 1.5) {
   const safeThreshold =
     typeof zThreshold === 'number' && Number.isFinite(zThreshold)
       ? Math.max(0.5, Math.min(4.0, zThreshold))
       : 1.5;
 
+  // Exclude the Cross-Ministry / Unspecified catch-all bucket from single-ministry peer mean/std
+  // so unmapped overflow items cannot distort real ministry z-scores or trigger false CRITICAL surges.
   const byIndicator = new Map();
   for (const r of records) {
     const val = r?.value;
-    if (typeof val === 'number' && Number.isFinite(val)) {
+    if (typeof val === 'number' && Number.isFinite(val) && !isCatchAllMinistryCountRecord(r)) {
       const list = byIndicator.get(r.indicator) || [];
       list.push(val);
       byIndicator.set(r.indicator, list);
@@ -711,14 +735,18 @@ export function buildSpatioTemporalDiagnostics(records, zThreshold = 1.5) {
 
   return records.map((r) => {
     const val = r?.value;
+    const isCatchAll = isCatchAllMinistryCountRecord(r);
     const indicatorStats = stats.get(r.indicator);
     let zScore = null;
 
-    if (typeof val === 'number' && Number.isFinite(val) && indicatorStats) {
+    if (!isCatchAll && typeof val === 'number' && Number.isFinite(val) && indicatorStats) {
       zScore = Number(((val - indicatorStats.mean) / indicatorStats.std).toFixed(2));
     }
 
-    const anomalyFlag = zScore !== null && Math.abs(zScore) >= safeThreshold;
+    const meetsMinCountForSurge =
+      r.unit !== 'count' || (typeof val === 'number' && val >= 2) || (zScore !== null && zScore < 0);
+    const anomalyFlag =
+      !isCatchAll && zScore !== null && Math.abs(zScore) >= safeThreshold && meetsMinCountForSurge;
     const missingDataFlag =
       r.status === 'no_reported_quantity' || r.status === 'source_unavailable';
     const spaceTimeKey = `${r.ministry}|${r.locality}|${r.period}|${r.fetched_at}`;
@@ -726,11 +754,12 @@ export function buildSpatioTemporalDiagnostics(records, zThreshold = 1.5) {
     return {
       ...r,
       cluster: getMinistryCluster(r.ministry),
-      peer_mean: indicatorStats ? Number(indicatorStats.mean.toFixed(2)) : null,
+      peer_mean: !isCatchAll && indicatorStats ? Number(indicatorStats.mean.toFixed(2)) : null,
       z_score: zScore,
       z_threshold: safeThreshold,
       anomaly_flag: anomalyFlag,
       missing_data_flag: missingDataFlag,
+      excluded_from_peer_zscore: isCatchAll,
       space_time_key: spaceTimeKey,
     };
   });
@@ -906,7 +935,12 @@ function classifySystemDynamicsLoop(record, zThreshold) {
     };
   }
 
-  if (record.unit === 'count' && typeof record.value === 'number' && record.value > (record.peer_mean || 0)) {
+  if (
+    record.unit === 'count' &&
+    typeof record.value === 'number' &&
+    typeof record.peer_mean === 'number' &&
+    record.value > record.peer_mean
+  ) {
     return {
       loopCode: 'R2',
       loopType: 'Emerging Spillover',
@@ -939,7 +973,12 @@ function computeProblemSeverity(record, zThreshold) {
   if (record.unit === 'score_0_100' && typeof record.value === 'number' && record.value >= 45) {
     return { severity: 'ELEVATED', score: 62 };
   }
-  if (record.unit === 'count' && typeof record.value === 'number' && record.value > (record.peer_mean || 0)) {
+  if (
+    record.unit === 'count' &&
+    typeof record.value === 'number' &&
+    typeof record.peer_mean === 'number' &&
+    record.value > record.peer_mean
+  ) {
     return { severity: 'ELEVATED', score: 45 + Math.min(record.value, 25) };
   }
   return { severity: 'WATCH', score: 15 };
@@ -950,6 +989,9 @@ function buildProblemStatement(record, zThreshold) {
     return record.status === 'no_reported_quantity'
       ? `Reporting blind spot: "${record.indicator}" has no reported empirical quantity ingested (preserved as null rather than imputed).`
       : `Live telemetry feed unavailable for "${record.indicator}" (${record.ministry}).`;
+  }
+  if (record.excluded_from_peer_zscore) {
+    return `${record.value ?? 'N/A'} ${record.unit} tracked in cross-ministry / unmapped overflow bucket (preserved for visibility; excluded from single-ministry peer z-score).`;
   }
   if (record.anomaly_flag && typeof record.z_score === 'number') {
     const direction = record.z_score >= 0 ? 'surge above' : 'drop below';

@@ -431,5 +431,45 @@ test('problem naming rejects polysemous/substring false positives and scopes uni
   assert.ok(!zimraShort.problems.some((p) => p.code === 'BLIND_SPOT_DEVOLUTION'));
 });
 
+test('Cross-Ministry catch-all bucket is preserved for visibility but excluded from single-ministry peer z-scores, and Veritas nav noise is filtered', () => {
+  const veritasHtml = `
+    <html><body>
+      <a href="/bills">Bill Tracker</a>
+      <a href="/statutoryinst">Statutory Instruments 2026</a>
+      <a href="/node/201">SI 2026-129 Energy Regulatory (Designation of Energy Source) Notice, 2026</a>
+      <a href="/node/202">SI 2026-148 Public Holidays and Prohibition of Business (Declaration of Public Holiday) Notice, 2026</a>
+    </body></html>
+  `;
+  const parsedSi = parseVeritasHtml(veritasHtml, VERITAS_SI_URL, 'si', '2026-12-13T10:00:00Z');
+  assert.equal(parsedSi.length, 2);
+  assert.equal(parsedSi[0].ministry, 'Energy and Power Development');
+  assert.equal(parsedSi[1].ministry, 'Home Affairs and Cultural Heritage');
+
+  const sampleRecords = [
+    { ministry: 'Cross-Ministry / Unspecified', indicator: 'SI Count', locality: 'National', period: '2026-12', fetched_at: '2026-12-13T00:00:00Z', status: 'live', value: 159, unit: 'count' },
+    { ministry: 'Finance, Economic Development and Investment Promotion', indicator: 'SI Count', locality: 'National', period: '2026-12', fetched_at: '2026-12-13T00:00:00Z', status: 'live', value: 36, unit: 'count' },
+    { ministry: 'Health and Child Care', indicator: 'SI Count', locality: 'National', period: '2026-12', fetched_at: '2026-12-13T00:00:00Z', status: 'live', value: 2, unit: 'count' },
+    { ministry: 'Defence', indicator: 'SI Count', locality: 'National', period: '2026-12', fetched_at: '2026-12-13T00:00:00Z', status: 'live', value: 1, unit: 'count' },
+    { ministry: 'Tourism and Hospitality Industry', indicator: 'SI Count', locality: 'National', period: '2026-12', fetched_at: '2026-12-13T00:00:00Z', status: 'live', value: 1, unit: 'count' },
+  ];
+
+  const diag = buildSpatioTemporalDiagnostics(sampleRecords, 1.5);
+  const catchAll = diag.find((d) => d.ministry === 'Cross-Ministry / Unspecified');
+  const finance = diag.find((d) => d.ministry.startsWith('Finance'));
+
+  assert.equal(catchAll.value, 159);
+  assert.equal(catchAll.z_score, null);
+  assert.equal(catchAll.peer_mean, null);
+  assert.equal(catchAll.anomaly_flag, false);
+  assert.equal(catchAll.excluded_from_peer_zscore, true);
+
+  assert.equal(finance.peer_mean, 10);
+  assert.equal(finance.anomaly_flag, true);
+  assert.ok(finance.z_score >= 1.5);
+
+  const sysDiag = buildSystemDynamicsDiagnosis(sampleRecords, { mode: 'full_4w', zThreshold: 1.5 });
+  assert.equal(sysDiag.primaryProblem.who.ministry, 'Finance, Economic Development and Investment Promotion');
+});
+
 
 
