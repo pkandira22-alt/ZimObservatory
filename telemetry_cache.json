@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
-  "timestamp": "2026-12-12T21:57:02.795720Z",
-  "updated_at": "2026-12-12T21:57:02.795720Z",
+  "timestamp": "2026-12-13T21:15:19.851805Z",
+  "updated_at": "2026-12-13T21:15:19.851805Z",
   "runner": "github-actions",
   "accessible_sources": 5,
   "total_sources": 5,
@@ -1208,7 +1208,7 @@
       ],
       "captured_at": null
     },
-    "captured_at": "2026-12-12T21:57:02.795720Z"
+    "captured_at": "2026-12-13T21:15:19.851805Z"
   },
   "layer2_macro": {
     "GDP_Growth": 8.10671343048909,
