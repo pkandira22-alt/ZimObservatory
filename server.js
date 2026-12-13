@@ -142,8 +142,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const epuArchiveDir = (process.env.EPU_ARCHIVE_DIR || '').trim()
-  || path.join(process.env.TIMELINE_STORAGE_DIR?.trim() || __dirname, 'epu-archive');
+const explicitEpuDir = (process.env.EPU_ARCHIVE_DIR || '').trim();
+const envTimelineDir = (process.env.TIMELINE_STORAGE_DIR || '').trim();
+const useTimelineDirForEpu = Boolean(envTimelineDir && !envTimelineDir.startsWith('/tmp'));
+const epuArchiveDir = explicitEpuDir
+  || path.join(useTimelineDirForEpu ? envTimelineDir : __dirname, 'epu-archive');
 try {
   if (!existsSync(epuArchiveDir)) mkdirSync(epuArchiveDir, { recursive: true });
 } catch (err) {
@@ -7284,10 +7287,10 @@ const PROVINCIAL_THEME_REGEX = Object.freeze({
 });
 
 function classifyProvincialStatus(iefr, rsr, clp) {
-  if (iefr >= 3.15 || (iefr >= 2.85 && clp >= 0.78)) return 'Critical Extraction & Coercive Hotspot';
-  if (rsr >= 2.35) return 'High Resource Securitization';
-  if (iefr >= 2.65 || clp >= 0.72) return 'Elevated Structural Friction';
-  if (rsr >= 2.05 || iefr >= 2.25) return 'Active Concession & Informal Corridor';
+  if (iefr >= 3.25 || (iefr >= 3.00 && clp >= 0.85)) return 'Critical Extraction & Coercive Hotspot';
+  if (rsr >= 2.75) return 'High Resource Securitization';
+  if (iefr >= 2.60 || clp >= 0.80) return 'Elevated Structural Friction';
+  if (rsr >= 2.40 || iefr >= 2.35) return 'Active Concession & Informal Corridor';
   return 'Baseline Monitoring';
 }
 
@@ -7428,11 +7431,12 @@ function computeStructuralProvincialTelemetry({
       0.8,
       3.8
     ));
-    const clp = round2(clampRange(
-      prov.baseClp + nationalClpFactor + Math.min(0.18, coercionMentions * 0.025 + socialMentions * 0.005 + corruptionCasesCount * 0.018),
-      0.30,
-      0.98
-    ));
+    const rawClp = prov.baseClp + nationalClpFactor + Math.min(0.18, coercionMentions * 0.025 + socialMentions * 0.005 + corruptionCasesCount * 0.018);
+    // Soft diminishing-returns headroom above 0.85 so high-baseline provinces (e.g., Harare) do not hard-clip at 0.98
+    const softClp = rawClp <= 0.85
+      ? clampRange(rawClp, 0.30, 0.85)
+      : 0.85 + 0.13 * (1 - Math.exp(-(rawClp - 0.85) / 0.15));
+    const clp = round2(clampRange(softClp, 0.30, 0.98));
 
     const topThemes = Object.entries(themeHits)
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))

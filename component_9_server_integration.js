@@ -1182,9 +1182,14 @@ export function buildSystemDynamicsDiagnosis(records, options = {}) {
 
   const clusterBreakdown = Array.from(clusterMap.values())
     .map((c) => {
+      // Smooth log-scaled signal density across 0..250+ signals (eliminating flat saturation at 80 signals)
+      const signalComponent = c.totalSignals > 0
+        ? Math.min(38, (Math.log1p(c.totalSignals) / Math.log1p(250)) * 38)
+        : 0;
+      const zComponent = c.maxAbsZ > 1.5 ? Math.min(12, (c.maxAbsZ - 1.5) * 4) : 0;
       const stressScore = Math.min(
         100,
-        Math.round(c.anomalyCount * 30 + c.missingCount * 20 + Math.min(c.totalSignals, 80) * 0.5)
+        Math.round(c.anomalyCount * 25 + c.missingCount * 18 + signalComponent + zComponent)
       );
       const status =
         stressScore >= 65 ? 'CRITICAL' : stressScore >= 35 ? 'ELEVATED' : 'CONTAINED';
