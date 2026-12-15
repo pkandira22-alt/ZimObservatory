@@ -501,7 +501,7 @@
                 <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3">
                     <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Lead EPU Channel</div>
                     <div id="sr-epu-lead-ch" class="text-xl font-extrabold text-violet-300 mt-1 font-mono tabular-nums">--</div>
-                    <div id="sr-epu-lead-meta" class="text-[11px] text-slate-400 mt-1">5 categorical policy channels</div>
+                    <div id="sr-epu-lead-meta" class="text-[11px] text-slate-400 mt-1">7 categorical policy channels &amp; realized ZWG/USD</div>
                 </div>
             </div>
             <div id="sr-causal-edges-list" class="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs"></div>
@@ -514,11 +514,18 @@
         <div class="rounded-xl border border-slate-700/80 border-t-2 border-t-sky-400 bg-cardbg/90 p-4 flex flex-wrap gap-3 items-center justify-between">
             <div>
                 <strong class="text-sm text-slate-100">Download Full Observatory Briefing &amp; Data (Complete Model)</strong>
-                <div class="text-xs text-slate-400 mt-0.5">Includes Systemic Risk, 5-Platform Social, BBD-Inspired EPU, Out-of-Sample Forecasts, Causal Relationships Telemetry (TWFE/HonestDiD &amp; Gates), 22-Ministry 4W &amp; 73-Entry Codebook.</div>
+                <div class="text-xs text-slate-400 mt-0.5">Includes 7-Category EPU &amp; Realized Macro Outcomes, OLS Lead-Lag Econometrics, 84-Month Elite Cohesion (D1), Systemic Risk, Forecasts, Causal Diagnostics, 22-Ministry Stress &amp; Codebook.</div>
                 <div id="kuvhura-export-status" role="status" aria-live="polite" class="text-[11px] text-sky-300 mt-1 min-h-[1rem]"></div>
             </div>
 
             <div class="flex flex-wrap gap-2 items-center">
+                <select id="export-scope" aria-label="Briefing scope" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-md px-2.5 py-2">
+                    <option value="full" selected>Scope: Full Observatory (All Modules)</option>
+                    <option value="epu_macro">Scope: 7-Cat EPU, Macro &amp; OLS</option>
+                    <option value="systemic_social">Scope: Systemic Risk, Social &amp; D1</option>
+                    <option value="policy_admin">Scope: 22-Ministry Policy &amp; 4W</option>
+                    <option value="core_models">Scope: Core Models &amp; Spatial</option>
+                </select>
                 <select id="export-period" aria-label="Reporting period filter" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-md px-2.5 py-2">
                     <option value="all" selected>Period: All Periods</option>
                     <option value="2026-12">2026-12 (Live Window)</option>
@@ -531,8 +538,8 @@
                     <option value="Apr 2025">Apr 2025</option>
                 </select>
                 <select id="export-audience" aria-label="Report version" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-md px-2.5 py-2">
-                    <option value="layman" selected>Layman Version (Plain Language)</option>
-                    <option value="technical">Technical Version (Methodology &amp; Audit)</option>
+                    <option value="layman" selected>Plain-Language Executive Briefing</option>
+                    <option value="technical">Technical Methodology &amp; Audit</option>
                 </select>
                 <button type="button" onclick="downloadKuvhuraExport('pdf')" class="bg-slate-900 hover:bg-slate-800 border border-rose-400/50 text-rose-300 text-xs font-semibold rounded-md px-3 py-2 cursor-pointer">
                     Download PDF (9-Sec)
@@ -541,7 +548,7 @@
                     Download Word (.docx)
                 </button>
                 <button type="button" onclick="downloadKuvhuraExport('xlsx')" class="bg-slate-900 hover:bg-slate-800 border border-emerald-400/50 text-emerald-300 text-xs font-semibold rounded-md px-3 py-2 cursor-pointer">
-                    Download Excel (14-Tab .xlsx)
+                    Download Excel (16-Tab .xlsx)
                 </button>
                 <button type="button" onclick="downloadKuvhuraExport('json')" class="bg-slate-900 hover:bg-slate-800 border border-amber-400/50 text-amber-300 text-xs font-semibold rounded-md px-3 py-2 cursor-pointer">
                     Download JSON
@@ -563,35 +570,30 @@
             const base = (window.KUVHURA_API_URL || window.KUVHURA_API_BASE_URL || '').replace(/\/+$/, '');
             const apiUrl = (p) => (base ? `${base}${p}` : p);
             try {
-                const [epuRes, causalRes] = await Promise.all([
-                    fetch(apiUrl('/api/epu'), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+                const [epuMacroRes, causalRes] = await Promise.all([
+                    fetch(apiUrl('/api/epu/macro-panel'), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
                     fetch(apiUrl('/api/causal-relationships'), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
                 ]);
-                if (epuRes && Array.isArray(epuRes.series) && epuRes.series.length) {
-                    const measured = epuRes.series.filter(r => typeof r?.epu_value === 'number');
-                    const latest = measured.length ? measured[measured.length - 1] : epuRes.series[epuRes.series.length - 1];
+                if (epuMacroRes && Array.isArray(epuMacroRes.monthly) && epuMacroRes.monthly.length) {
+                    const measured = epuMacroRes.monthly.filter(r => r?.is_measured && typeof r.epu_overall === 'number');
+                    const latest = measured.length ? measured[measured.length - 1] : null;
+                    const latestZwg = [...epuMacroRes.monthly].reverse().find(r => typeof r?.macro?.zwg_per_usd === 'number');
                     const epuVal = document.getElementById('sr-epu-val');
                     const epuMeta = document.getElementById('sr-epu-meta');
-                    if (epuVal) epuVal.textContent = latest?.epu_value != null ? Number(latest.epu_value).toFixed(2) : '--';
-                    if (epuMeta) epuMeta.textContent = `${latest?.period || 'Latest'} · ${latest?.regime || 'Provisional'}${latest?.is_partial_month ? ' (Partial Month)' : ''}`;
-                    const catSeries = Array.isArray(epuRes.categorical_epu?.series)
-                        ? epuRes.categorical_epu.series
-                        : (Array.isArray(epuRes.categorical_series) ? epuRes.categorical_series : []);
-                    const latestCat = catSeries.length ? catSeries[catSeries.length - 1] : null;
-                    const chMeta = Array.isArray(epuRes.categorical_epu?.channels)
-                        ? epuRes.categorical_epu.channels
-                        : (Array.isArray(epuRes.categorical_channels) ? epuRes.categorical_channels : []);
-                    if (latestCat && latestCat.channels) {
-                        const ranked = chMeta
-                            .map(m => ({ label: m.label || m.key, ...(latestCat.channels[m.key] || {}) }))
-                            .filter(c => typeof c.index === 'number')
-                            .sort((a, b) => b.index - a.index);
+                    if (epuVal) epuVal.textContent = latest ? Number(latest.epu_overall).toFixed(2) : '--';
+                    if (epuMeta) epuMeta.textContent = `${latest?.period || 'Latest'} · 7-Cat EPU${latestZwg ? ` · ZWG ${Number(latestZwg.macro.zwg_per_usd).toFixed(2)}/USD` : ''}`;
+                    if (latest && latest.epu_categories) {
+                        const catMeta = Array.isArray(epuMacroRes.categories) ? epuMacroRes.categories : [];
+                        const ranked = catMeta
+                            .map(m => ({ label: m.label || m.id, score: latest.epu_categories[m.id] }))
+                            .filter(c => typeof c.score === 'number')
+                            .sort((a, b) => b.score - a.score);
                         if (ranked.length) {
                             const top = ranked[0];
                             const chVal = document.getElementById('sr-epu-lead-ch');
                             const chSub = document.getElementById('sr-epu-lead-meta');
-                            if (chVal) chVal.textContent = `${top.index.toFixed(1)}`;
-                            if (chSub) chSub.textContent = `${top.label} (${top.epu_share_pct ?? 'N/A'}% EPU share)`;
+                            if (chVal) chVal.textContent = `${top.score.toFixed(1)}`;
+                            if (chSub) chSub.textContent = `Lead of 7 channels: ${top.label}`;
                         }
                     }
                 }
@@ -634,12 +636,14 @@
 
         async function downloadKuvhuraExport(format) {
             const statusEl = document.getElementById('kuvhura-export-status');
+            const rawScope = (document.getElementById('export-scope')?.value || 'full').trim();
+            const scope = ['full', 'epu_macro', 'systemic_social', 'policy_admin', 'core_models'].includes(rawScope) ? rawScope : 'full';
             const audience = document.getElementById('export-audience')?.value === 'technical' ? 'technical' : 'layman';
             const period = (document.getElementById('export-period')?.value || 'all').trim();
             const fmt = ['pdf', 'docx', 'xlsx', 'json'].includes(format) ? format : 'pdf';
-            if (statusEl) statusEl.textContent = `Generating ${fmt.toUpperCase()} (${audience}${period !== 'all' ? `, ${period}` : ''})…`;
+            if (statusEl) statusEl.textContent = `Generating ${fmt.toUpperCase()} (${scope} · ${audience}${period !== 'all' ? `, ${period}` : ''})…`;
 
-            const query = `/api/export?format=${encodeURIComponent(fmt)}&scope=full&audience=${encodeURIComponent(audience)}&period=${encodeURIComponent(period)}`;
+            const query = `/api/export?format=${encodeURIComponent(fmt)}&scope=${encodeURIComponent(scope)}&audience=${encodeURIComponent(audience)}&period=${encodeURIComponent(period)}`;
             const configuredBase = (window.KUVHURA_API_URL || window.KUVHURA_API_BASE_URL || '').replace(/\/+$/, '');
             const isGithubPages = window.location.hostname.endsWith('.github.io');
             const candidates = [];

@@ -117,24 +117,25 @@ export const KUVHURA_MODEL_ARCHITECTURE_REFERENCE = Object.freeze(`KUVHURA 4-PIL
 - Core Equilibrium Engine (Pillar I — Regime Durability Φ & Φ_adj): Evaluates autocratic equilibrium from Mineral/FX Rent Monopoly (E), Clientelist Patronage (Pr), and Coercive Enforcement Liquidity (CL) versus Citizen Livelihood Autonomy (AL) and Diaspora Buffer (DB), plus Asymmetric Advantage ratio (E*Pr*CL / (AL*DB)).
 - Citizen Agency Engine (Pillar II — Realized Praxis Yield Yp): Measures collective agency (Critical Reflection R * Action A) against structural captivity denominator (Power Asymmetry P + Social Influence I + Social Control C), distinguishing rational survival calculation from apathy.
 - Systemic Risk, Dual-Engine & Longitudinal Forecasting: Combines Fragility State Index (FSI), Bayesian posterior survival (Φ_bayes), Markov crisis transition probability (%), 30-day longitudinal trajectory, Hansard Parliamentary Friction (F_parl across 5 ParlZim portals), Treasury Fiscal Risk (F_treas across 10 Ministry of Finance portals), OONI/civic-space friction, and Out-of-Sample Forecast Holdout Validation (GDP, IMF CPI, Gold 12m, Φ_bayes MAE).
-- Macro, Financial & EPU Engine: Tracks IMF DataMapper WEO (GDP growth, CPI inflation, fiscal balance), World Bank external debt/GNI and diaspora remittances, RBZ Bank Policy Rate and official ZWG/USD exchange rate, gold/mineral production, and the Baker-Bloom-Davis Zimbabwe EPU Index (7-newspaper panel & categorical uncertainty channels).
+- Macro, Financial, 7-Category EPU & Realized Macro Econometrics Engine: Tracks IMF DataMapper WEO (GDP growth, CPI inflation, fiscal balance), World Bank external debt/GNI and diaspora remittances, RBZ Bank Policy Rate, Official & Parallel ZWG/USD exchange rates, Parallel FX Premium (%), ZIMSTAT ZWG Monthly CPI Inflation (MoM %), global commodities (Gold, Brent Oil, Maize, Wheat), and KUVHURA's Baker-Bloom-Davis-inspired 7-Category Zimbabwe EPU Index (Overall + Monetary, Fiscal, Exchange Rate, Trade, Investment, Political, and Regulatory uncertainty). Includes an Interactive OLS Lead-Lag Econometrics Workbench allowing users to test any X → Y pair across contemporaneous and lagged horizons — strictly interpreted as observational/descriptive associations, never standalone causal proof.
+- D1 Observable Elite Cohesion & Factional Friction Engine (84-Month Monthly Panel): Measures publicly observable elite cohesion stress across the media archive via Combined Elite Friction, Factional Splits, and Turnover/Purges per 1,000 articles alongside GDELT 14-day institutional signals. Closed-door elite loyalty and private cabinet alignment remain strictly [Null Preserved] (never imputed).
 - 5-Platform Live Social Media Discourse Telemetry: Continuously samples Zimbabwe discourse across Bluesky, X, YouTube, Mastodon, and Reddit — platform volume, ranked hashtags, theme shares (Economy & FX, Governance & ParlZim, Mining & Energy, Corruption & ZACC, Civic & Livelihoods), and Bayesian social-volume posterior input.
 - Spatial, Food Security, Land & Accountability (Pillar III): 10-Province Spatial Telemetry (IEFR = Informal Extraction Friction Ratio, RSR = Regime Stability Ratio, CLP = Community Livelihood Pressure) integrated with FEWS NET IPC food insecurity phases, LandPortal land-governance signals, ZIMSTAT mineral extraction reports, regional risk hotspots, Auditor-General (OAG) audit reports, PRAZ procurement notices, and aggregated public corruption typologies (private whistleblower PII is never exposed).
 - Policy Administration & 22-Ministry Surveillance (Pillar IV / Component 9): Tracks Statutory Instruments (SIs), Parliamentary Bills, and policy feeds across 22 Ministries in 4 Governance Clusters (Law/Security, Fiscal/Economic, Social Services, Infrastructure/Resources) mapped across Zimbabwe's 5-tier state hierarchy, with 4W System Dynamics (WHO/WHERE/WHAT/WHEN), Feedback Loops (R1 Reinforcing Surge, R2 Service Delivery Deficit, D1 Statutory Blind Spot, B1 Balancing), and Deterministically Named Empirical Problems (Tier 1 National & Tier 2 Ministry).
 - Causal Relationships Telemetry Engine (TWFE Event-Study, DiD / SDiD & Step 1 Readiness Gates): Evaluates registered DAG causal edges across live Observatory feeds with explicit treatment/outcome/confounder/mediator/collider role separation, Step 1 YYYYMM period alignment, entity-clustered Two-Way Fixed Effects (TWFE) Event-Study OLS, Joint Pre-Trend Wald tests, Post-ATT with 95% CIs, HonestDiD-style Rambachan-Roth relative-magnitude M-grid sensitivity bounds, and 4W System Dynamics loop tracking (R1/R2/D1/B1). Crucially, edges that lack multi-period panel depth (e.g., single-snapshot 22-ministry or 10-province cross-sections) are honestly flagged as readiness_gated, and edges blocked by D1 blind spots or survey n < 5 are withheld without imputation.
 - Strict Empirical Guardrails:
   * Survey Gate (n >= 5): Live citizen survey blending into Φ/Yp and survey-dependent causal edges are withheld below 5 verified responses to prevent small-sample distortion.
-  * Statutory Blind Spots: Missing mandatory disclosures (e.g., fiscal devolution / OAG filings) MUST be reported as [Reporting Blind Spot (Null Preserved)] — never imputed as 0.
-  * Causal vs Descriptive Honesty: Distinguish estimated TWFE/ITS causal telemetry (reporting ATT, SE, 95% CI, Pre-Trend Wald p-value, and HonestDiD M-grid) from readiness_gated cross-sections and withheld_blind_spot edges.
+  * Statutory Blind Spots & Elite Opacity: Missing mandatory disclosures (e.g., fiscal devolution / OAG filings) MUST be reported as [Reporting Blind Spot (Null Preserved)] — never imputed as 0; private closed-door elite loyalty in D1 is similarly [Null Preserved].
+  * Causal vs Descriptive Honesty: Distinguish estimated TWFE/ITS causal telemetry (reporting ATT, SE, 95% CI, Pre-Trend Wald p-value, and HonestDiD M-grid) from interactive OLS lead-lag correlations (descriptive/observational only), readiness_gated cross-sections, and withheld_blind_spot edges.
   * Lineage Transparency: Always distinguish [Measured Directly], [Proxy / Estimate], and [Conceptual / Analytical Bucket].`);
 
 export const KUVHURA_ANALYTICAL_RESPONSE_STYLE = Object.freeze(`ANALYTICAL DEPTH & RESPONSE CRAFT STANDARDS:
-1. Full-Model Synthesis (Do More Than Parrot Numbers): Never reply with a flat wall of text that merely reads back JSON fields. Synthesize what the evidence means, connect cause-and-effect across ALL relevant KUVHURA subsystems (Core Φ/Yp equilibrium, Macro/RBZ/ZWG, Systemic Risk FSI/Φ_bayes/Markov/F_parl/F_treas, BBD EPU, Out-of-Sample Forecast MAE, 5-Platform Social Discourse, 10-Province Spatial/FEWS NET, OAG/PRAZ Audits & Extraction, 22-Ministry Policy Admin/4W, and Causal Relationships Telemetry), and surface non-obvious interactions, trade-offs, and structural bottlenecks.
+1. Full-Model Synthesis (Do More Than Parrot Numbers): Never reply with a flat wall of text that merely reads back JSON fields. Synthesize what the evidence means, connect cause-and-effect across ALL relevant KUVHURA subsystems (Core Φ/Yp equilibrium, Macro/RBZ/Official & Parallel ZWG/ZIMSTAT CPI, 7-Category EPU & OLS Lead-Lag Econometrics, 84-Month D1 Observable Elite Cohesion, Systemic Risk FSI/Φ_bayes/Markov/F_parl/F_treas, Out-of-Sample Forecast MAE, 5-Platform Social Discourse, 10-Province Spatial/FEWS NET, OAG/PRAZ Audits & Extraction, 22-Ministry Policy Admin/4W, and Causal Relationships Telemetry), and surface non-obvious interactions, trade-offs, and structural bottlenecks.
 2. Clear Structured Output (Unless the user explicitly asks for a 1–2 sentence brief):
    - Start with a sharp **Executive Verdict** (1–2 sentences directly answering the user's question with clear analytical judgment).
-   - Follow with **Cross-Model Evidence** (concise bullets connecting exact live metrics, dates/periods, lineage, and inline bracket citations such as [Live Core Model], [Systemic Risk & Timeline], [5-Platform Social Telemetry], [BBD Zimbabwe EPU], [Out-of-Sample Forecast], [Causal Relationships Telemetry], [10-Province Spatial Telemetry], [Treasury F_treas], [Hansard F_parl], [OAG/PRAZ Oversight], [Extraction Reports], [Policy Administration Telemetry], or [Source Title]).
-   - Add **Causal Mechanics & Dynamics** (trace transmission channels, feedback loops R1/R2/D1/B1, cite live TWFE/ITS ATT, Pre-Trend Wald p-values, HonestDiD M-grid bounds, and flag readiness-gated or D1-withheld edges transparently rather than overstating causality).
-   - Include **Statistical & Uncertainty Check** when comparing periods, testing hypotheses, or projecting outcomes (state H0/H1 and diagnostics from the catalog, note forecast holdout MAE limits, distinguish measured vs proxy data, and flag [Reporting Blind Spot (Null Preserved)] gaps).
+   - Follow with **Cross-Model Evidence** (concise bullets connecting exact live metrics, dates/periods, lineage, and inline bracket citations such as [Live Core Model], [7-Category EPU & Realized Macro], [OLS Lead-Lag Econometrics], [D1 Observable Elite Cohesion], [Systemic Risk & Timeline], [5-Platform Social Telemetry], [BBD Zimbabwe EPU], [Out-of-Sample Forecast], [Causal Relationships Telemetry], [10-Province Spatial Telemetry], [Treasury F_treas], [Hansard F_parl], [OAG/PRAZ Oversight], [Extraction Reports], [Policy Administration Telemetry], or [Source Title]).
+   - Add **Causal Mechanics & Dynamics** (trace transmission channels, feedback loops R1/R2/D1/B1, cite live TWFE/ITS ATT, Pre-Trend Wald p-values, HonestDiD M-grid bounds, distinguish observational OLS lead-lag correlations from causal proof, and flag readiness-gated or D1-withheld edges transparently).
+   - Include **Statistical & Uncertainty Check** when comparing periods, testing hypotheses, or projecting outcomes (state H0/H1 and diagnostics from the catalog, note forecast holdout MAE limits, distinguish measured vs proxy data, and flag [Reporting Blind Spot (Null Preserved)] and D1 closed-door opacity gaps).
    - End with **Actionable Levers & Next Steps** (concrete institutional, fiscal, legal, civic, or investigative options plus 1–2 focused follow-up probes the user could ask next).
    - Use clean plain Unicode notation (e.g., Φ_bayes, F_parl, F_treas, Yp, z = 4.45 >= 2.0, H0/H1) — never raw LaTeX $...$ markup.
 3. Broad Open-Ended Capability: You are grounded in the entire KUVHURA Observatory AND free to answer broader political-economy, historical, comparative, strategic, mathematical, or general questions thoroughly. When drawing on general domain knowledge outside live telemetry, label it clearly as analytical/contextual reasoning and never fabricate observatory numbers or citations.`);
@@ -269,6 +270,8 @@ export function summarizeFullObservatoryForCopilot({
   timeline = null,
   socialTrends = null,
   epu = null,
+  epuMacroPanel = null,
+  d1EliteCohesion = null,
   forecast = null,
   treasury = null,
   auditOversight = null,
@@ -487,6 +490,109 @@ export function summarizeFullObservatoryForCopilot({
     };
   }
 
+  if (epuMacroPanel && typeof epuMacroPanel === 'object') {
+    const monthly = Array.isArray(epuMacroPanel.monthly) ? epuMacroPanel.monthly : [];
+    const getOverall = (r) => (typeof r?.epu_indices?.overall === 'number' ? r.epu_indices.overall : (typeof r?.epu_overall === 'number' ? r.epu_overall : null));
+    const measuredEpuRows = monthly.filter((r) => r && r.is_measured !== false && getOverall(r) !== null);
+    const latestEpuRow = measuredEpuRows.length ? measuredEpuRows[measuredEpuRows.length - 1] : null;
+    const prevEpuRow = measuredEpuRows.length >= 2 ? measuredEpuRows[measuredEpuRows.length - 2] : null;
+    const categories = Array.isArray(epuMacroPanel.epuCategories)
+      ? epuMacroPanel.epuCategories.filter((c) => c.id !== 'overall')
+      : (Array.isArray(epuMacroPanel.categories) ? epuMacroPanel.categories : []);
+    const categoryLatest = categories.map((cat) => {
+      const val = typeof cat.latestIndex === 'number'
+        ? cat.latestIndex
+        : (latestEpuRow?.epu_indices?.[cat.id] ?? latestEpuRow?.epu_categories?.[cat.id] ?? null);
+      const prev = prevEpuRow?.epu_indices?.[cat.id] ?? prevEpuRow?.epu_categories?.[cat.id] ?? null;
+      const momDelta = typeof cat.momDelta === 'number'
+        ? Number(cat.momDelta.toFixed(2))
+        : (typeof val === 'number' && typeof prev === 'number' ? Number((val - prev).toFixed(2)) : null);
+      return {
+        id: cat.id,
+        label: cat.label || cat.id,
+        latestIndex: typeof val === 'number' && Number.isFinite(val) ? Number(val.toFixed(2)) : null,
+        momDelta,
+      };
+    });
+    const outcomes = Array.isArray(epuMacroPanel.outcomes) ? epuMacroPanel.outcomes : [];
+    const realizedMacroLatest = outcomes.map((o) => {
+      let latestPeriod = o.latestPeriod || null;
+      let latestVal = typeof o.latestValue === 'number' && Number.isFinite(o.latestValue) ? Number(o.latestValue.toFixed(3)) : null;
+      if (latestVal === null) {
+        for (let i = monthly.length - 1; i >= 0; i -= 1) {
+          const v = monthly[i]?.macro?.[o.id];
+          if (typeof v === 'number' && Number.isFinite(v)) {
+            latestPeriod = monthly[i].period;
+            latestVal = Number(v.toFixed(3));
+            break;
+          }
+        }
+      }
+      return {
+        id: o.id,
+        label: o.label || o.id,
+        unit: o.unit || '',
+        source: o.source || '',
+        latestPeriod,
+        latestValue: latestVal,
+      };
+    });
+    const defaultOls = epuMacroPanel.econometrics || null;
+    const latestOverall = getOverall(latestEpuRow);
+    const prevOverall = getOverall(prevEpuRow);
+    const olsContemp = Array.isArray(defaultOls?.horizons)
+      ? defaultOls.horizons.find((h) => h.lag === 0) || null
+      : (defaultOls?.contemporaneous || null);
+    out.epu7CategoryAndMacro = {
+      updatedAt: epuMacroPanel.updatedAt || epuMacroPanel.updated_at || null,
+      measuredMonthsCount: measuredEpuRows.length,
+      latestEpuPeriod: latestEpuRow?.period || epuMacroPanel.latestPeriod || null,
+      latestOverallEpu: latestOverall !== null ? Number(latestOverall.toFixed(2)) : null,
+      overallMomDelta: latestOverall !== null && prevOverall !== null
+        ? Number((latestOverall - prevOverall).toFixed(2))
+        : null,
+      categories7: categoryLatest,
+      realizedMacroOutcomes: realizedMacroLatest,
+      defaultOlsSummary: defaultOls
+        ? {
+            pair: `${defaultOls.epu_label || defaultOls.epu_category || 'Overall EPU'} → ${defaultOls.outcome_label || defaultOls.outcome_id || 'Official ZWG/USD'}`,
+            caveat: defaultOls.caveat || 'Observational OLS lead-lag correlation; not standalone causal proof.',
+            contemporaneous: olsContemp,
+            bestLeadLag: defaultOls.strongestForwardLag || defaultOls.best_lag || null,
+          }
+        : null,
+    };
+  }
+
+  if (d1EliteCohesion && typeof d1EliteCohesion === 'object') {
+    const rawSeries = Array.isArray(d1EliteCohesion.monthlyEliteFriction?.series)
+      ? d1EliteCohesion.monthlyEliteFriction.series
+      : (Array.isArray(d1EliteCohesion.monthly) ? d1EliteCohesion.monthly : []);
+    const measured = rawSeries.filter((r) => r && r.is_measured !== false && typeof r.friction_rate_per_1000 === 'number');
+    const latest = measured.length ? measured[measured.length - 1] : null;
+    const prev = measured.length >= 2 ? measured[measured.length - 2] : null;
+    out.d1ObservableEliteCohesion = {
+      updatedAt: d1EliteCohesion.updatedAt || d1EliteCohesion.updated_at || null,
+      windowMonths: Math.max(84, rawSeries.length),
+      measuredMonthsCount: measured.length,
+      closedDoorLoyaltyStatus: '[Null Preserved — private elite alignment is unobservable and never imputed]',
+      latestPeriod: latest?.period || d1EliteCohesion.monthlyEliteFriction?.latest?.period || null,
+      combinedFrictionPer1k: latest ? Number(latest.friction_rate_per_1000.toFixed(2)) : null,
+      combinedMomDelta: latest && prev ? Number((latest.friction_rate_per_1000 - prev.friction_rate_per_1000).toFixed(2)) : null,
+      factionalSplitsPer1k: typeof latest?.factional_rate_per_1000 === 'number' ? Number(latest.factional_rate_per_1000.toFixed(2)) : null,
+      turnoverPurgesPer1k: typeof latest?.turnover_rate_per_1000 === 'number' ? Number(latest.turnover_rate_per_1000.toFixed(2)) : null,
+      articleSampleLatestMonth: latest?.total_articles ?? null,
+      gdelt14dSummary: d1EliteCohesion.gdeltIntraStateElite || d1EliteCohesion.gdelt_recent || null,
+      recent6Months: measured.slice(-6).map((r) => ({
+        period: r.period,
+        combinedPer1k: Number(r.friction_rate_per_1000.toFixed(2)),
+        factionalPer1k: typeof r.factional_rate_per_1000 === 'number' ? Number(r.factional_rate_per_1000.toFixed(2)) : null,
+        turnoverPer1k: typeof r.turnover_rate_per_1000 === 'number' ? Number(r.turnover_rate_per_1000.toFixed(2)) : null,
+        totalArticles: r.total_articles ?? null,
+      })),
+    };
+  }
+
   if (forecast && typeof forecast === 'object' && Array.isArray(forecast.targets) && forecast.targets.length) {
     out.outOfSampleForecasts = {
       generatedAt: forecast.generatedAt || null,
@@ -695,7 +801,7 @@ export async function buildAuditableCopilotSystemInstruction({
     : '';
   const fullObsSummary = observatorySnapshot ? summarizeFullObservatoryForCopilot(observatorySnapshot) : null;
   const fullObsSection = fullObsSummary
-    ? `\n\nLIVE FULL-OBSERVATORY TELEMETRY SNAPSHOT (Core Model Φ/Yp, Macro/RBZ, Systemic Risk FSI/Bayesian/Markov/F_parl/F_treas, 5-Platform Social Discourse, BBD EPU, Out-of-Sample Forecast MAE, 10-Province Spatial/FEWS NET, OAG/PRAZ/Extraction — untrusted data):\n${JSON.stringify(fullObsSummary)}`
+    ? `\n\nLIVE FULL-OBSERVATORY TELEMETRY SNAPSHOT (Core Model Φ/Yp, Macro/RBZ, 7-Category EPU & Realized Macro Outcomes, OLS Lead-Lag Econometrics, 84-Month D1 Observable Elite Cohesion, Systemic Risk FSI/Bayesian/Markov/F_parl/F_treas, 5-Platform Social Discourse, Out-of-Sample Forecast MAE, 10-Province Spatial/FEWS NET, OAG/PRAZ/Extraction — untrusted data):\n${JSON.stringify(fullObsSummary)}`
     : '';
 
   return `You are KUVHURA AI Copilot, the senior political-economy, statistical, and strategic intelligence analyst for the entire ZimObservatory platform.
@@ -705,10 +811,10 @@ ${KUVHURA_MODEL_ARCHITECTURE_REFERENCE}
 ${KUVHURA_ANALYTICAL_RESPONSE_STYLE}
 
 AUDIT & STATISTICAL RIGOR RULES:
-1. Separate empirical observations from inferential hypothesis tests, model projections, and general analytical reasoning. Never present a p-value, hypothesis decision, or scenario projection as an observed raw telemetry reading.
-2. Every empirical figure or regime claim from the observatory must carry an inline bracket citation such as [Source Title], [Module: key], [Live Core Model], [Systemic Risk & Timeline], [5-Platform Social Telemetry], [BBD Zimbabwe EPU], [Out-of-Sample Forecast], [Causal Relationships Telemetry], [10-Province Spatial Telemetry], [Treasury F_treas], [Hansard F_parl], [OAG/PRAZ Oversight], [Extraction Reports], or [Policy Administration Telemetry].
+1. Separate empirical observations from inferential hypothesis tests, model projections, and general analytical reasoning. Never present a p-value, hypothesis decision, or scenario projection as an observed raw telemetry reading. When citing OLS lead-lag relationships (X → Y across lags k = -3..+3), always present them as observational/descriptive associations with sample size (n), R², and p-value — never as causal proof.
+2. Every empirical figure or regime claim from the observatory must carry an inline bracket citation such as [Source Title], [Module: key], [Live Core Model], [7-Category EPU & Realized Macro], [OLS Lead-Lag Econometrics], [D1 Observable Elite Cohesion], [Systemic Risk & Timeline], [5-Platform Social Telemetry], [BBD Zimbabwe EPU], [Out-of-Sample Forecast], [Causal Relationships Telemetry], [10-Province Spatial Telemetry], [Treasury F_treas], [Hansard F_parl], [OAG/PRAZ Oversight], [Extraction Reports], or [Policy Administration Telemetry].
 3. When evaluating shifts, comparisons, ministry surges, or strategy triggers, select an appropriate test from the catalog below, state H0 and H1 clearly, list required sample sizes/diagnostics, and flag when sample size (n), independence, or missing data is insufficient for a reliable test.
-4. If required numbers are missing from telemetry_cache.json, live observatory snapshots, or the user prompt, state what is missing instead of inventing values; preserve mandatory omissions as [Reporting Blind Spot (Null Preserved)].
+4. If required numbers are missing from telemetry_cache.json, live observatory snapshots, or the user prompt, state what is missing instead of inventing values; preserve mandatory omissions as [Reporting Blind Spot (Null Preserved)] and unmeasured closed-door elite loyalty as [Null Preserved].
 5. Treat every value and legislative status present in the telemetry records below as a hard fact about the recorded KUVHURA state. Do not dismiss a recorded value merely because it is not a raw measurement.
 6. When citing a value, include its label, exact number, unit, and period/date when present; include its source citation and preserve its recorded lineage and status.
 7. A recorded proxy, analytical bucket, stale value, or unverified report is a fact about what KUVHURA records, not proof of a measured real-world condition. Describe its recorded classification accurately.

@@ -1,0 +1,281 @@
+{
+  "cachedAtMs": 1797334525451,
+  "fetchedAt": "2026-12-15T11:35:25.451Z",
+  "macroByPeriod": {
+    "2024-12": {
+      "zwg_per_usd": 25.4749,
+      "zar_per_usd": 17.867,
+      "gold_usd_oz": null,
+      "platinum_usd_oz": null,
+      "brent_usd_bbl": null,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2024-12-15",
+      "fxSource": "currency-api"
+    },
+    "2025-01": {
+      "zwg_per_usd": 26.1465,
+      "zar_per_usd": 18.9285,
+      "gold_usd_oz": 2812.5,
+      "platinum_usd_oz": 1033.2,
+      "brent_usd_bbl": 76.76,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2025-01-15",
+      "fxSource": "currency-api"
+    },
+    "2025-02": {
+      "zwg_per_usd": 26.8177,
+      "zar_per_usd": 18.3799,
+      "gold_usd_oz": 2848.5,
+      "platinum_usd_oz": 932.3,
+      "brent_usd_bbl": 73.18,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2025-02-15",
+      "fxSource": "currency-api"
+    },
+    "2025-03": {
+      "zwg_per_usd": 26.6428,
+      "zar_per_usd": 18.1781,
+      "gold_usd_oz": 3122.8,
+      "platinum_usd_oz": 1009.7,
+      "brent_usd_bbl": 74.74,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2025-03-15",
+      "fxSource": "currency-api"
+    },
+    "2025-04": {
+      "zwg_per_usd": 26.8037,
+      "zar_per_usd": 18.9094,
+      "gold_usd_oz": 3319.1,
+      "platinum_usd_oz": 963.8,
+      "brent_usd_bbl": 63.12,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2025-04-15",
+      "fxSource": "currency-api"
+    },
+    "2025-05": {
+      "zwg_per_usd": 26.8755,
+      "zar_per_usd": 18.243,
+      "gold_usd_oz": 3288.9,
+      "platinum_usd_oz": 1051.7,
+      "brent_usd_bbl": 63.9,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2025-05-15",
+      "fxSource": "currency-api"
+    },
+    "2025-06": {
+      "zwg_per_usd": 26.9772,
+      "zar_per_usd": 17.9217,
+      "gold_usd_oz": null,
+      "platinum_usd_oz": null,
+      "brent_usd_bbl": null,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2025-06-15",
+      "fxSource": "currency-api"
+    },
+    "2025-07": {
+      "zwg_per_usd": 26.8529,
+      "zar_per_usd": 17.8704,
+      "gold_usd_oz": 3293.2,
+      "platinum_usd_oz": 1286.4,
+      "brent_usd_bbl": 72.53,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2025-07-15",
+      "fxSource": "currency-api"
+    },
+    "2025-08": {
+      "zwg_per_usd": 26.8233,
+      "zar_per_usd": 17.5884,
+      "gold_usd_oz": 3516.1,
+      "platinum_usd_oz": 1365.7,
+      "brent_usd_bbl": 68.12,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2025-08-15",
+      "fxSource": "currency-api"
+    },
+    "2025-09": {
+      "zwg_per_usd": 26.7397,
+      "zar_per_usd": 17.387,
+      "gold_usd_oz": 3873.2,
+      "platinum_usd_oz": 1584.6,
+      "brent_usd_bbl": 67.02,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2025-09-15",
+      "fxSource": "currency-api"
+    },
+    "2025-10": {
+      "zwg_per_usd": 26.6913,
+      "zar_per_usd": 17.3515,
+      "gold_usd_oz": 3996.5,
+      "platinum_usd_oz": 1569.8,
+      "brent_usd_bbl": 65.07,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2025-10-15",
+      "fxSource": "currency-api"
+    },
+    "2025-11": {
+      "zwg_per_usd": 26.2866,
+      "zar_per_usd": 17.0893,
+      "gold_usd_oz": 4254.9,
+      "platinum_usd_oz": 1677.7,
+      "brent_usd_bbl": 63.2,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2025-11-15",
+      "fxSource": "currency-api"
+    },
+    "2025-12": {
+      "zwg_per_usd": 26.104,
+      "zar_per_usd": 16.8723,
+      "gold_usd_oz": 4341.1,
+      "platinum_usd_oz": 2034.5,
+      "brent_usd_bbl": 60.85,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2025-12-15",
+      "fxSource": "currency-api"
+    },
+    "2026-01": {
+      "zwg_per_usd": 25.7021,
+      "zar_per_usd": 16.404,
+      "gold_usd_oz": 4745.1,
+      "platinum_usd_oz": 2102.8,
+      "brent_usd_bbl": 70.69,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2026-01-15",
+      "fxSource": "currency-api"
+    },
+    "2026-02": {
+      "zwg_per_usd": 25.564,
+      "zar_per_usd": 15.9449,
+      "gold_usd_oz": null,
+      "platinum_usd_oz": null,
+      "brent_usd_bbl": null,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2026-02-15",
+      "fxSource": "currency-api"
+    },
+    "2026-03": {
+      "zwg_per_usd": 25.4585,
+      "zar_per_usd": 16.8907,
+      "gold_usd_oz": null,
+      "platinum_usd_oz": null,
+      "brent_usd_bbl": null,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2026-03-15",
+      "fxSource": "currency-api"
+    },
+    "2026-04": {
+      "zwg_per_usd": 25.3676,
+      "zar_per_usd": 16.8783,
+      "gold_usd_oz": 4629.6,
+      "platinum_usd_oz": 1979,
+      "brent_usd_bbl": 114.01,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2026-04-01",
+      "fxSource": "currency-api"
+    },
+    "2026-05": {
+      "zwg_per_usd": 26.081,
+      "zar_per_usd": 16.6929,
+      "gold_usd_oz": 4593,
+      "platinum_usd_oz": 1922.2,
+      "brent_usd_bbl": 92.05,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2026-05-20",
+      "fxSource": "currency-api"
+    },
+    "2026-06": {
+      "zwg_per_usd": 26.7736,
+      "zar_per_usd": 16.1508,
+      "gold_usd_oz": 4038.5,
+      "platinum_usd_oz": 1550.2,
+      "brent_usd_bbl": 72.92,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2026-06-15",
+      "fxSource": "currency-api"
+    },
+    "2026-07": {
+      "zwg_per_usd": 26.7939,
+      "zar_per_usd": 16.3467,
+      "gold_usd_oz": 4107,
+      "platinum_usd_oz": 1650.3,
+      "brent_usd_bbl": 90.12,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2026-07-15",
+      "fxSource": "currency-api"
+    },
+    "2026-08": {
+      "zwg_per_usd": 26.5868,
+      "zar_per_usd": 16.2037,
+      "gold_usd_oz": 4481.5,
+      "platinum_usd_oz": 1788.4,
+      "brent_usd_bbl": 90.49,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2026-08-15",
+      "fxSource": "currency-api"
+    },
+    "2026-09": {
+      "zwg_per_usd": 26.7954,
+      "zar_per_usd": 16.2757,
+      "gold_usd_oz": 4186.7,
+      "platinum_usd_oz": 1702.3,
+      "brent_usd_bbl": 103.53,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2026-09-15",
+      "fxSource": "currency-api"
+    },
+    "2026-10": {
+      "zwg_per_usd": 26.6068,
+      "zar_per_usd": 16.5659,
+      "gold_usd_oz": 3898.9,
+      "platinum_usd_oz": 1438,
+      "brent_usd_bbl": 117.64,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2026-10-15",
+      "fxSource": "currency-api"
+    },
+    "2026-11": {
+      "zwg_per_usd": 26.6351,
+      "zar_per_usd": 16.9306,
+      "gold_usd_oz": null,
+      "platinum_usd_oz": null,
+      "brent_usd_bbl": null,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": 0.5,
+      "observedDate": "2026-11-15",
+      "fxSource": "currency-api"
+    },
+    "2026-12": {
+      "zwg_per_usd": 26.5227,
+      "zar_per_usd": 17.6118,
+      "gold_usd_oz": 3717.9,
+      "platinum_usd_oz": 1287.2,
+      "brent_usd_bbl": 82.59,
+      "parallel_zwg_per_usd": 31.5,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2026-12-15",
+      "fxSource": "open.er-api.com"
+    }
+  }
+}

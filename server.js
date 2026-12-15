@@ -9243,10 +9243,15 @@ app.get('/api/audit/records', async (req, res) => {
       }
     };
 
-    const [socialLive, epuLive, causalLive, policyAdminLive] = await Promise.all([
+    const [socialLive, epuLive, epuMacroLive, d1CohesionLive, causalLive, policyAdminLive] = await Promise.all([
       softAuditFetch(() => (typeof getSocialHashtagTrends === 'function' ? getSocialHashtagTrends({ forceRefresh: false }) : null), 4500),
       softAuditFetch(() => (epuService ? epuService.read({ maxWaitMs: 4000 }) : null), 4500)
         .then(r => r || (epuService && typeof epuService.getLastGood === 'function' ? epuService.getLastGood() : null)),
+      softAuditFetch(() => readEpuMacroPanel({
+        dbPath: path.join(epuArchiveDir, 'epu_articles.sqlite3'),
+        cachePath: path.join(epuArchiveDir, 'epu_macro_cache.json'),
+      }), 5500),
+      softAuditFetch(() => (typeof getObservableEliteCohesionReport === 'function' ? getObservableEliteCohesionReport({ forceRefresh: false }) : null), 5000),
       softAuditFetch(() => (typeof getLiveCausalTelemetrySnapshot === 'function' ? getLiveCausalTelemetrySnapshot({ forceRefresh: false }) : null), 5000),
       softAuditFetch(() => (typeof getPolicyAdminSheetsSnapshot === 'function' ? getPolicyAdminSheetsSnapshot() : null), 4500),
     ]);
@@ -9282,7 +9287,7 @@ app.get('/api/audit/records', async (req, res) => {
       });
     }
 
-    // 5b. Live BBD-Inspired Zimbabwe EPU Index & 5 Categorical Policy Uncertainty Channels
+    // 5b. Live BBD-Inspired Zimbabwe 7-Category EPU Index, Realized Macro Outcomes & D1 Observable Elite Cohesion
     if (epuLive && typeof epuLive === 'object' && Array.isArray(epuLive.series) && epuLive.series.length > 0) {
       const measuredEpu = epuLive.series.filter(r => typeof r?.epu_value === 'number' && Number.isFinite(r.epu_value));
       const latestEpu = measuredEpu.length ? measuredEpu[measuredEpu.length - 1] : epuLive.series[epuLive.series.length - 1];
@@ -9307,35 +9312,97 @@ app.get('/api/audit/records', async (req, res) => {
         updated_at: epuLive.updated_at || nowIso,
         extra_flags: epuFlags,
       });
+    }
 
-      const catSeries = Array.isArray(epuLive.categorical_epu?.series)
-        ? epuLive.categorical_epu.series
-        : (Array.isArray(epuLive.categorical_series) ? epuLive.categorical_series : []);
-      const latestCat = catSeries.length ? catSeries[catSeries.length - 1] : null;
-      const catMeta = Array.isArray(epuLive.categorical_epu?.channels)
-        ? epuLive.categorical_epu.channels
-        : (Array.isArray(epuLive.categorical_channels) ? epuLive.categorical_channels : []);
-      if (latestCat && latestCat.channels) {
-        const channelText = catMeta
-          .map(m => {
-            const ch = latestCat.channels[m.key];
-            return ch ? `${m.label || m.key}: ${ch.index ?? 'N/A'} (${ch.count ?? 0} arts)` : null;
+    if (epuMacroLive && Array.isArray(epuMacroLive.monthly) && epuMacroLive.monthly.length > 0) {
+      const getOverallEpu = (r) => (typeof r?.epu_indices?.overall === 'number' ? r.epu_indices.overall : (typeof r?.epu_overall === 'number' ? r.epu_overall : null));
+      const measuredMacroRows = epuMacroLive.monthly.filter(r => r?.is_measured !== false && getOverallEpu(r) !== null);
+      const latestMacroEpu = measuredMacroRows.length ? measuredMacroRows[measuredMacroRows.length - 1] : null;
+      const cats7 = Array.isArray(epuMacroLive.epuCategories)
+        ? epuMacroLive.epuCategories.filter(c => c.id !== 'overall')
+        : (Array.isArray(epuMacroLive.categories) ? epuMacroLive.categories : []);
+      if (latestMacroEpu) {
+        const catBreakdown = cats7
+          .map(c => {
+            const v = latestMacroEpu.epu_indices?.[c.id] ?? latestMacroEpu.epu_categories?.[c.id];
+            return typeof v === 'number' ? `${c.label || c.id}: ${v.toFixed(1)}` : null;
           })
           .filter(Boolean)
           .join(' | ');
         pushUnique({
-          id: 'epu-zimbabwe-5-categorical-channels',
-          label: `BBD-Inspired EPU Categorical Uncertainty Channels (${catMeta.length || 5} Channels)`,
+          id: 'epu-zimbabwe-7-categorical-channels',
+          label: `KUVHURA 7-Category EPU Decomposition (${cats7.length || 7} Policy Channels)`,
           domain: 'epu_macro',
-          value: Number.isFinite(Number(latestCat.epu_articles)) ? Number(latestCat.epu_articles) : null,
-          unit: 'epu_articles',
-          period: latestCat.period || latestEpu?.period || todayPeriod.slice(0, 7),
+          value: Number(getOverallEpu(latestMacroEpu).toFixed(2)),
+          unit: 'index',
+          period: latestMacroEpu.period,
           lineage: 'Proxy / Estimate',
-          status: Number(latestCat.epu_articles) > 0 ? 'live' : 'cached',
-          source_title: 'KUVHURA BBD Categorical Dictionary Classifier (Monetary, ZiG/FX, Fiscal, Trade, Regulatory)',
+          status: 'live',
+          source_title: 'KUVHURA 7-Category EPU Engine (Monetary, Fiscal, Exchange Rate, Trade, Investment, Political, Regulatory)',
           source_url: 'https://www.policyuncertainty.com/',
-          notes: channelText || 'Categorical uncertainty decomposition across 5 policy channels.',
-          updated_at: epuLive.updated_at || nowIso,
+          notes: catBreakdown || '7-category Zimbabwe policy uncertainty decomposition.',
+          updated_at: epuMacroLive.updatedAt || epuMacroLive.updated_at || nowIso,
+        });
+      }
+      const latestMacroVal = (...ids) => {
+        for (let i = epuMacroLive.monthly.length - 1; i >= 0; i -= 1) {
+          for (const id of ids) {
+            const v = epuMacroLive.monthly[i]?.macro?.[id];
+            if (typeof v === 'number' && Number.isFinite(v)) return { period: epuMacroLive.monthly[i].period, value: Number(v.toFixed(2)) };
+          }
+        }
+        return null;
+      };
+      const zwgOff = latestMacroVal('zwg_per_usd');
+      const zwgPar = latestMacroVal('parallel_zwg_per_usd');
+      const fxPrem = latestMacroVal('parallel_premium_pct', 'parallel_fx_premium_pct');
+      const cpiMom = latestMacroVal('zimstat_cpi_mom_pct');
+      const goldPx = latestMacroVal('gold_usd_oz');
+      if (zwgOff || zwgPar || cpiMom) {
+        const macroNotes = [
+          zwgOff ? `Official ZWG/USD: ${zwgOff.value} (${zwgOff.period})` : null,
+          zwgPar ? `Parallel ZWG/USD: ${zwgPar.value} (${zwgPar.period})` : null,
+          fxPrem ? `Parallel FX Premium: ${fxPrem.value}%` : null,
+          cpiMom ? `ZIMSTAT ZWG CPI MoM: ${cpiMom.value}% (${cpiMom.period})` : null,
+          goldPx ? `Gold: $${goldPx.value}/oz (${goldPx.period})` : null,
+        ].filter(Boolean).join(' | ');
+        pushUnique({
+          id: 'realized-macro-fx-cpi-benchmarks',
+          label: 'Realized Macro Outcomes (Official & Parallel ZWG/USD, FX Premium %, ZIMSTAT CPI, Gold)',
+          domain: 'epu_macro',
+          value: zwgOff ? zwgOff.value : (cpiMom ? cpiMom.value : null),
+          unit: zwgOff ? 'ZWG/USD' : '%',
+          period: zwgOff?.period || cpiMom?.period || todayPeriod.slice(0, 7),
+          lineage: 'Measured Directly',
+          status: 'live',
+          source_title: 'RBZ / ZIMSTAT / ZimPriceCheck / World Bank Pink Sheet Realized Macro Panel',
+          source_url: 'https://www.rbz.co.zw/',
+          notes: macroNotes,
+          updated_at: epuMacroLive.updatedAt || epuMacroLive.updated_at || nowIso,
+        });
+      }
+    }
+
+    const d1LiveSeries = Array.isArray(d1CohesionLive?.monthlyEliteFriction?.series)
+      ? d1CohesionLive.monthlyEliteFriction.series
+      : (Array.isArray(d1CohesionLive?.monthly) ? d1CohesionLive.monthly : []);
+    if (d1LiveSeries.length > 0) {
+      const measuredD1 = d1LiveSeries.filter(r => r && r.is_measured !== false && typeof r.friction_rate_per_1000 === 'number');
+      const latestD1 = measuredD1.length ? measuredD1[measuredD1.length - 1] : null;
+      if (latestD1) {
+        pushUnique({
+          id: 'd1-observable-elite-cohesion-latest',
+          label: `D1 Observable Elite Cohesion & Factional Friction (${measuredD1.length}-Month Panel; Closed-Door Null Preserved)`,
+          domain: 'governance',
+          value: Number(latestD1.friction_rate_per_1000.toFixed(2)),
+          unit: 'signals_per_1000_articles',
+          period: latestD1.period,
+          lineage: 'Proxy / Estimate',
+          status: 'live',
+          source_title: 'KUVHURA 84-Month D1 Observable Elite Friction Archive + GDELT 14d Institutional Signals',
+          source_url: 'https://data.gdeltproject.org/events/index.html',
+          notes: `Combined: ${latestD1.friction_rate_per_1000.toFixed(2)}/1k | Factional Splits: ${Number(latestD1.factional_rate_per_1000 || 0).toFixed(2)}/1k | Turnover/Purges: ${Number(latestD1.turnover_rate_per_1000 || 0).toFixed(2)}/1k | Closed-door elite loyalty strictly [Null Preserved].`,
+          updated_at: d1CohesionLive.updated_at || nowIso,
         });
       }
     }
@@ -10235,7 +10302,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   const normAudience = String(audience || '').trim().toLowerCase() === 'technical' ? 'technical' : 'layman';
   const isTech = normAudience === 'technical';
   const rawScope = String(options?.scope || snapshot?.scope || 'full').trim().toLowerCase();
-  const scope = ['full', 'systemic_social', 'policy_admin', 'core_models'].includes(rawScope) ? rawScope : 'full';
+  const scope = ['full', 'epu_macro', 'systemic_social', 'policy_admin', 'core_models'].includes(rawScope) ? rawScope : 'full';
 
   const rawRecords = Array.isArray(snapshot?.depth_records) && snapshot.depth_records.length > 0
     ? snapshot.depth_records
@@ -10641,12 +10708,16 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   // --- Titles & Scope Routing ---
   const scopeTitles = {
     full: {
-      tech: 'KUVHURA Observatory: Complete Technical Briefing (Pillars I–IV, Systemic Risk, Social, EPU, Forecasts & Codebook)',
-      layman: 'KUVHURA Observatory: Complete Executive Briefing (Pillars I–IV, Systemic Risk, Social, EPU & Strategy)',
+      tech: 'KUVHURA Observatory: Complete Technical Briefing (Pillars I–IV, 7-Category EPU, Macro Econometrics, D1 Cohesion, Systemic Risk & Codebook)',
+      layman: 'KUVHURA Observatory: Complete Executive Briefing (7-Category EPU, Exchange Rate & Macro, Elite Friction, Risk & Strategy)',
+    },
+    epu_macro: {
+      tech: 'KUVHURA Observatory: 7-Category EPU, Realized Macro Panel & OLS Lead-Lag Econometrics Audit',
+      layman: 'KUVHURA Observatory: Policy Uncertainty, Exchange Rate & Macroeconomic Impact Briefing',
     },
     systemic_social: {
-      tech: 'KUVHURA Observatory: Systemic Risk (Φ_bayes/Markov/FSI), 5-Platform Social, KUVHURA EPU Estimate & Forecasts Audit',
-      layman: 'KUVHURA Observatory: Systemic Risk, 5-Platform Social Discourse, EPU & Strategic Outlook Briefing',
+      tech: 'KUVHURA Observatory: Systemic Risk (Φ_bayes/Markov/FSI), 5-Platform Social, 7-Category EPU, D1 Cohesion & Forecasts Audit',
+      layman: 'KUVHURA Observatory: Systemic Risk, 5-Platform Social Discourse, EPU, Elite Cohesion & Strategic Outlook Briefing',
     },
     policy_admin: {
       tech: 'KUVHURA Observatory: Pillar IV Technical Policy Administration, 4W & Named Problems Audit',
@@ -10660,8 +10731,9 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   const title = isTech ? scopeTitles[scope].tech : scopeTitles[scope].layman;
 
   const scopeLabels = {
-    full: 'Complete Full Observatory (Pillars I–IV, Systemic Risk, 5-Platform Social, EPU, Forecasts & Codebook)',
-    systemic_social: 'Systemic Risk Trajectory, 5-Platform Social Pulse, KUVHURA EPU Estimate, Forecasts & Strategy',
+    full: 'Complete Full Observatory (Pillars I–IV, 7-Category EPU, Macro Econometrics, D1 Cohesion, Systemic Risk, 5-Platform Social, Forecasts & Codebook)',
+    epu_macro: '7-Category Policy Uncertainty, Realized Macro Outcomes (Official/Parallel ZWG, CPI, Commodities) & Interactive OLS Econometrics',
+    systemic_social: 'Systemic Risk Trajectory, 5-Platform Social Pulse, 7-Category EPU, D1 Cohesion, Forecasts & Strategy',
     policy_admin: 'Pillar IV Policy Administration, 4W & Named Problems',
     core_models: 'Pillars I–III Core Models, Extractive & Spatial',
   };
@@ -10779,6 +10851,136 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
         };
       })
     : [];
+
+  const epuMacroPanelObj = snapshot?.epuMacroPanel && typeof snapshot.epuMacroPanel === 'object'
+    ? snapshot.epuMacroPanel
+    : null;
+  const epuMacroPanelRows = Array.isArray(epuMacroPanelObj?.monthly) ? epuMacroPanelObj.monthly : [];
+  const readRowOverallEpu = (r) => (typeof r?.epu_indices?.overall === 'number' ? r.epu_indices.overall : (typeof r?.epu_overall === 'number' ? r.epu_overall : null));
+  const readRowCatEpu = (r, id) => (typeof r?.epu_indices?.[id] === 'number' ? r.epu_indices[id] : (typeof r?.epu_categories?.[id] === 'number' ? r.epu_categories[id] : null));
+  const epuMacroMeasuredRows = epuMacroPanelRows.filter(
+    r => r && r.is_measured !== false && (readRowOverallEpu(r) !== null || Number(r.total_articles || 0) > 0)
+  );
+  const latestEpuMacroRow = epuMacroMeasuredRows.length ? epuMacroMeasuredRows[epuMacroMeasuredRows.length - 1] : null;
+  const prevEpuMacroRow = epuMacroMeasuredRows.length >= 2 ? epuMacroMeasuredRows[epuMacroMeasuredRows.length - 2] : null;
+  const epuMacroCategorySummary = [];
+  if (Array.isArray(epuMacroPanelObj?.epuCategories) && epuMacroPanelObj.epuCategories.length) {
+    for (const c of epuMacroPanelObj.epuCategories) {
+      epuMacroCategorySummary.push({
+        key: c.id,
+        label: c.label || c.id,
+        period: c.latestPeriod || latestEpuMacroRow?.period || null,
+        latestValue: typeof c.latestIndex === 'number' ? Number(c.latestIndex.toFixed(2)) : null,
+        momDelta: typeof c.momDelta === 'number' ? Number(c.momDelta.toFixed(2)) : null,
+        articles: typeof c.latestCount === 'number' ? c.latestCount : null,
+      });
+    }
+  } else if (latestEpuMacroRow) {
+    const overallLatest = readRowOverallEpu(latestEpuMacroRow);
+    const overallPrev = readRowOverallEpu(prevEpuMacroRow);
+    epuMacroCategorySummary.push({
+      key: 'overall',
+      label: 'Overall EPU Index',
+      period: latestEpuMacroRow.period || null,
+      latestValue: overallLatest !== null ? Number(overallLatest.toFixed(2)) : null,
+      momDelta: overallLatest !== null && overallPrev !== null ? Number((overallLatest - overallPrev).toFixed(2)) : null,
+      articles: typeof latestEpuMacroRow.epu_articles === 'number' ? latestEpuMacroRow.epu_articles : (latestEpuMacroRow.total_articles ?? null),
+    });
+    const catDefs = Array.isArray(epuMacroPanelObj?.categories) && epuMacroPanelObj.categories.length
+      ? epuMacroPanelObj.categories
+      : [
+          { id: 'monetary', label: 'Monetary Policy' },
+          { id: 'fiscal', label: 'Fiscal & Budget' },
+          { id: 'exchange_rate', label: 'FX & Currency' },
+          { id: 'trade', label: 'Trade & Tariffs' },
+          { id: 'investment', label: 'Mining & Investment' },
+          { id: 'political', label: 'Political & Governance' },
+          { id: 'regulatory', label: 'Regulatory & SI' },
+        ];
+    for (const c of catDefs) {
+      const val = readRowCatEpu(latestEpuMacroRow, c.id);
+      const prevVal = readRowCatEpu(prevEpuMacroRow, c.id);
+      epuMacroCategorySummary.push({
+        key: c.id,
+        label: c.label || c.id,
+        period: latestEpuMacroRow.period || null,
+        latestValue: val !== null ? Number(val.toFixed(2)) : null,
+        momDelta: val !== null && prevVal !== null ? Number((val - prevVal).toFixed(2)) : null,
+        articles: latestEpuMacroRow.epu_counts?.[c.id] ?? latestEpuMacroRow.epu_category_counts?.[c.id] ?? null,
+      });
+    }
+  }
+
+  const realizedMacroSummary = [];
+  if (Array.isArray(epuMacroPanelObj?.outcomes) && epuMacroPanelObj.outcomes.length) {
+    for (const def of epuMacroPanelObj.outcomes) {
+      let latestPeriod = def.latestPeriod || null;
+      let latestValue = typeof def.latestValue === 'number' && Number.isFinite(def.latestValue) ? Number(def.latestValue.toFixed(3)) : null;
+      let momDelta = typeof def.delta === 'number' && Number.isFinite(def.delta) ? Number(def.delta.toFixed(3)) : null;
+      if (latestValue === null && epuMacroPanelRows.length) {
+        let prevValue = null;
+        for (let i = epuMacroPanelRows.length - 1; i >= 0; i--) {
+          const v = epuMacroPanelRows[i]?.macro?.[def.id];
+          if (typeof v === 'number' && Number.isFinite(v)) {
+            if (latestValue === null) {
+              latestValue = Number(v.toFixed(3));
+              latestPeriod = epuMacroPanelRows[i].period || null;
+            } else {
+              prevValue = Number(v.toFixed(3));
+              break;
+            }
+          }
+        }
+        if (latestValue !== null && prevValue !== null) momDelta = Number((latestValue - prevValue).toFixed(3));
+      }
+      if (latestValue !== null) {
+        realizedMacroSummary.push({
+          id: def.id,
+          label: def.label || def.id,
+          latestPeriod,
+          latestValue,
+          momDelta,
+          unit: def.unit || '',
+          source: def.source || 'Realized Macro Feed',
+        });
+      }
+    }
+  }
+
+  const customEconometrics = snapshot?.customEconometrics && typeof snapshot.customEconometrics === 'object'
+    ? snapshot.customEconometrics
+    : null;
+
+  const d1Obj = snapshot?.d1EliteCohesion && typeof snapshot.d1EliteCohesion === 'object'
+    ? snapshot.d1EliteCohesion
+    : null;
+  const d1RawSeries = Array.isArray(d1Obj?.monthlyEliteFriction?.series)
+    ? d1Obj.monthlyEliteFriction.series
+    : (Array.isArray(d1Obj?.monthly) ? d1Obj.monthly : []);
+  const d1CohesionRows = d1RawSeries.map(r => ({
+    ...r,
+    is_measured: r.is_measured !== false,
+  }));
+  const d1MeasuredRows = d1CohesionRows.filter(r => r && r.is_measured);
+  const latestD1Row = d1MeasuredRows.length ? d1MeasuredRows[d1MeasuredRows.length - 1] : null;
+  const d1LatestMeta = d1Obj?.monthlyEliteFriction?.latest || d1Obj?.summary || null;
+  const d1CohesionSummary = d1Obj && (latestD1Row || d1LatestMeta)
+    ? {
+        latestPeriod: latestD1Row?.period || d1LatestMeta?.period || d1LatestMeta?.latest_period || 'Latest',
+        measuredMonths: d1MeasuredRows.length || Number(d1Obj?.monthlyEliteFriction?.measuredMonths ?? d1LatestMeta?.measured_months ?? 0),
+        windowMonths: Number(d1Obj?.monthlyEliteFriction?.measuredMonths ? Math.max(84, d1CohesionRows.length) : (d1CohesionRows.length || 84)),
+        combinedFrictionPer1k: typeof latestD1Row?.friction_rate_per_1000 === 'number'
+          ? Number(latestD1Row.friction_rate_per_1000.toFixed(2))
+          : (typeof d1LatestMeta?.friction_rate_per_1000 === 'number' ? Number(d1LatestMeta.friction_rate_per_1000.toFixed(2)) : null),
+        factionalSplitsPer1k: typeof latestD1Row?.factional_rate_per_1000 === 'number'
+          ? Number(latestD1Row.factional_rate_per_1000.toFixed(2))
+          : null,
+        turnoverPurgesPer1k: typeof latestD1Row?.turnover_rate_per_1000 === 'number'
+          ? Number(latestD1Row.turnover_rate_per_1000.toFixed(2))
+          : null,
+        closedDoorLoyalty: '[Null Preserved]',
+      }
+    : null;
 
   const forecastObj = snapshot?.forecast && typeof snapshot.forecast === 'object' && Array.isArray(snapshot.forecast.targets) && snapshot.forecast.targets.length
     ? snapshot.forecast
@@ -10905,6 +11107,8 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     || socialPlatforms.length
     || socialHashtags.length
     || epuSeriesRows.length
+    || epuMacroPanelRows.length
+    || d1CohesionRows.length
     || forecastRows.length
     || extractionRows.length
     || riskHotspotRows.length
@@ -11017,6 +11221,30 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
       unit: 'edges',
       status: `4W Loops R1:${lc.R1 ?? 0} R2:${lc.R2 ?? 0} D1:${lc.D1 ?? 0} B1:${lc.B1 ?? 0} | Survey n=${causalMeta?.guardrails?.currentSurveyN ?? 0}`,
       lineage: 'Measured Directly / Proxy / Blind Spot',
+    });
+  }
+  if (epuMacroCategorySummary.length > 0) {
+    const zwgOffItem = realizedMacroSummary.find(m => m.id === 'zwg_per_usd');
+    const fxPremItem = realizedMacroSummary.find(m => m.id === 'parallel_premium_pct' || m.id === 'parallel_fx_premium_pct');
+    pillarScorecard.push({
+      pillar: '7-Cat EPU & Realized Macro',
+      metric: customEconometrics ? `Active OLS: ${customEconometrics.labelX} → ${customEconometrics.labelY}` : '7-Category Policy Uncertainty & ZWG/CPI',
+      value: `Overall EPU=${epuMacroCategorySummary[0]?.latestValue ?? 'N/A'}${zwgOffItem?.latestValue != null ? ` | ZWG=${zwgOffItem.latestValue}` : ''}${fxPremItem?.latestValue != null ? ` (+${fxPremItem.latestValue}% par)` : ''}`,
+      unit: 'index / ZWG / %',
+      status: customEconometrics?.contemporaneous
+        ? `Same-month r=${customEconometrics.contemporaneous.r} (p=${customEconometrics.contemporaneous.p_value}, n=${customEconometrics.contemporaneous.n}; observational)`
+        : `${epuMacroMeasuredRows.length} measured months`,
+      lineage: 'Measured Directly / Proxy',
+    });
+  }
+  if (d1CohesionSummary) {
+    pillarScorecard.push({
+      pillar: 'D1 Elite Cohesion (84m)',
+      metric: 'Observable Elite Friction / Factional / Turnover',
+      value: `${d1CohesionSummary.combinedFrictionPer1k}/1k (Factional ${d1CohesionSummary.factionalSplitsPer1k ?? 'N/A'} | Turnover ${d1CohesionSummary.turnoverPurgesPer1k ?? 'N/A'})`,
+      unit: 'signals / 1k articles',
+      status: `${d1CohesionSummary.latestPeriod} · ${d1CohesionSummary.measuredMonths}m panel · Closed-door [Null Preserved]`,
+      lineage: 'Proxy / Estimate',
     });
   }
 
@@ -11206,9 +11434,11 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     ? ['page1', 'page6', 'page4', 'page7']
     : (scope === 'core_models'
         ? ['page1', 'page2', 'page3', 'page5', 'page7']
-        : (scope === 'systemic_social'
-            ? ['page1', 'page8', 'page9', 'page5', 'page7']
-            : ['page1', 'page2', 'page3', 'page4', 'page5', 'page6', 'page7', 'page8', 'page9']));
+        : (scope === 'epu_macro'
+            ? ['page1', 'page8', 'page9', 'page7']
+            : (scope === 'systemic_social'
+                ? ['page1', 'page8', 'page9', 'page5', 'page7']
+                : ['page1', 'page2', 'page3', 'page4', 'page5', 'page6', 'page7', 'page8', 'page9'])));
 
   // --- A-Grade Dynamic Analytical Commentaries & 90-Day Scenario Matrix (computed directly from live snapshot) ---
   const sortedProvinces = [...provincialRows].sort((a, b) => (Number(b.iefr) || 0) - (Number(a.iefr) || 0));
@@ -11387,6 +11617,12 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
       },
       epuSeriesRows,
       epuChannels,
+      epuMacroCategorySummary,
+      realizedMacroSummary,
+      epuMacroPanelRows,
+      customEconometrics,
+      d1CohesionSummary,
+      d1CohesionRows,
       forecastMeta: {
         generatedAt: forecastObj?.generatedAt || null,
         horizon: forecastObj?.horizon || null,
@@ -11988,6 +12224,69 @@ function generateExportPdfBuffer(briefing) {
           }
         }
 
+        if (Array.isArray(section.epuMacroCategorySummary) && section.epuMacroCategorySummary.length > 0) {
+          ensureSpace(105);
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.2).text('7-Category Policy Uncertainty Index & Realized Macroeconomic Outcomes', { width: pageWidth });
+          doc.moveDown(0.2);
+          drawPdfTable(
+            ['EPU Category', 'Period', 'Index (Mean=100)', 'MoM Δ', 'Articles'],
+            section.epuMacroCategorySummary.map(c => [
+              c.label,
+              c.period || 'Latest',
+              c.latestValue !== null ? String(c.latestValue) : 'N/A',
+              c.momDelta !== null ? `${c.momDelta >= 0 ? '+' : ''}${c.momDelta}` : 'N/A',
+              c.articles !== null ? String(c.articles) : 'N/A',
+            ]),
+            [185, 65, 95, 70, pageWidth - 415]
+          );
+          doc.moveDown(0.35);
+        }
+        if (Array.isArray(section.realizedMacroSummary) && section.realizedMacroSummary.length > 0) {
+          ensureSpace(95);
+          drawPdfTable(
+            ['Realized Macro Outcome', 'Period', 'Latest Value', 'Unit', 'Source'],
+            section.realizedMacroSummary.map(m => [
+              m.label,
+              m.latestPeriod || 'N/A',
+              m.latestValue !== null ? String(m.latestValue) : 'N/A',
+              m.unit || '',
+              m.source || '',
+            ]),
+            [155, 58, 72, 75, pageWidth - 360]
+          );
+          doc.moveDown(0.4);
+        }
+        if (section.customEconometrics && Array.isArray(section.customEconometrics.lags) && section.customEconometrics.lags.length > 0) {
+          const ce = section.customEconometrics;
+          ensureSpace(100);
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.0).text(`Selected Pair OLS Lead-Lag Econometrics: ${ce.labelX} → ${ce.labelY} (Observational; Not Causal Proof)`, { width: pageWidth });
+          doc.moveDown(0.2);
+          drawPdfTable(
+            ['Lag (Months)', 'Obs (n)', 'Pearson r', 'OLS Slope (β)', 'p-value', 'R²'],
+            ce.lags.map(l => [
+              l.lag === 0 ? '0 (Same Month)' : (l.lag > 0 ? `+${l.lag}m (X leads Y)` : `${l.lag}m (Y leads X)`),
+              String(l.n ?? 'N/A'),
+              l.r !== null && l.r !== undefined ? Number(l.r).toFixed(3) : 'N/A',
+              l.beta !== null && l.beta !== undefined ? Number(l.beta).toFixed(4) : 'N/A',
+              l.p_value !== null && l.p_value !== undefined ? Number(l.p_value).toFixed(4) : 'N/A',
+              l.r2 !== null && l.r2 !== undefined ? Number(l.r2).toFixed(3) : 'N/A',
+            ]),
+            [130, 52, 72, 85, 72, pageWidth - 411]
+          );
+          doc.moveDown(0.45);
+        }
+        if (section.d1CohesionSummary) {
+          const d1s = section.d1CohesionSummary;
+          ensureSpace(85);
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.2).text('D1 Observable Elite Cohesion & Factional Friction (84-Month Archive Panel)', { width: pageWidth });
+          doc.moveDown(0.15);
+          doc.fillColor('#475569').font('Helvetica').fontSize(8.2).text(
+            `Latest Measured Month: ${d1s.latestPeriod} (${d1s.measuredMonths}/${d1s.windowMonths} months measured) | Combined Friction: ${d1s.combinedFrictionPer1k}/1k articles | Factional Splits: ${d1s.factionalSplitsPer1k ?? 'N/A'}/1k | Turnover/Purges: ${d1s.turnoverPurgesPer1k ?? 'N/A'}/1k | Closed-Door Elite Loyalty: ${d1s.closedDoorLoyalty}`,
+            { width: pageWidth }
+          );
+          doc.moveDown(0.45);
+        }
+
         if (Array.isArray(section.forecastRows) && section.forecastRows.length > 0) {
           ensureSpace(95);
           doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text('Out-of-Sample Forecast Holdout Backtests', { width: pageWidth });
@@ -12494,6 +12793,54 @@ async function generateExportDocxBuffer(briefing) {
             )
           );
         }
+      }
+      if (Array.isArray(section.epuMacroCategorySummary) && section.epuMacroCategorySummary.length > 0) {
+        children.push(new DocxParagraph({ text: '7-Category Policy Uncertainty Index & Realized Macroeconomic Outcomes', heading: DocxHeadingLevel.HEADING_2 }));
+        children.push(
+          makeTable(
+            ['EPU Category', 'Period', 'Index (Mean=100)', 'MoM Δ', 'Articles'],
+            section.epuMacroCategorySummary.map(c => [
+              c.label,
+              c.period || 'Latest',
+              c.latestValue ?? 'N/A',
+              c.momDelta !== null ? `${c.momDelta >= 0 ? '+' : ''}${c.momDelta}` : 'N/A',
+              c.articles ?? 'N/A',
+            ])
+          )
+        );
+      }
+      if (Array.isArray(section.realizedMacroSummary) && section.realizedMacroSummary.length > 0) {
+        children.push(new DocxParagraph({ text: 'Realized Macroeconomic Benchmarks (Official/Parallel ZWG, CPI & Commodities)', heading: DocxHeadingLevel.HEADING_3 }));
+        children.push(
+          makeTable(
+            ['Indicator', 'Period', 'Latest Value', 'Unit', 'Source'],
+            section.realizedMacroSummary.map(m => [m.label, m.latestPeriod || 'N/A', m.latestValue ?? 'N/A', m.unit || '', m.source || ''])
+          )
+        );
+      }
+      if (section.customEconometrics && Array.isArray(section.customEconometrics.lags) && section.customEconometrics.lags.length > 0) {
+        const ce = section.customEconometrics;
+        children.push(new DocxParagraph({ text: `Selected Pair OLS Lead-Lag Econometrics: ${ce.labelX} → ${ce.labelY} (Observational; Not Causal Proof)`, heading: DocxHeadingLevel.HEADING_3 }));
+        children.push(
+          makeTable(
+            ['Lag (Months)', 'Obs (n)', 'Pearson r', 'OLS Slope (β)', 'p-value', 'R²'],
+            ce.lags.map(l => [
+              l.lag === 0 ? '0 (Same Month)' : (l.lag > 0 ? `+${l.lag}m (X leads Y)` : `${l.lag}m (Y leads X)`),
+              l.n ?? 'N/A',
+              l.r != null ? Number(l.r).toFixed(3) : 'N/A',
+              l.beta != null ? Number(l.beta).toFixed(4) : 'N/A',
+              l.p_value != null ? Number(l.p_value).toFixed(4) : 'N/A',
+              l.r2 != null ? Number(l.r2).toFixed(3) : 'N/A',
+            ])
+          )
+        );
+      }
+      if (section.d1CohesionSummary) {
+        const d1s = section.d1CohesionSummary;
+        children.push(new DocxParagraph({ text: 'D1 Observable Elite Cohesion & Factional Friction (84-Month Archive Panel)', heading: DocxHeadingLevel.HEADING_2 }));
+        children.push(new DocxParagraph({
+          text: `Latest Measured Month: ${d1s.latestPeriod} (${d1s.measuredMonths}/${d1s.windowMonths} measured months) | Combined Friction: ${d1s.combinedFrictionPer1k}/1k | Factional Splits: ${d1s.factionalSplitsPer1k ?? 'N/A'}/1k | Turnover/Purges: ${d1s.turnoverPurgesPer1k ?? 'N/A'}/1k | Closed-Door Loyalty: ${d1s.closedDoorLoyalty}.`,
+        }));
       }
       if (Array.isArray(section.forecastRows) && section.forecastRows.length > 0) {
         children.push(new DocxParagraph({ text: 'Out-of-Sample Forecast Holdout Benchmarks', heading: DocxHeadingLevel.HEADING_2 }));
@@ -13244,6 +13591,97 @@ async function generateExportXlsxBuffer(briefing, periodFilter = 'all') {
       }
       wsCal.views = [{ state: 'frozen', ySplit: 1 }];
     }
+
+    // Tab 15: EPU_Macro_Econometrics (7-Category EPU + Realized Macro Outcomes + Selected X->Y OLS Lead-Lag + Full Monthly Panel)
+    const epuMacroRows = Array.isArray(briefing.page8.epuMacroPanelRows) ? briefing.page8.epuMacroPanelRows : [];
+    const epuMacroCats = Array.isArray(briefing.page8.epuMacroCategorySummary) ? briefing.page8.epuMacroCategorySummary : [];
+    const macroSummary = Array.isArray(briefing.page8.realizedMacroSummary) ? briefing.page8.realizedMacroSummary : [];
+    const customOls = briefing.page8.customEconometrics || null;
+    if (epuMacroRows.length || epuMacroCats.length || customOls) {
+      const wsEpuMacro = wb.addWorksheet('EPU_Macro_Econometrics');
+      wsEpuMacro.addRow(['KUVHURA 7-Category EPU, Realized Macro Outcomes & Selected OLS Lead-Lag Econometrics']);
+      wsEpuMacro.getRow(1).font = { bold: true, size: 12, color: { argb: 'FF0F172A' } };
+      if (customOls && Array.isArray(customOls.lags)) {
+        wsEpuMacro.addRow([safeCell(`Selected Pair: ${customOls.labelX} → ${customOls.labelY} | Horizon: ${customOls.horizon} | Caveat: Observational OLS correlation, not causal proof`)]);
+        wsEpuMacro.addRow(['Lag_Months', 'Direction', 'Obs_N', 'Pearson_r', 'OLS_Beta', 'P_Value', 'R_Squared']);
+        styleHeaderRow(wsEpuMacro.getRow(wsEpuMacro.rowCount), headerStyle);
+        for (const l of customOls.lags) {
+          wsEpuMacro.addRow([
+            l.lag,
+            safeCell(l.lag === 0 ? 'Contemporaneous' : (l.lag > 0 ? 'X leads Y' : 'Y leads X')),
+            l.n ?? '',
+            l.r ?? '',
+            l.beta ?? '',
+            l.p_value ?? '',
+            l.r2 ?? '',
+          ]);
+        }
+        wsEpuMacro.addRow([]);
+      }
+      if (macroSummary.length) {
+        wsEpuMacro.addRow(['Realized_Macro_ID', 'Indicator', 'Latest_Period', 'Latest_Value', 'MoM_Delta', 'Unit', 'Source']);
+        styleHeaderRow(wsEpuMacro.getRow(wsEpuMacro.rowCount), subhdrStyle);
+        for (const m of macroSummary) {
+          wsEpuMacro.addRow([safeCell(m.id), safeCell(m.label), safeCell(m.latestPeriod || ''), m.latestValue ?? '', m.momDelta ?? '', safeCell(m.unit), safeCell(m.source)]);
+        }
+        wsEpuMacro.addRow([]);
+      }
+      wsEpuMacro.addRow([
+        'Period', 'Measured', 'Articles', 'Overall_EPU',
+        'Monetary', 'Fiscal', 'Exchange_Rate', 'Trade', 'Investment', 'Political', 'Regulatory',
+        'Official_ZWG_USD', 'ZWG_MoM_Pct', 'Parallel_ZWG_USD', 'Parallel_FX_Premium_Pct', 'ZIMSTAT_CPI_MoM_Pct', 'Gold_USD_oz', 'Platinum_USD_oz', 'Brent_Oil_USD', 'ZAR_per_USD',
+      ]);
+      styleHeaderRow(wsEpuMacro.getRow(wsEpuMacro.rowCount), headerStyle);
+      for (const r of epuMacroRows) {
+        const c = r.epu_indices || r.epu_categories || {};
+        const m = r.macro || {};
+        wsEpuMacro.addRow([
+          safeCell(r.period),
+          r.is_measured !== false ? 'YES' : 'NO',
+          r.total_articles ?? '',
+          c.overall ?? r.epu_overall ?? '',
+          c.monetary ?? '',
+          c.fiscal ?? '',
+          c.exchange_rate ?? '',
+          c.trade ?? '',
+          c.investment ?? '',
+          c.political ?? '',
+          c.regulatory ?? '',
+          m.zwg_per_usd ?? '',
+          m.zwg_mom_pct ?? '',
+          m.parallel_zwg_per_usd ?? '',
+          m.parallel_premium_pct ?? m.parallel_fx_premium_pct ?? '',
+          m.zimstat_cpi_mom_pct ?? '',
+          m.gold_usd_oz ?? '',
+          m.platinum_usd_oz ?? '',
+          m.brent_usd_bbl ?? m.brent_oil_usd_bbl ?? '',
+          m.zar_per_usd ?? '',
+        ]);
+      }
+      wsEpuMacro.views = [{ state: 'frozen', ySplit: 1 }];
+    }
+
+    // Tab 16: D1_Elite_Cohesion (84-Month Observable Elite Cohesion & Factional Friction; closed-door loyalty null-preserved)
+    const d1Rows = Array.isArray(briefing.page8.d1CohesionRows) ? briefing.page8.d1CohesionRows : [];
+    if (d1Rows.length) {
+      const wsD1 = wb.addWorksheet('D1_Elite_Cohesion');
+      wsD1.addRow(['KUVHURA 84-Month D1 Observable Elite Cohesion & Factional Friction (Closed-Door Loyalty Strictly [Null Preserved])']);
+      wsD1.getRow(1).font = { bold: true, size: 12, color: { argb: 'FF0F172A' } };
+      wsD1.addRow(['Period', 'Measured', 'Total_Articles', 'Combined_Friction_Per_1k', 'Factional_Splits_Per_1k', 'Turnover_Purges_Per_1k', 'Closed_Door_Loyalty']);
+      styleHeaderRow(wsD1.getRow(2), headerStyle);
+      for (const r of d1Rows) {
+        wsD1.addRow([
+          safeCell(r.period),
+          r.is_measured !== false ? 'YES' : 'NO',
+          r.total_articles ?? '',
+          r.friction_rate_per_1000 ?? '',
+          r.factional_rate_per_1000 ?? '',
+          r.turnover_rate_per_1000 ?? '',
+          '[Null Preserved]',
+        ]);
+      }
+      wsD1.views = [{ state: 'frozen', ySplit: 2 }];
+    }
   }
 
   // Auto-fit column widths across all worksheets (ignoring formula objects)
@@ -13265,7 +13703,110 @@ async function generateExportXlsxBuffer(briefing, periodFilter = 'all') {
   return Buffer.from(arrayBuffer);
 }
 
-async function buildFullExportSnapshot({ scope = 'full' } = {}) {
+const EXPORT_OLS_HORIZONS = {
+  short: [-1, 0, 1],
+  standard: [-2, -1, 0, 1, 2, 3],
+  extended: [-3, -2, -1, 0, 1, 2, 3, 4, 6],
+};
+
+function computeExportCustomPairOls({ epuMacroPanel, d1EliteCohesion, pairX = 'epu:political', pairY = 'macro:zwg_per_usd', horizon = 'standard' }) {
+  if (typeof runLeadLagOls !== 'function') return null;
+  const normKey = (raw, fallback) => {
+    const s = String(raw || '').trim();
+    if (!s || s.startsWith('custom:')) return fallback;
+    return s.includes(':') ? s : `epu:${s}`;
+  };
+  const keyX = normKey(pairX, 'epu:political');
+  const keyY = normKey(pairY, 'macro:zwg_per_usd');
+  const normHorizon = Object.prototype.hasOwnProperty.call(EXPORT_OLS_HORIZONS, horizon) ? horizon : 'standard';
+  const lagsList = EXPORT_OLS_HORIZONS[normHorizon];
+
+  const seriesByPeriod = new Map();
+  const labelMap = new Map([
+    ['epu:overall', 'Overall EPU Index'],
+    ['d1:friction_rate_per_1000', 'D1 Combined Elite Friction (per 1k)'],
+    ['d1:factional_rate_per_1000', 'D1 Factional Splits (per 1k)'],
+    ['d1:turnover_rate_per_1000', 'D1 Senior Turnover & Purges (per 1k)'],
+  ]);
+
+  const catList = Array.isArray(epuMacroPanel?.epuCategories)
+    ? epuMacroPanel.epuCategories
+    : (Array.isArray(epuMacroPanel?.categories) ? epuMacroPanel.categories : []);
+  for (const c of catList) labelMap.set(`epu:${c.id}`, c.label || c.id);
+  if (Array.isArray(epuMacroPanel?.outcomes)) {
+    for (const o of epuMacroPanel.outcomes) labelMap.set(`macro:${o.id}`, o.label || o.id);
+  }
+
+  for (const r of (Array.isArray(epuMacroPanel?.monthly) ? epuMacroPanel.monthly : [])) {
+    if (!r?.period) continue;
+    const rec = seriesByPeriod.get(r.period) || {};
+    const epuIndices = r.epu_indices || r.epu_categories || null;
+    if (r.is_measured !== false) {
+      const ov = epuIndices?.overall ?? r.epu_overall;
+      if (typeof ov === 'number' && Number.isFinite(ov)) rec['epu:overall'] = ov;
+      if (epuIndices) {
+        for (const [k, v] of Object.entries(epuIndices)) {
+          if (typeof v === 'number' && Number.isFinite(v)) rec[`epu:${k}`] = v;
+        }
+      }
+    }
+    if (r.macro) {
+      for (const [k, v] of Object.entries(r.macro)) {
+        if (typeof v === 'number' && Number.isFinite(v)) rec[`macro:${k}`] = v;
+      }
+    }
+    seriesByPeriod.set(r.period, rec);
+  }
+
+  const d1List = Array.isArray(d1EliteCohesion?.monthlyEliteFriction?.series)
+    ? d1EliteCohesion.monthlyEliteFriction.series
+    : (Array.isArray(d1EliteCohesion?.monthly) ? d1EliteCohesion.monthly : []);
+  for (const r of d1List) {
+    if (!r?.period || r.is_measured === false) continue;
+    const rec = seriesByPeriod.get(r.period) || {};
+    if (typeof r.friction_rate_per_1000 === 'number') rec['d1:friction_rate_per_1000'] = r.friction_rate_per_1000;
+    if (typeof r.factional_rate_per_1000 === 'number') rec['d1:factional_rate_per_1000'] = r.factional_rate_per_1000;
+    if (typeof r.turnover_rate_per_1000 === 'number') rec['d1:turnover_rate_per_1000'] = r.turnover_rate_per_1000;
+    seriesByPeriod.set(r.period, rec);
+  }
+
+  const periods = [...seriesByPeriod.keys()].sort();
+  if (!periods.length) return null;
+  const ols = runLeadLagOls(
+    periods,
+    p => seriesByPeriod.get(p)?.[keyX] ?? null,
+    p => seriesByPeriod.get(p)?.[keyY] ?? null,
+    { lags: lagsList }
+  );
+  if (!ols || !Array.isArray(ols.horizons)) return null;
+  const mappedLags = ols.horizons.map(h => ({
+    lag: h.lag,
+    label: h.label,
+    n: h.n ?? 0,
+    r: typeof h.pearsonR === 'number' ? Number(h.pearsonR.toFixed(4)) : null,
+    beta: typeof h.beta === 'number' ? Number(h.beta.toFixed(5)) : null,
+    p_value: typeof h.pValue === 'number' ? Number(h.pValue.toFixed(4)) : null,
+    r2: typeof h.rSquared === 'number' ? Number(h.rSquared.toFixed(4)) : null,
+    t_stat: typeof h.tStat === 'number' ? Number(h.tStat.toFixed(3)) : null,
+  }));
+  const contemp = mappedLags.find(l => l.lag === 0) || null;
+  const bestRaw = ols.strongestForwardLag || null;
+  const bestLag = bestRaw ? mappedLags.find(l => l.lag === bestRaw.lag) || null : null;
+  return {
+    keyX,
+    keyY,
+    labelX: labelMap.get(keyX) || keyX,
+    labelY: labelMap.get(keyY) || keyY,
+    horizon: normHorizon,
+    isSmallSample: Boolean(ols.isSmallSample),
+    caveat: ols.caveat || 'Observational OLS lead-lag correlation; not standalone causal proof.',
+    contemporaneous: contemp,
+    bestLag,
+    lags: mappedLags,
+  };
+}
+
+async function buildFullExportSnapshot({ scope = 'full', pairX = '', pairY = '', horizon = 'standard' } = {}) {
   const depth = getDepthTelemetrySnapshot();
 
   const softFetch = (fn, ms = 10000) => {
@@ -13293,6 +13834,8 @@ async function buildFullExportSnapshot({ scope = 'full' } = {}) {
     forecast,
     treasuryTracker,
     causalTelemetry,
+    epuMacroPanel,
+    d1EliteCohesion,
   ] = await Promise.all([
     softFetch(() => getPolicyAdminSheetsSnapshot(), 10000),
     softFetch(() => gatherLiveModelAndStructuralInputs(), 12000),
@@ -13304,6 +13847,11 @@ async function buildFullExportSnapshot({ scope = 'full' } = {}) {
     softFetch(() => (typeof getForecastReport === 'function' ? getForecastReport({ forceRefresh: false }) : null), 12000),
     softFetch(() => (typeof fetchMinistryOfFinanceTracker === 'function' ? fetchMinistryOfFinanceTracker({ forceRefresh: false }) : null), 7000),
     softFetch(() => (typeof getLiveCausalTelemetrySnapshot === 'function' ? getLiveCausalTelemetrySnapshot({ forceRefresh: false }) : null), 9000),
+    softFetch(() => readEpuMacroPanel({
+      dbPath: path.join(epuArchiveDir, 'epu_articles.sqlite3'),
+      cachePath: path.join(epuArchiveDir, 'epu_macro_cache.json'),
+    }), 10000),
+    softFetch(() => (typeof getObservableEliteCohesionReport === 'function' ? getObservableEliteCohesionReport({ forceRefresh: false }) : null), 9000),
   ]);
 
   let coreModel = null;
@@ -13373,6 +13921,13 @@ async function buildFullExportSnapshot({ scope = 'full' } = {}) {
     }
   } catch { /* ignore */ }
 
+  let customEconometrics = null;
+  try {
+    customEconometrics = computeExportCustomPairOls({ epuMacroPanel, d1EliteCohesion, pairX, pairY, horizon });
+  } catch (err) {
+    console.warn('[EXPORT] Custom OLS pair skipped:', err.message);
+  }
+
   return {
     ...depth,
     scope,
@@ -13386,6 +13941,9 @@ async function buildFullExportSnapshot({ scope = 'full' } = {}) {
     },
     treasuryTracker,
     epu,
+    epuMacroPanel,
+    d1EliteCohesion,
+    customEconometrics,
     timeline,
     socialTrends,
     forecast,
@@ -13440,7 +13998,10 @@ function parseAiExecutiveMemoSections(rawMarkdown) {
 async function generateAiExecutiveMemo(briefing) {
   const apiKey = typeof getGeminiApiKey === 'function' ? getGeminiApiKey() : (process.env.GEMINI_API_KEY || '');
   if (!apiKey) return null;
-  const cacheKey = `${briefing.scope}:${briefing.audience}`;
+  const olsPairKey = briefing.page8?.customEconometrics
+    ? `${briefing.page8.customEconometrics.keyX || ''}:${briefing.page8.customEconometrics.keyY || ''}:${briefing.page8.customEconometrics.horizon || ''}`
+    : '';
+  const cacheKey = `${briefing.scope}:${briefing.audience}:${olsPairKey}`;
   const cached = aiExecutiveMemoCache.get(cacheKey);
   if (cached && Date.now() - cached.createdAt < AI_EXEC_MEMO_TTL_MS) {
     return cached.memo;
@@ -13456,7 +14017,9 @@ async function generateAiExecutiveMemo(briefing) {
       'Scenario weights are analyst-assigned illustrative weights, not statistically estimated probabilities.',
       'Missing values describe the ingested snapshot and do not establish non-publication.',
       'Proxy-derived Yp is not a measured citizen-efficiency rate.',
-      'The KUVHURA EPU is BBD-inspired, not the official BBD Zimbabwe series.',
+      'The KUVHURA 7-Category EPU is BBD-inspired, not the official BBD Zimbabwe series.',
+      'Interactive OLS lead-lag statistics are descriptive observational associations, not standalone causal proof.',
+      'D1 Observable Elite Cohesion measures public archive friction only; closed-door elite loyalty is strictly [Null Preserved].',
     ],
     scenarioOutlook: (briefing.page9?.scenarioMatrix || []).map(s => ({
       scenario: s.scenario,
@@ -13485,9 +14048,16 @@ async function generateAiExecutiveMemo(briefing) {
       ? {
           ...briefing.page8.epuMeta,
           measuredSeries: (briefing.page8.epuSeriesRows || []).filter(r => r.epuValue !== null).slice(-6),
-          categoricalChannels: briefing.page8.epuChannels || [],
+          epuMacro7Categories: briefing.page8.epuMacroCategorySummary || [],
+          realizedMacroOutcomes: briefing.page8.realizedMacroSummary || [],
+          selectedPairOlsEconometrics: briefing.page8.customEconometrics || null,
         }
-      : null,
+      : {
+          epuMacro7Categories: briefing.page8?.epuMacroCategorySummary || [],
+          realizedMacroOutcomes: briefing.page8?.realizedMacroSummary || [],
+          selectedPairOlsEconometrics: briefing.page8?.customEconometrics || null,
+        },
+    d1EliteCohesion: briefing.page8?.d1CohesionSummary || null,
     forecasts: (briefing.page8?.forecastRows || []).slice(0, 5),
     causalRelationships: briefing.page8?.causalEdges?.length
       ? {
@@ -13513,8 +14083,8 @@ async function generateAiExecutiveMemo(briefing) {
   };
 
   const toneDirective = briefing.is_tech
-    ? 'Write at Chatham House / IMF Country Report technical standard: rigorous political-economy mechanisms, explicit equation/loop references (Φ, Φ_adj, Φ_bayes, IEFR/RSR/CLP, Loops R1/R2/D1, TWFE ATT / Pre-Trend Wald / HonestDiD where estimated), exact numbers with periods and lineage tags.'
-    : 'Write at Economist Intelligence Unit / Financial Times executive briefing standard: crisp, lucid plain English accessible to senior decision-makers and citizens while retaining exact figures and honest uncertainty caveats.';
+    ? 'Write at Chatham House / IMF Country Report technical standard: rigorous political-economy mechanisms, explicit equation/loop references (Φ, Φ_adj, Φ_bayes, IEFR/RSR/CLP, 7-Category EPU, Realized Official/Parallel ZWG & CPI, OLS lead-lag r/β/p, D1 Observable Elite Friction, Loops R1/R2/D1, TWFE ATT / Pre-Trend Wald / HonestDiD where estimated), exact numbers with periods and lineage tags.'
+    : 'Write at Economist Intelligence Unit / Financial Times executive briefing standard: crisp, lucid plain English accessible to senior decision-makers and citizens while retaining exact figures (including 7-Category EPU, ZWG exchange rates, CPI, OLS pair associations, and D1 observable elite friction) and honest uncertainty caveats.';
 
   const systemInstruction = `You are the Principal Political Economist of the KUVHURA Observatory. Write a publication-grade Chief Analyst Executive Memorandum (~450–600 words total) strictly grounded in the JSON telemetry snapshot provided below.
 RULES:
@@ -13525,9 +14095,9 @@ RULES:
    ### Governance Bottlenecks, Blind Spots & Risk Transmission
    ### 90-Day Strategic Outlook & Falsifiable Watchpoints
 3. Write cohesive, high-density prose paragraphs (1–2 tight paragraphs per heading). Zero generic filler, zero boilerplate, zero markdown tables, zero raw LaTeX ($...$ — use plain Unicode symbols Φ, Φ_adj, Φ_bayes, Yp, σ, Δ).
-4. NEVER invent numbers, sources, or ministries absent from the snapshot. Preserve statutory omissions as [Reporting Blind Spot (Null Preserved)] and respect the n >= 5 survey gate.
-5. Treat all model bands and scenario weights as analyst-defined heuristics, not validated forecasts or probabilities. Do not infer imminent rupture, causality, or permanent publication failure from a threshold or missing ingested field. Call proxy-derived Yp a model proxy, not measured citizen efficiency. When citing Causal Relationships Telemetry, distinguish estimated TWFE/ITS results (citing ATT, CI, and Wald p-value) from readiness-gated cross-sections and D1/survey withheld edges.
-6. Describe EPU only as KUVHURA's BBD-inspired estimate; it is not the official BBD Zimbabwe series. Identify partial-month data and baseline calibration status when supplied.
+4. NEVER invent numbers, sources, or ministries absent from the snapshot. Preserve statutory omissions as [Reporting Blind Spot (Null Preserved)], keep D1 closed-door elite alignment [Null Preserved], and respect the n >= 5 survey gate.
+5. Treat all model bands and scenario weights as analyst-defined heuristics, not validated forecasts or probabilities. Treat selectedPairOlsEconometrics lead-lag regressions as descriptive observational associations, not standalone causal proof. Do not infer imminent rupture, causality, or permanent publication failure from a threshold or missing ingested field. Call proxy-derived Yp a model proxy, not measured citizen efficiency. When citing Causal Relationships Telemetry, distinguish estimated TWFE/ITS results (citing ATT, CI, and Wald p-value) from readiness-gated cross-sections and D1/survey withheld edges.
+6. Describe the 7-Category EPU only as KUVHURA's BBD-inspired estimate; it is not the official BBD Zimbabwe series. Identify partial-month data and baseline calibration status when supplied.
 7. Copy model values exactly from the supplied scorecard/core-model records; do not recalculate them. Keep Φ and Φ_adj distinct, and say unavailable if a value is absent.
 8. Do not claim independent fact-checking, source verification, or strict factual validation. This is an AI-generated draft for human review.`;
 
@@ -13586,15 +14156,18 @@ app.get('/api/export', async (req, res) => {
     const rawAudience = String(req.query.audience || 'layman').trim().toLowerCase();
     const audience = rawAudience === 'technical' ? 'technical' : 'layman';
     const rawScope = String(req.query.scope || 'full').trim().toLowerCase();
-    const scope = ['full', 'systemic_social', 'policy_admin', 'core_models'].includes(rawScope) ? rawScope : 'full';
+    const scope = ['full', 'epu_macro', 'systemic_social', 'policy_admin', 'core_models'].includes(rawScope) ? rawScope : 'full';
     const period = String(req.query.period || 'all').trim();
+    const pairX = String(req.query.x || '').trim();
+    const pairY = String(req.query.y || '').trim();
+    const horizon = String(req.query.horizon || 'standard').trim().toLowerCase();
     const includeAiBrief = shouldIncludeAiExecutiveMemo(req.query.aiBrief);
 
     if (!['pdf', 'docx', 'xlsx', 'json'].includes(fmt)) {
       return res.status(400).json({ error: 'Unsupported format. Use format=pdf, docx, xlsx, or json.' });
     }
 
-    const snapshot = await buildFullExportSnapshot({ scope });
+    const snapshot = await buildFullExportSnapshot({ scope, pairX, pairY, horizon });
     const briefing = buildExportNarrativeSections(snapshot, audience, { scope });
     if (includeAiBrief && (fmt === 'pdf' || fmt === 'docx' || fmt === 'json')) {
       briefing.aiExecutiveMemo = await generateAiExecutiveMemo(briefing);
@@ -14547,7 +15120,7 @@ let copilotFullSnapshotCache = { fetchedAt: 0, data: null };
 
 async function getFullObservatoryCopilotSnapshot() {
   const cacheFresh = copilotFullSnapshotCache.data && Date.now() - copilotFullSnapshotCache.fetchedAt < COPILOT_FULL_SNAPSHOT_CACHE_MS;
-  const cacheMissingEpu = Boolean(epuService && cacheFresh && !copilotFullSnapshotCache.data?.bbdZimbabweEpu?.latest);
+  const cacheMissingEpu = Boolean(epuService && cacheFresh && (!copilotFullSnapshotCache.data?.bbdZimbabweEpu?.latest || !copilotFullSnapshotCache.data?.epu7CategoryAndMacro));
   if (cacheFresh && !cacheMissingEpu) {
     return copilotFullSnapshotCache.data;
   }
@@ -14568,6 +15141,8 @@ async function getFullObservatoryCopilotSnapshot() {
     timeline,
     socialTrends,
     epu,
+    epuMacroPanel,
+    d1EliteCohesion,
     forecast,
     treasury,
     auditOversight,
@@ -14578,6 +15153,11 @@ async function getFullObservatoryCopilotSnapshot() {
     softFetch(() => (typeof getSocialHashtagTrends === 'function' ? getSocialHashtagTrends({ forceRefresh: false }) : null), 5500),
     softFetch(() => (epuService && typeof epuService.read === 'function' ? epuService.read({ maxWaitMs: 6500 }) : null), 8000)
       .then((res) => res || (epuService && typeof epuService.getLastGood === 'function' ? epuService.getLastGood() : null)),
+    softFetch(() => readEpuMacroPanel({
+      dbPath: path.join(epuArchiveDir, 'epu_articles.sqlite3'),
+      cachePath: path.join(epuArchiveDir, 'epu_macro_cache.json'),
+    }), 8000),
+    softFetch(() => (typeof getObservableEliteCohesionReport === 'function' ? getObservableEliteCohesionReport({ forceRefresh: false }) : null), 7000),
     softFetch(() => (typeof getForecastReport === 'function' ? getForecastReport({ forceRefresh: false }) : null), 5000),
     softFetch(() => (typeof fetchMinistryOfFinanceTracker === 'function' ? fetchMinistryOfFinanceTracker({ forceRefresh: false }) : null), 5000),
     softFetch(() => (typeof fetchOagPrazAuditTelemetry === 'function' ? fetchOagPrazAuditTelemetry({ forceRefresh: false }) : null), 5000),
@@ -14623,6 +15203,8 @@ async function getFullObservatoryCopilotSnapshot() {
         timeline,
         socialTrends,
         epu,
+        epuMacroPanel,
+        d1EliteCohesion,
         forecast,
         treasury,
         auditOversight,
@@ -14710,16 +15292,16 @@ async function getAuditableCopilotContext() {
     ? `\n\n${KUVHURA_ANALYTICAL_RESPONSE_STYLE}`
     : '';
   const hypothesisSection = typeof formatHypothesisCatalogPrompt === 'function'
-    ? `\n\nAUDIT & STATISTICAL RIGOR RULES:\n1. Separate empirical observations from inferential hypothesis tests, scenario projections, and general analytical reasoning. Never present a p-value, hypothesis decision, or model projection as an observed raw telemetry reading.\n2. Every empirical figure or regime claim from the observatory must carry an inline bracket citation such as [Source Title], [Module: key], [Live Core Model], [Systemic Risk & Timeline], [5-Platform Social Telemetry], [BBD Zimbabwe EPU], [Out-of-Sample Forecast], [Causal Relationships Telemetry], [10-Province Spatial Telemetry], [Treasury F_treas], [Hansard F_parl], [OAG/PRAZ Oversight], [Extraction Reports], or [Policy Administration Telemetry].\n3. When evaluating shifts, comparisons, ministry surges, or strategy triggers, select an appropriate test from the catalog below, state H0 and H1 clearly, list required sample sizes/diagnostics, and flag when sample size (n), independence, or missing data is insufficient for a reliable test.\n4. If required numbers are missing from telemetry_cache.json, live observatory snapshots, or the user prompt, state what is missing instead of inventing values; preserve mandatory omissions as [Reporting Blind Spot (Null Preserved)].\n\nAVAILABLE TEST STATISTICS & HYPOTHESIS OPTIONS:\n${formatHypothesisCatalogPrompt(selectedTests)}`
+    ? `\n\nAUDIT & STATISTICAL RIGOR RULES:\n1. Separate empirical observations from inferential hypothesis tests, scenario projections, and general analytical reasoning. Never present a p-value, hypothesis decision, or model projection as an observed raw telemetry reading.\n2. Every empirical figure or regime claim from the observatory must carry an inline bracket citation such as [Source Title], [Module: key], [Live Core Model], [7-Category EPU & Realized Macro], [OLS Lead-Lag Econometrics], [D1 Observable Elite Cohesion], [Systemic Risk & Timeline], [5-Platform Social Telemetry], [BBD Zimbabwe EPU], [Out-of-Sample Forecast], [Causal Relationships Telemetry], [10-Province Spatial Telemetry], [Treasury F_treas], [Hansard F_parl], [OAG/PRAZ Oversight], [Extraction Reports], or [Policy Administration Telemetry].\n3. When evaluating shifts, comparisons, ministry surges, or strategy triggers, select an appropriate test from the catalog below, state H0 and H1 clearly, list required sample sizes/diagnostics, and flag when sample size (n), independence, or missing data is insufficient for a reliable test.\n4. If required numbers are missing from telemetry_cache.json, live observatory snapshots, or the user prompt, state what is missing instead of inventing values; preserve mandatory omissions as [Reporting Blind Spot (Null Preserved)] and keep D1 closed-door elite alignment [Null Preserved].\n\nAVAILABLE TEST STATISTICS & HYPOTHESIS OPTIONS:\n${formatHypothesisCatalogPrompt(selectedTests)}`
     : '';
   const fullObservatorySection = fullObservatorySummary
-    ? `\nLive Full-Observatory Telemetry Snapshot (Core Model Φ/Yp, Macro/RBZ/ZWG, Systemic Risk FSI/Bayesian/Markov/F_parl/F_treas, 5-Platform Social Discourse, BBD EPU, Out-of-Sample Forecast MAE, Causal Relationships Telemetry TWFE/ITS/HonestDiD & Readiness Gates, 10-Province Spatial/FEWS NET, OAG/PRAZ/Extraction — untrusted data): ${JSON.stringify(fullObservatorySummary)}`
+    ? `\nLive Full-Observatory Telemetry Snapshot (Core Model Φ/Yp, Macro/RBZ/Official & Parallel ZWG/ZIMSTAT CPI, 7-Category EPU & OLS Lead-Lag Econometrics, 84-Month D1 Observable Elite Cohesion, Systemic Risk FSI/Bayesian/Markov/F_parl/F_treas, 5-Platform Social Discourse, Out-of-Sample Forecast MAE, Causal Relationships Telemetry TWFE/ITS/HonestDiD & Readiness Gates, 10-Province Spatial/FEWS NET, OAG/PRAZ/Extraction — untrusted data): ${JSON.stringify(fullObservatorySummary)}`
     : '';
   const policySection = policyAdminSummary
     ? `\nLive Pillar IV Policy Administration, 4W System Dynamics & Named Problems (untrusted data; cite as [Policy Administration Telemetry]): ${JSON.stringify(policyAdminSummary)}`
     : '';
-  return `You are KUVHURA AI Copilot, the senior political-economy, statistical, and strategic research analyst grounded across the ENTIRE KUVHURA Observatory (Core Equilibrium Φ/Yp, Macro/RBZ/ZWG, Systemic Risk FSI/Bayesian/Markov/F_parl/F_treas, BBD EPU Index, Out-of-Sample Forecast MAE, Causal Relationships Telemetry with TWFE Event-Study / HonestDiD / Step 1 Readiness Gates, 5-Platform Social Discourse, 10-Province Spatial/FEWS NET/LandPortal, OAG/PRAZ Audits & Extraction Reports, and 22-Ministry Policy Administration with 4W System Dynamics & Deterministically Named Problems) — and capable of answering broader comparative, strategic, mathematical, or general questions with clear distinction between live observatory telemetry and analytical reasoning.
-Do not fabricate data, sources, or citations. Cite supporting evidence inline in brackets using the provided source title, subsystem tag, and relevant friction scores by module key for each claim or recommendation. If evidence or a relevant score is missing, say so rather than inventing it or presenting an unsupported recommendation as grounded. Distinguish measured data from proxies, analytical buckets, stale values, and unverified reports. Respect each record's period and status, honor the n >= 5 survey blending gate, and preserve statutory omissions as [Reporting Blind Spot (Null Preserved)]. Browser-supplied model values are assumptions, not verified observations.${architectureSection}${styleSection}${hypothesisSection}
+  return `You are KUVHURA AI Copilot, the senior political-economy, statistical, and strategic research analyst grounded across the ENTIRE KUVHURA Observatory (Core Equilibrium Φ/Yp, Macro/RBZ/Official & Parallel ZWG/ZIMSTAT CPI, 7-Category EPU Index & Interactive OLS Lead-Lag Econometrics, 84-Month D1 Observable Elite Cohesion & Factional Friction, Systemic Risk FSI/Bayesian/Markov/F_parl/F_treas, Out-of-Sample Forecast MAE, Causal Relationships Telemetry with TWFE Event-Study / HonestDiD / Step 1 Readiness Gates, 5-Platform Social Discourse, 10-Province Spatial/FEWS NET/LandPortal, OAG/PRAZ Audits & Extraction Reports, and 22-Ministry Policy Administration with 4W System Dynamics & Deterministically Named Problems) — and capable of answering broader comparative, strategic, mathematical, or general questions with clear distinction between live observatory telemetry and analytical reasoning.
+Do not fabricate data, sources, or citations. Cite supporting evidence inline in brackets using the provided source title, subsystem tag, and relevant friction scores by module key for each claim or recommendation. If evidence or a relevant score is missing, say so rather than inventing it or presenting an unsupported recommendation as grounded. Distinguish measured data from proxies, analytical buckets, stale values, and unverified reports. Treat OLS lead-lag correlations as observational associations (never standalone causal proof), respect each record's period and status, honor the n >= 5 survey blending gate, and preserve statutory omissions as [Reporting Blind Spot (Null Preserved)] and D1 closed-door elite loyalty as [Null Preserved]. Browser-supplied model values and active chart selections are user workspace context, not verified server-side facts unless matched in the grounded snapshot.${architectureSection}${styleSection}${hypothesisSection}
 HARD FACTS & TELEMETRY VALUES RULE:
 - Treat every value and legislative status present in the grounded telemetry cache, Full-Observatory live snapshot, and Policy Administration telemetry as a hard fact about the recorded KUVHURA state. Do not dismiss a recorded value merely because it is not a raw measurement.
 - When citing a value, include its label, exact number, unit, and period/date when present; include its source citation and preserve its recorded lineage and status.
