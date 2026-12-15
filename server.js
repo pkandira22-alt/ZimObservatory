@@ -28,6 +28,14 @@ import 'dotenv/config';
 import { requireAuth } from './src/middleware/auth.ts';
 import { formatFeedTelemetry, filterExcludedFeeds } from './src/lib/feed-telemetry.js';
 import { createEpuService } from './src/lib/epu-service.js';
+import { readEpuMacroPanel, formatEpuMacroPanelCsv } from './src/lib/epu-macro-panel.js';
+import { runLeadLagOls } from './src/lib/epu-econometrics.js';
+import {
+  formatForecastsCsv,
+  formatD1EliteFrictionCsv,
+  formatMinistryStressCsv,
+  formatProvincialStressCsv
+} from './src/lib/research-csv-exporter.js';
 import { buildTelemetryGroups, publishTelemetrySnapshot, TELEMETRY_SHEET_TABS } from './src/lib/sheets-telemetry.js';
 import {
   extractSpreadsheetId,
@@ -132,6 +140,10 @@ import {
 import {
   buildObservableEliteCohesionReport,
 } from './src/lib/elite-cohesion-engine.js';
+import {
+  readCategoricalEpuReport,
+  formatCategoricalEpuCsv,
+} from './src/lib/epu-categorical-engine.js';
 
 const EXPORT_PDF_FONT_REGULAR = fileURLToPath(import.meta.resolve('pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf'));
 const EXPORT_PDF_FONT_BOLD = fileURLToPath(import.meta.resolve('pdfjs-dist/standard_fonts/LiberationSans-Bold.ttf'));
@@ -165,6 +177,175 @@ app.get(['/api/epu-sample', '/api/epu'], async (_req, res) => {
   } catch (error) {
     console.error(`Could not load EPU archive: ${error.message}`);
     return res.status(503).json({ available: false, error: 'Could not load the EPU archive.' });
+  }
+});
+app.get('/api/epu/categories', (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  try {
+    const dbPath = path.join(epuArchiveDir, 'epu_articles.sqlite3');
+    const seriesA = typeof req.query.a === 'string' ? req.query.a.trim() : 'political';
+    const seriesB = typeof req.query.b === 'string' ? req.query.b.trim() : 'exchange_rate';
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const report = readCategoricalEpuReport({ dbPath, forceRefresh, seriesA, seriesB });
+    if (report?.available && Array.isArray(report.monthly)) {
+      const measured = report.monthly.filter((m) => m.is_measured);
+      report.econometrics = runLeadLagOls(
+        measured,
+        (r) => r.indices?.[seriesA],
+        (r) => r.indices?.[seriesB]
+      );
+    }
+    return res.json(report);
+  } catch (error) {
+    console.error(`Could not compute categorical EPU: ${error.message}`);
+    return res.status(503).json({ available: false, error: 'Could not load categorical EPU series.' });
+  }
+});
+app.get('/api/epu/categories.csv', (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  try {
+    const dbPath = path.join(epuArchiveDir, 'epu_articles.sqlite3');
+    const rawSeries = typeof req.query.series === 'string' ? req.query.series : '';
+    const selectedIds = rawSeries
+      ? rawSeries.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+      : null;
+    const report = readCategoricalEpuReport({ dbPath });
+    const csv = formatCategoricalEpuCsv(report, selectedIds);
+    const suffix = selectedIds && selectedIds.length > 0 && selectedIds.length <= 2
+      ? `_${selectedIds.join('_vs_')}`
+      : '_all_categories';
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', `attachment; filename="zimbabwe_epu${suffix}.csv"`);
+    return res.send(csv);
+  } catch (error) {
+    console.error(`Could not export categorical EPU CSV: ${error.message}`);
+    return res.status(503).send('period,error\n,Could not export categorical EPU CSV\n');
+  }
+});
+app.get('/api/epu/macro-panel', async (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  try {
+    const dbPath = path.join(epuArchiveDir, 'epu_articles.sqlite3');
+    const cachePath = path.join(epuArchiveDir, 'macro_panel_cache.json');
+    const epuCategory = typeof req.query.epu === 'string' && req.query.epu.trim()
+      ? req.query.epu.trim().toLowerCase()
+      : 'political';
+    const outcomeId = typeof req.query.outcome === 'string' && req.query.outcome.trim()
+      ? req.query.outcome.trim().toLowerCase()
+      : 'zwg_per_usd';
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const panel = await readEpuMacroPanel({ dbPath, cachePath, epuCategory, outcomeId, forceRefresh });
+    return res.json(panel);
+  } catch (error) {
+    console.error(`Could not build EPU macro panel: ${error.message}`);
+    return res.status(503).json({ available: false, error: 'Could not load EPU macro panel.' });
+  }
+});
+app.get('/api/epu/macro-panel.csv', async (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  try {
+    const dbPath = path.join(epuArchiveDir, 'epu_articles.sqlite3');
+    const cachePath = path.join(epuArchiveDir, 'macro_panel_cache.json');
+    const rawSeries = typeof req.query.series === 'string' ? req.query.series : '';
+    const epuIds = rawSeries
+      ? rawSeries.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+      : null;
+    const panel = await readEpuMacroPanel({ dbPath, cachePath });
+    const csv = formatEpuMacroPanelCsv(panel, { epuIds, includeAllEpu: !epuIds });
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', 'attachment; filename="zimbabwe_epu_fx_macro_panel.csv"');
+    return res.send(csv);
+  } catch (error) {
+    console.error(`Could not export EPU macro panel CSV: ${error.message}`);
+    return res.status(503).send('period,error\n,Could not export EPU macro panel CSV\n');
+  }
+});
+app.post('/api/epu/econometrics', express.json({ limit: '512kb' }), (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  try {
+    const rows = Array.isArray(req.body?.rows) ? req.body.rows.slice(0, 600) : [];
+    const result = runLeadLagOls(
+      rows,
+      (r) => r?.x,
+      (r) => r?.y
+    );
+    return res.json({ available: true, econometrics: result });
+  } catch (error) {
+    console.error(`Could not compute custom econometrics: ${error.message}`);
+    return res.status(400).json({ available: false, error: 'Invalid series input for OLS regression.' });
+  }
+});
+app.get('/api/epu/custom-template.csv', async (_req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  try {
+    const dbPath = path.join(epuArchiveDir, 'epu_articles.sqlite3');
+    const cachePath = path.join(epuArchiveDir, 'macro_panel_cache.json');
+    const panel = await readEpuMacroPanel({ dbPath, cachePath });
+    const header = 'period,parallel_zwg_per_usd,zimstat_cpi_mom_pct,zse_all_share,rbz_policy_rate_pct';
+    const body = (panel?.monthly || [])
+      .filter((r) => r.is_measured)
+      .map((r) => [
+        r.period,
+        r.macro?.parallel_zwg_per_usd ?? '',
+        r.macro?.zimstat_cpi_mom_pct ?? '',
+        '',
+        ''
+      ].join(','));
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', 'attachment; filename="zimbabwe_research_outcomes_template.csv"');
+    return res.send([header, ...body].join('\n') + '\n');
+  } catch (error) {
+    console.error(`Could not generate custom CSV template: ${error.message}`);
+    return res.status(503).send('period,parallel_zwg_per_usd,zimstat_cpi_mom_pct,zse_all_share,rbz_policy_rate_pct\n');
+  }
+});
+app.get('/api/research/datasets.csv', async (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  const dataset = String(req.query.dataset || '').trim().toLowerCase();
+  const dbPath = path.join(epuArchiveDir, 'epu_articles.sqlite3');
+  const cachePath = path.join(epuArchiveDir, 'macro_panel_cache.json');
+  try {
+    let csv = '';
+    let filename = 'zimbabwe_observatory_dataset.csv';
+
+    if (dataset === 'epu_categories') {
+      const report = readCategoricalEpuReport({ dbPath });
+      csv = formatCategoricalEpuCsv(report, null);
+      filename = 'zimbabwe_epu_all_categories.csv';
+    } else if (dataset === 'epu_macro_panel') {
+      const panel = await readEpuMacroPanel({ dbPath, cachePath });
+      csv = formatEpuMacroPanelCsv(panel, { includeAllEpu: true });
+      filename = 'zimbabwe_epu_fx_macro_panel.csv';
+    } else if (dataset === 'forecasts') {
+      const report = await getForecastReport({ forceRefresh: false });
+      csv = formatForecastsCsv(report);
+      filename = 'zimbabwe_forecasts_summary.csv';
+    } else if (dataset === 'd1_elite_friction') {
+      const report = await getObservableEliteCohesionReport({ forceRefresh: false });
+      csv = formatD1EliteFrictionCsv(report);
+      filename = 'zimbabwe_d1_elite_friction_monthly.csv';
+    } else if (dataset === 'ministry_stress') {
+      const snap = await getPolicyAdminSheetsSnapshot();
+      csv = formatMinistryStressCsv(snap);
+      filename = 'zimbabwe_ministry_policy_stress.csv';
+    } else if (dataset === 'provincial_stress') {
+      const inputs = await gatherLiveModelAndStructuralInputs();
+      const liveModelParams = computeLiveModelParameters(inputs);
+      const prov = computeStructuralProvincialTelemetry({ ...inputs, liveModelParams });
+      csv = formatProvincialStressCsv(prov);
+      filename = 'zimbabwe_provincial_stress.csv';
+    } else {
+      return res.status(400).json({
+        error: 'Unknown dataset. Valid options: epu_categories, epu_macro_panel, forecasts, d1_elite_friction, ministry_stress, provincial_stress.'
+      });
+    }
+
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', `attachment; filename="${filename}"`);
+    return res.send(csv);
+  } catch (error) {
+    console.error(`Could not export research dataset (${dataset}): ${error.message}`);
+    return res.status(503).send('error\nCould not export requested dataset\n');
   }
 });
 app.get('/api/epu-sample/articles', async (req, res) => {
