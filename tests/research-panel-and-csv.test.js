@@ -174,6 +174,8 @@ test('econometric OLS engine computes exact Student-t p-values, slopes, and lead
   assert.equal(ols.df, 6);
   assert.ok(Math.abs(ols.beta - 0.5) < 0.01);
   assert.ok(Math.abs(ols.betaPer10 - 5.0) < 0.1);
+  assert.ok(Number.isFinite(ols.betaPerSd) && ols.betaPerSd > 10);
+  assert.ok(Number.isFinite(ols.betaStd) && ols.betaStd > 0.99);
   assert.ok(ols.rSquared > 0.999);
   assert.ok(ols.pValue < 0.0001);
   assert.equal(ols.smallSampleWarning, true);
@@ -193,6 +195,11 @@ test('econometric OLS engine computes exact Student-t p-values, slopes, and lead
   assert.equal(ll.horizons.length, 5);
   assert.equal(ll.strongestForwardLag.lag, 1, 'Strongest forward horizon should identify lag +1');
   assert.ok(ll.strongestForwardLag.rSquared > 0.95);
+
+  const bi = runLeadLagOls(rows, r => r.x, r => r.y, { lags: [-3, -2, -1, 0, 1, 2, 3] });
+  assert.equal(bi.horizons.length, 7);
+  assert.equal(bi.horizons[0].lag, -3);
+  assert.equal(bi.horizons[6].lag, 3);
 });
 
 test('ZimPriceCheck and ZIMSTAT live HTML parsers extract exact values without inventing missing dates', () => {

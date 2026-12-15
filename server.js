@@ -264,10 +264,16 @@ app.post('/api/epu/econometrics', express.json({ limit: '512kb' }), (req, res) =
   res.set('Access-Control-Allow-Origin', '*');
   try {
     const rows = Array.isArray(req.body?.rows) ? req.body.rows.slice(0, 600) : [];
+    const rawLags = Array.isArray(req.body?.lags) ? req.body.lags : null;
+    const sanitizedLags = rawLags
+      ? [...new Set(rawLags.map(Number).filter((n) => Number.isInteger(n) && n >= -6 && n <= 6))].slice(0, 13)
+      : [-1, 0, 1, 2, 3];
+    const lags = sanitizedLags.length ? sanitizedLags : [-1, 0, 1, 2, 3];
     const result = runLeadLagOls(
       rows,
       (r) => r?.x,
-      (r) => r?.y
+      (r) => r?.y,
+      { lags }
     );
     return res.json({ available: true, econometrics: result });
   } catch (error) {

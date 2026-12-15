@@ -158,6 +158,9 @@ export function runBivariateOls(xs, ys) {
   const alpha = meanY - beta * meanX;
   const pearsonR = sxy / Math.sqrt(sxx * syy);
   const rSquared = pearsonR * pearsonR;
+  const stdX = Math.sqrt(sxx / (n - 1));
+  const stdY = Math.sqrt(syy / (n - 1));
+  const betaPerSd = beta * stdX;
 
   let rss = 0;
   for (const [x, y] of pairs) {
@@ -177,8 +180,13 @@ export function runBivariateOls(xs, ys) {
     alpha: round(alpha, 4),
     beta: round(beta, 5),
     betaPer10: round(beta * 10, 4),
+    betaPerSd: round(betaPerSd, 4),
+    betaStd: round(pearsonR, 4),
+    stdX: round(stdX, 4),
+    stdY: round(stdY, 4),
     stdError: round(stdError, 5),
     stdErrorPer10: round(stdError * 10, 4),
+    stdErrorPerSd: round(stdError * stdX, 4),
     tStat: round(tStat, 3),
     pValue: round(pValue, 4),
     rSquared: round(rSquared, 4),
