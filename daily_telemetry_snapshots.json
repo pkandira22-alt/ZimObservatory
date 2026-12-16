@@ -578,12 +578,12 @@
   },
   {
     "date": "2026-12-16",
-    "phi": 55.99,
-    "markov_crisis_prob": 28.96,
+    "phi": 55.74,
+    "markov_crisis_prob": 29.21,
     "state": "Latent Friction",
-    "social_volume": 882,
+    "social_volume": 971,
     "active_feeds_count": 4,
-    "social_volume_per_feed": 220.5,
+    "social_volume_per_feed": 242.75,
     "engagement_score_proxy": 231,
     "sampled_platforms": [
       "Bluesky",
@@ -593,46 +593,36 @@
     ],
     "telemetry_source": "Node social telemetry (Bluesky, Mastodon, X, YouTube)",
     "calibration_version": "v2_2026_12_07",
-    "updated_at": "2026-12-16T02:12:07.894Z",
-    "hansard_friction": 51.97,
+    "updated_at": "2026-12-16T17:00:49.304Z",
+    "hansard_friction": 51.59,
     "treasury_friction": 51.45,
-    "structural_phi": 15.85,
-    "structural_phi_updated_at": "2026-12-16T02:12:16.951Z",
+    "structural_phi": 15.62,
+    "structural_phi_updated_at": "2026-12-16T17:00:58.514Z",
     "tracked_topics": [
       {
-        "topic": "Chapter 2:09 To Top Page",
-        "category": "Enacted Acts",
-        "friction": 52.7
+        "topic": "Prisons And Correctional Services Bill",
+        "category": "Bill Digests",
+        "friction": 52.75
       },
       {
-        "topic": "Thematic Committtee On Peace And Security",
-        "category": "Enacted Acts",
-        "friction": 50.76
+        "topic": "Private Voluntary Organisations Amendment Bill",
+        "category": "Bill Digests",
+        "friction": 51.34
       },
       {
-        "topic": "Chapter 2:07 To Top Page",
-        "category": "Enacted Acts",
-        "friction": 50.38
+        "topic": "Persons With Disability Bill",
+        "category": "Bill Digests",
+        "friction": 51.27
       },
       {
-        "topic": "Assignment of Functions (Minister of Lands, Agriculture, Fisheries, Water and Rural Development) Notice, 2026",
-        "category": "Fact Sheets",
-        "friction": 50.16
+        "topic": "Judicial Laws Amendment Bill",
+        "category": "Bill Digests",
+        "friction": 49.51
       },
       {
         "topic": "Parliament of Zimbabwe Latest Hansard",
         "category": "Hansards",
         "friction": 48.69
-      },
-      {
-        "topic": "Chapter 14:02 PREVIOUS CHAPTER",
-        "category": "Enacted Acts",
-        "friction": 48.44
-      },
-      {
-        "topic": "Income Tax (Fiscalised Recording of Fuel Transactions) Regulations, 2026",
-        "category": "Fact Sheets",
-        "friction": 48.25
       },
       {
         "topic": "The Nightmare Realities of Leaving Care",
@@ -648,17 +638,27 @@
         "topic": "Zero-Rating vs VAT Exemption: Policy Choices for",
         "category": "Policy Briefs",
         "friction": 46.64
+      },
+      {
+        "topic": "The Future of Burial Space in Zimbabwe – A Growing Land Crisis in",
+        "category": "Policy Briefs",
+        "friction": 46.6
+      },
+      {
+        "topic": "Latest Hansard",
+        "category": "Hansards",
+        "friction": 44.33
       }
     ],
     "macro_volatility_proxy": 15.48,
-    "fsi": 34.98,
+    "fsi": 35.09,
     "warning_level": "Latent Friction",
     "persisted": true,
     "data_mode": "live",
     "data_source": "Node social telemetry (Bluesky, Mastodon, X, YouTube)",
     "granular_regime": "Balanced Institutional Equilibrium",
     "trajectory": "Rapid Degradation",
-    "velocity_delta": -1.83,
-    "stress_severity_index": 0.50803
+    "velocity_delta": -2.08,
+    "stress_severity_index": 0.50628
   }
 ]
