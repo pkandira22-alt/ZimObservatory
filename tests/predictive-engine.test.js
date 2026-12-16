@@ -9,6 +9,7 @@ import {
   parseGdeltZimbabweDailyCsv,
   buildGdeltUnrestForecastTarget,
   buildEpuMonthlyForecastTarget,
+  buildZwgMacroForecastTargets,
   alignExogenousAnnualFeatures,
 } from '../src/lib/predictive-engine.js';
 import {
@@ -269,4 +270,88 @@ test('buildEpuMonthlyForecastTarget validates monthly BBD-inspired EPU series an
   assert.ok(Number.isFinite(target.elevatedProbability));
   assert.ok(Number.isFinite(target.backtest.walkforwardBrierScore));
 });
+
+test('buildZwgMacroForecastTargets produces walk-forward ARX forecasts for ZWG/USD and ZWG MoM % with conformal intervals and handles short history gracefully', () => {
+  // 1. Short history returns honest collecting_history status
+  const [shortUsd, shortMom] = buildZwgMacroForecastTargets({
+    epuMacroPanel: {
+      monthly: [
+        { period: '2026-10', is_measured: true, epu_indices: { overall: 100 }, macro: { zwg_per_usd: 26.2, zwg_mom_pct: 0.4 } },
+        { period: '2026-11', is_measured: true, epu_indices: { overall: 110 }, macro: { zwg_per_usd: 26.5, zwg_mom_pct: 1.1 } },
+      ]
+    }
+  });
+  assert.equal(shortUsd.id, 'zwg_usd');
+  assert.equal(shortUsd.status, 'collecting_history');
+  assert.equal(shortMom.id, 'zwg_mom');
+  assert.equal(shortMom.status, 'collecting_history');
+
+  // 2. Full 30-month panel with lagged EPU + D1 signal driving ZWG MoM %
+  const monthly = [];
+  const d1Series = [];
+  let yr = 2024;
+  let mo = 7;
+  let zwg = 14.0;
+  let prevZwg = null;
+  for (let i = 0; i < 30; i++) {
+    const period = `${yr}-${String(mo).padStart(2, '0')}`;
+    const polEpu = 90 + 35 * Math.sin(i * 0.8);
+    const fxEpu = 95 + 25 * Math.cos(i * 0.6);
+    const d1 = 3.0 + 1.5 * Math.sin(i * 0.5);
+    const prevPol = i > 0 ? (90 + 35 * Math.sin((i - 1) * 0.8)) : polEpu;
+    // Lagged relationship: higher prior-month political uncertainty -> higher ZWG MoM %
+    const momPct = i === 0 ? null : +((prevPol - 90) * 0.04 + ((i % 2 === 0) ? 0.5 : -0.3)).toFixed(3);
+    if (momPct !== null && prevZwg !== null) {
+      zwg = +(prevZwg * (1 + momPct / 100)).toFixed(4);
+    }
+    prevZwg = zwg;
+    monthly.push({
+      period,
+      is_measured: true,
+      epu_indices: {
+        overall: +(0.5 * polEpu + 0.5 * fxEpu).toFixed(2),
+        political: +polEpu.toFixed(2),
+        exchange_rate: +fxEpu.toFixed(2),
+        monetary: 100 + (i % 5) * 4,
+      },
+      macro: {
+        zwg_per_usd: zwg,
+        zwg_mom_pct: momPct,
+        gold_usd_oz: 2500 + i * 35,
+        brent_usd_bbl: 78 + Math.sin(i * 0.4) * 5,
+        zar_per_usd: 18.0 + Math.cos(i * 0.3) * 0.4,
+      }
+    });
+    d1Series.push({ period, friction_rate_per_1000: +d1.toFixed(2), factional_rate_per_1000: +(d1 * 0.6).toFixed(2) });
+    mo++;
+    if (mo > 12) {
+      mo = 1;
+      yr++;
+    }
+  }
+
+  const [usdTarget, momTarget] = buildZwgMacroForecastTargets({
+    epuMacroPanel: { monthly },
+    eliteReport: { monthlyEliteFriction: { series: d1Series } }
+  });
+
+  assert.equal(usdTarget.id, 'zwg_usd');
+  assert.equal(usdTarget.observedMonths, 30);
+  assert.equal(usdTarget.forecast.period, '2027-01');
+  assert.equal(usdTarget.forecast.interval80.length, 2);
+  assert.ok(usdTarget.forecast.interval80[0] >= 1);
+  assert.ok(usdTarget.exogenousPredictors.includes('lagged_political_epu'));
+  assert.ok(usdTarget.exogenousPredictors.includes('lagged_d1_elite_friction'));
+  assert.ok(Number.isFinite(usdTarget.backtest.holdoutMAE));
+  assert.ok(Number.isFinite(usdTarget.backtest.naiveHoldoutMAE));
+
+  assert.equal(momTarget.id, 'zwg_mom');
+  assert.equal(momTarget.observedMonths, 29);
+  assert.equal(momTarget.forecast.period, '2027-01');
+  assert.equal(momTarget.forecast.interval80.length, 2);
+  assert.ok(Number.isFinite(momTarget.spikeProbability));
+  assert.ok(Number.isFinite(momTarget.backtest.walkforwardBrierScore));
+  assert.ok(Number.isFinite(momTarget.backtest.holdoutMAE));
+});
+
 

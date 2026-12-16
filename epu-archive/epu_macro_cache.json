@@ -1,7 +1,73 @@
 {
-  "cachedAtMs": 1797334525451,
-  "fetchedAt": "2026-12-15T11:35:25.451Z",
+  "cachedAtMs": 1797454617907,
+  "fetchedAt": "2026-12-16T20:56:57.907Z",
   "macroByPeriod": {
+    "2024-06": {
+      "zwg_per_usd": null,
+      "zar_per_usd": null,
+      "gold_usd_oz": 2339.6,
+      "platinum_usd_oz": 1001.9,
+      "brent_usd_bbl": 86.41,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": null,
+      "fxSource": null
+    },
+    "2024-07": {
+      "zwg_per_usd": 14.0636,
+      "zar_per_usd": 17.9939,
+      "gold_usd_oz": 2426.5,
+      "platinum_usd_oz": 982.2,
+      "brent_usd_bbl": 80.72,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2024-07-15",
+      "fxSource": "currency-api"
+    },
+    "2024-08": {
+      "zwg_per_usd": 13.7637,
+      "zar_per_usd": 18.0943,
+      "gold_usd_oz": 2527.6,
+      "platinum_usd_oz": 927.8,
+      "brent_usd_bbl": 78.8,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2024-08-15",
+      "fxSource": "currency-api"
+    },
+    "2024-09": {
+      "zwg_per_usd": 14.0901,
+      "zar_per_usd": 17.7576,
+      "gold_usd_oz": null,
+      "platinum_usd_oz": null,
+      "brent_usd_bbl": null,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2024-09-15",
+      "fxSource": "currency-api"
+    },
+    "2024-10": {
+      "zwg_per_usd": 26.6723,
+      "zar_per_usd": 17.558,
+      "gold_usd_oz": 2749.3,
+      "platinum_usd_oz": 991.6,
+      "brent_usd_bbl": 73.16,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2024-10-15",
+      "fxSource": "currency-api"
+    },
+    "2024-11": {
+      "zwg_per_usd": 25.2748,
+      "zar_per_usd": 18.301,
+      "gold_usd_oz": 2657,
+      "platinum_usd_oz": 949.5,
+      "brent_usd_bbl": 72.94,
+      "parallel_zwg_per_usd": null,
+      "zimstat_cpi_mom_pct": null,
+      "observedDate": "2024-11-15",
+      "fxSource": "currency-api"
+    },
     "2024-12": {
       "zwg_per_usd": 25.4749,
       "zar_per_usd": 17.867,
@@ -267,14 +333,14 @@
       "fxSource": "currency-api"
     },
     "2026-12": {
-      "zwg_per_usd": 26.5227,
-      "zar_per_usd": 17.6118,
-      "gold_usd_oz": 3717.9,
-      "platinum_usd_oz": 1287.2,
-      "brent_usd_bbl": 82.59,
+      "zwg_per_usd": 26.4134,
+      "zar_per_usd": 17.6219,
+      "gold_usd_oz": 3668.6,
+      "platinum_usd_oz": 1278.5,
+      "brent_usd_bbl": 84.99,
       "parallel_zwg_per_usd": 31.5,
       "zimstat_cpi_mom_pct": null,
-      "observedDate": "2026-12-15",
+      "observedDate": "2026-12-16",
       "fxSource": "open.er-api.com"
     }
   }

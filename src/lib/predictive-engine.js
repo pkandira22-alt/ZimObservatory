@@ -222,8 +222,8 @@ export function predictUnivariateSeries(history, method, horizon = 1) {
     const med = sorted[Math.floor(n / 2)];
     const devs = sorted.map(v => Math.abs(v - med)).sort((a, b) => a - b);
     const mad = Math.max(devs[Math.floor(n / 2)] * 1.4826, 1.0);
-    let s = history[0];
-    for (let i = 1; i < n; i++) {
+    let s = med;
+    for (let i = 0; i < n; i++) {
       const r = history[i] - s;
       const clipped = Math.max(-1.5 * mad, Math.min(1.5 * mad, r));
       s += 0.35 * clipped;
@@ -1047,3 +1047,313 @@ export function buildEpuMonthlyForecastTarget(epuPayload) {
       : `Evaluated across ${validRows.length} measured monthly KUVHURA EPU observations; no candidate beat persistence on holdout so latest reading is shown as reference baseline.`
   };
 }
+
+function incrementYearMonth(period) {
+  const [yrStr, moStr] = String(period || '').split('-');
+  let nextYr = Number(yrStr);
+  let nextMo = Number(moStr) + 1;
+  if (!Number.isFinite(nextYr) || !Number.isFinite(nextMo)) return null;
+  if (nextMo > 12) {
+    nextMo = 1;
+    nextYr += 1;
+  }
+  return `${nextYr}-${String(nextMo).padStart(2, '0')}`;
+}
+
+/**
+ * Build leak-free walk-forward ARX-Ridge out-of-sample forecast targets for
+ * Official ZWG/USD exchange rate and Official ZWG Monthly % Change (1-month ahead),
+ * driven by strictly lagged 7-Category EPU channels, D1 Observable Elite Friction,
+ * and global commodity/regional FX benchmarks (Gold, Brent, ZAR/USD).
+ */
+export function buildZwgMacroForecastTargets({ epuMacroPanel = null, eliteReport = null } = {}) {
+  const monthly = Array.isArray(epuMacroPanel?.monthly) ? epuMacroPanel.monthly : [];
+  const measuredRows = monthly
+    .filter(r => r && r.is_measured && typeof r.period === 'string' && /^\d{4}-\d{2}$/.test(r.period))
+    .sort((a, b) => a.period.localeCompare(b.period));
+
+  const d1Map = new Map();
+  for (const row of eliteReport?.monthlyEliteFriction?.series || []) {
+    if (row?.period && Number.isFinite(Number(row.friction_rate_per_1000))) {
+      d1Map.set(row.period, {
+        friction: Number(row.friction_rate_per_1000),
+        factional: Number.isFinite(Number(row.factional_rate_per_1000)) ? Number(row.factional_rate_per_1000) : 0
+      });
+    }
+  }
+
+  const toFiniteNum = (v) => (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))) ? Number(v) : null;
+
+  // Strictly causal carry-forward helpers (only past/current values at origin t — zero future peeking)
+  const buildCausalFeatureSeries = (rows, mode) => {
+    let lastOverall = 100;
+    let lastPolitical = 100;
+    let lastFxEpu = 100;
+    let lastMonetary = 100;
+    let lastD1 = 0;
+    let lastGold = null;
+    let lastBrent = null;
+    let lastZar = null;
+    let prevZwg = null;
+    let prevGold = null;
+    let prevBrent = null;
+    let prevZar = null;
+
+    return rows.map((row) => {
+      const idx = row.epu_indices || {};
+      const m = row.macro || {};
+
+      const overall = toFiniteNum(idx.overall) ?? lastOverall;
+      const political = toFiniteNum(idx.political) ?? lastPolitical;
+      const fxEpu = toFiniteNum(idx.exchange_rate) ?? lastFxEpu;
+      const monetary = toFiniteNum(idx.monetary) ?? lastMonetary;
+      const d1Entry = d1Map.get(row.period);
+      const d1Friction = d1Entry ? d1Entry.friction : lastD1;
+
+      const rawGold = toFiniteNum(m.gold_usd_oz);
+      const rawBrent = toFiniteNum(m.brent_usd_bbl);
+      const rawZar = toFiniteNum(m.zar_per_usd);
+      const rawZwg = toFiniteNum(m.zwg_per_usd);
+      const rawZwgMom = toFiniteNum(m.zwg_mom_pct);
+
+      const gold = rawGold !== null && rawGold > 0 ? rawGold : lastGold;
+      const brent = rawBrent !== null && rawBrent > 0 ? rawBrent : lastBrent;
+      const zar = rawZar !== null && rawZar > 0 ? rawZar : lastZar;
+      const zwg = rawZwg !== null && rawZwg > 0 ? rawZwg : prevZwg;
+
+      const zwgMom = rawZwgMom !== null
+        ? rawZwgMom
+        : (zwg !== null && prevZwg !== null && prevZwg > 0 ? ((zwg - prevZwg) / prevZwg) * 100 : 0);
+      const goldMom = (gold !== null && prevGold !== null && prevGold > 0) ? ((gold - prevGold) / prevGold) * 100 : 0;
+      const brentMom = (brent !== null && prevBrent !== null && prevBrent > 0) ? ((brent - prevBrent) / prevBrent) * 100 : 0;
+      const zarMom = (zar !== null && prevZar !== null && prevZar > 0) ? ((zar - prevZar) / prevZar) * 100 : 0;
+
+      lastOverall = overall;
+      lastPolitical = political;
+      lastFxEpu = fxEpu;
+      lastMonetary = monetary;
+      lastD1 = d1Friction;
+      prevGold = gold ?? prevGold;
+      prevBrent = brent ?? prevBrent;
+      prevZar = zar ?? prevZar;
+      lastGold = gold ?? lastGold;
+      lastBrent = brent ?? lastBrent;
+      lastZar = zar ?? lastZar;
+      prevZwg = zwg ?? prevZwg;
+
+      if (mode === 'mom') {
+        return [
+          overall,
+          political,
+          fxEpu,
+          monetary,
+          d1Friction,
+          goldMom,
+          brentMom,
+          zarMom
+        ];
+      }
+      return [
+        overall,
+        political,
+        fxEpu,
+        monetary,
+        d1Friction,
+        Math.log(Math.max(1, gold ?? 2400)),
+        Math.log(Math.max(1, brent ?? 75)),
+        zar ?? 18,
+        zwgMom
+      ];
+    });
+  };
+
+  // --- Target 1: Official ZWG / USD Exchange Rate (1-month ahead) ---
+  const zwgRows = measuredRows.filter(r => {
+    const v = toFiniteNum(r.macro?.zwg_per_usd);
+    return v !== null && v > 0;
+  });
+  const requiredMonths = 16;
+  let zwgUsdTarget;
+  if (zwgRows.length < requiredMonths) {
+    const latest = zwgRows.length ? zwgRows[zwgRows.length - 1] : null;
+    zwgUsdTarget = {
+      id: 'zwg_usd',
+      label: 'Official ZWG / USD Exchange Rate (ARX-Ridge, 1-month)',
+      unit: 'ZWG per 1 USD',
+      source: 'Currency API / RBZ Official ZWG + KUVHURA 7-Category EPU, D1 Elite Friction & Commodities',
+      sourceUrl: '/api/epu-macro-panel',
+      observedMonths: zwgRows.length,
+      requiredMonths,
+      latestObserved: latest ? { period: latest.period, value: Number(latest.macro.zwg_per_usd) } : null,
+      status: 'collecting_history',
+      reason: `Official ZWG/USD panel has ${zwgRows.length}/${requiredMonths} measured monthly observations; accumulating before walk-forward ARX holdout validation.`
+    };
+  } else {
+    const values = zwgRows.map(r => Number(r.macro.zwg_per_usd));
+    const featureRows = buildCausalFeatureSeries(zwgRows, 'level');
+    const minTrain = Math.min(12, Math.max(8, Math.floor(values.length * 0.4)));
+    const holdoutCount = Math.min(10, Math.max(3, Math.floor((values.length - minTrain - 1) / 2)));
+    const trainPrefix = [...values.slice(0, minTrain)].sort((a, b) => a - b);
+    const stressThreshold = trainPrefix[Math.floor(trainPrefix.length * 0.75)] ?? values[minTrain - 1];
+
+    const backtest = runAdvancedRollingBacktest({
+      values,
+      featureRows,
+      methods: [
+        'last_value',
+        'mean_5',
+        'drift_5',
+        'damped_holt',
+        'ar1_ridge',
+        'huber_ewma',
+        'arx_ridge',
+        'arx_ridge_tight',
+        'log_arx_ridge',
+        'ensemble_top2'
+      ],
+      horizon: 1,
+      minTrain,
+      holdoutCount,
+      eventThreshold: stressThreshold
+    });
+
+    const latest = zwgRows[zwgRows.length - 1];
+    const nextPeriod = incrementYearMonth(latest.period);
+    const skillPassed = backtest.status === 'skill_over_naive' && backtest.holdoutForecasts >= 5;
+    const forecast = buildPointAndIntervalForecast({
+      values,
+      featureRows,
+      backtest,
+      horizon: 1,
+      nextPeriod,
+      minFloor: 1
+    });
+
+    zwgUsdTarget = {
+      id: 'zwg_usd',
+      label: 'Official ZWG / USD Exchange Rate (ARX-Ridge, 1-month)',
+      unit: 'ZWG per 1 USD',
+      source: 'Currency API / RBZ Official ZWG + KUVHURA 7-Category EPU, D1 Elite Friction & Commodities',
+      sourceUrl: '/api/epu-macro-panel',
+      observedMonths: zwgRows.length,
+      observedThrough: latest.period,
+      latestObserved: {
+        period: latest.period,
+        value: Number(latest.macro.zwg_per_usd)
+      },
+      exogenousPredictors: [
+        'lagged_overall_epu',
+        'lagged_political_epu',
+        'lagged_fx_epu',
+        'lagged_monetary_epu',
+        'lagged_d1_elite_friction',
+        'log_gold_usd_oz',
+        'log_brent_usd_bbl',
+        'zar_per_usd',
+        'lagged_zwg_mom_pct'
+      ],
+      backtest,
+      status: skillPassed ? 'validated_candidate' : 'baseline_only',
+      forecast,
+      reason: skillPassed
+        ? `Out-of-sample walk-forward backtest across ${zwgRows.length} official ZWG/USD months (${backtest.holdoutForecasts} holdout months): ${backtest.selectedMethod} beat persistence by ${(backtest.skillVsNaive * 100).toFixed(1)}% MAE (80% interval coverage ${(backtest.empiricalCoverage80 * 100).toFixed(0)}%, direction ${(backtest.directionalAccuracy * 100).toFixed(0)}%).`
+        : `Evaluated across ${zwgRows.length} official ZWG/USD months with lagged 7-Category EPU, D1 Elite Friction & commodity predictors; no candidate beat random-walk persistence on holdout, so latest rate is shown as reference baseline.`
+    };
+  }
+
+  // --- Target 2: Official ZWG Monthly % Change (1-month ahead) ---
+  const momRows = measuredRows.filter(r => toFiniteNum(r.macro?.zwg_mom_pct) !== null);
+  let zwgMomTarget;
+  if (momRows.length < requiredMonths) {
+    const latest = momRows.length ? momRows[momRows.length - 1] : null;
+    zwgMomTarget = {
+      id: 'zwg_mom',
+      label: 'Official ZWG Monthly % Change (ARX-Ridge, 1-month)',
+      unit: '% MoM (+ = depreciation)',
+      source: 'Derived Official ZWG/USD MoM % + KUVHURA 7-Category EPU, D1 Elite Friction & Commodities',
+      sourceUrl: '/api/epu-macro-panel',
+      observedMonths: momRows.length,
+      requiredMonths,
+      latestObserved: latest ? { period: latest.period, value: Number(latest.macro.zwg_mom_pct) } : null,
+      status: 'collecting_history',
+      reason: `Official ZWG MoM % panel has ${momRows.length}/${requiredMonths} measured monthly observations; accumulating before walk-forward ARX holdout validation.`
+    };
+  } else {
+    const values = momRows.map(r => Number(r.macro.zwg_mom_pct));
+    const featureRows = buildCausalFeatureSeries(momRows, 'mom');
+    const minTrain = Math.min(12, Math.max(8, Math.floor(values.length * 0.4)));
+    const holdoutCount = Math.min(10, Math.max(3, Math.floor((values.length - minTrain - 1) / 2)));
+    const depreciationThreshold = 2.0; // >= +2.0% monthly ZWG depreciation stress event
+
+    const backtest = runAdvancedRollingBacktest({
+      values,
+      featureRows,
+      methods: [
+        'last_value',
+        'mean_5',
+        'median_5',
+        'ewma_7',
+        'damped_holt',
+        'ar1_ridge',
+        'huber_ewma',
+        'arx_ridge',
+        'arx_ridge_tight',
+        'ensemble_top2'
+      ],
+      horizon: 1,
+      minTrain,
+      holdoutCount,
+      eventThreshold: depreciationThreshold
+    });
+
+    const latest = momRows[momRows.length - 1];
+    const nextPeriod = incrementYearMonth(latest.period);
+    const skillPassed = backtest.status === 'skill_over_naive' && backtest.holdoutForecasts >= 5;
+    const forecast = buildPointAndIntervalForecast({
+      values,
+      featureRows,
+      backtest,
+      horizon: 1,
+      nextPeriod,
+      minFloor: null
+    });
+
+    const scale = Math.max(backtest.conformalRadius80 || 1.5, 0.5);
+    const spikeProbability = +(1 / (1 + Math.exp(-(forecast.value - depreciationThreshold) / scale))).toFixed(4);
+
+    zwgMomTarget = {
+      id: 'zwg_mom',
+      label: 'Official ZWG Monthly % Change (ARX-Ridge, 1-month)',
+      unit: '% MoM (+ = depreciation)',
+      source: 'Derived Official ZWG/USD MoM % + KUVHURA 7-Category EPU, D1 Elite Friction & Commodities',
+      sourceUrl: '/api/epu-macro-panel',
+      observedMonths: momRows.length,
+      observedThrough: latest.period,
+      latestObserved: {
+        period: latest.period,
+        value: Number(latest.macro.zwg_mom_pct)
+      },
+      exogenousPredictors: [
+        'lagged_overall_epu',
+        'lagged_political_epu',
+        'lagged_fx_epu',
+        'lagged_monetary_epu',
+        'lagged_d1_elite_friction',
+        'gold_mom_pct',
+        'brent_mom_pct',
+        'zar_mom_pct'
+      ],
+      spikeThreshold: depreciationThreshold,
+      spikeProbability,
+      backtest,
+      status: skillPassed ? 'validated_candidate' : 'baseline_only',
+      forecast,
+      reason: skillPassed
+        ? `Out-of-sample walk-forward backtest across ${momRows.length} monthly ZWG % change observations (${backtest.holdoutForecasts} holdout months): ${backtest.selectedMethod} beat persistence by ${(backtest.skillVsNaive * 100).toFixed(1)}% MAE (80% interval coverage ${(backtest.empiricalCoverage80 * 100).toFixed(0)}%, depreciation Brier ${backtest.walkforwardBrierScore}).`
+        : `Evaluated across ${momRows.length} monthly ZWG % change observations with lagged 7-Category EPU, D1 Elite Friction & commodity returns; no candidate beat persistence on holdout, so latest change is shown as reference baseline.`
+    };
+  }
+
+  return [zwgUsdTarget, zwgMomTarget];
+}
+

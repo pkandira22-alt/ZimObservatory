@@ -115,6 +115,7 @@ import {
   fetchZimbabweMacroExogenousMaps,
   buildGdeltUnrestForecastTarget,
   buildEpuMonthlyForecastTarget,
+  buildZwgMacroForecastTargets,
 } from './src/lib/predictive-engine.js';
 import {
   loadForecastCalibrationLedger,
@@ -10484,17 +10485,23 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
       });
     }
   }
-  if (epu && (epu.available || typeof epu.latestIndex === 'number' || typeof epu.sample_index === 'number')) {
-    const epuVal = fmtNum(epu.latestIndex ?? epu.sample_index ?? epu.index, 2);
+  const epuRawSeries = Array.isArray(epu?.series) ? epu.series : [];
+  const epuLastMeasured = [...epuRawSeries].reverse().find(r => r && typeof r.epu_value === 'number' && Number.isFinite(r.epu_value)) || null;
+  if (epu && (epu.available || epuLastMeasured || typeof epu.latestIndex === 'number' || typeof epu.sample_index === 'number')) {
+    const epuVal = fmtNum(
+      epuLastMeasured?.epu_value ?? epu.latestIndex ?? epu.sample_index ?? epu.index,
+      2
+    );
+    const epuPeriodLabel = epuLastMeasured?.period || epu.period || epu.latestMonth || 'live sample';
     coreModelRows.push({
       pillar: 'Pillar III · KUVHURA EPU Estimate',
       code: 'EPU_t',
-      label: 'Zimbabwe BBD Economic Policy Uncertainty Index',
+      label: 'Zimbabwe BBD-Inspired Economic Policy Uncertainty Index',
       value: epuVal,
       unit: 'Index (Base 100)',
       lineage: 'Proxy / Estimate',
-      status: epu.regime || epu.status || 'active',
-      drivers: `BBD standardized news-frequency index (${epu.period || epu.latestMonth || 'live sample'})`,
+      status: epuLastMeasured?.regime || epu.regime || epu.status || 'active',
+      drivers: `Outlet-standardized BBD-inspired news index (active calibration window; ${epuPeriodLabel})`,
     });
   }
 
@@ -10605,22 +10612,31 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
     : [];
 
   const paDiagnostics = Array.isArray(policyAdmin?.diagnostics) ? policyAdmin.diagnostics : [];
-  const ministryRows = paDiagnostics.map(d => ({
-    ministry: d.ministry || 'Cross-Ministry / Unspecified',
-    cluster: d.sector_cluster || d.cluster || 'General',
-    indicator: d.indicator || d.indicator_name || 'Policy Directive Count',
-    value: typeof d.value === 'number' && Number.isFinite(d.value) ? d.value : null,
-    unit: d.unit || 'signals',
-    zScore: fmtNum(d.z_score, 2),
-    anomalyFlag: Boolean(d.anomaly_flag),
-    missingDataFlag: Boolean(d.missing_data_flag),
-    status: d.missing_data_flag ? 'unreported_blind_spot' : (d.anomaly_flag ? 'statistical_surge' : (d.status || 'observed')),
-    lineage: d.missing_data_flag
-      ? 'Reporting Blind Spot (Null Preserved)'
-      : (d.lineage || 'Proxy / Estimate'),
-    period: d.period || updated.slice(0, 7),
-    source: d.source_title || d.source || 'Veritas / Policy RSS Network',
-  }));
+  const ministryRows = paDiagnostics
+    .filter(d => {
+      if (!d) return false;
+      // Exclude aggregate composite friction-score rows (score_0_100) from the ministry signal-count table
+      const unitStr = String(d.unit || '').toLowerCase();
+      const indStr = String(d.indicator || d.indicator_name || '');
+      if (unitStr === 'score_0_100' && /cross-ministry.*friction/i.test(indStr)) return false;
+      return true;
+    })
+    .map(d => ({
+      ministry: d.ministry || 'Cross-Ministry / Unspecified',
+      cluster: d.sector_cluster || d.cluster || 'General',
+      indicator: d.indicator || d.indicator_name || 'Policy Directive Count',
+      value: typeof d.value === 'number' && Number.isFinite(d.value) ? d.value : null,
+      unit: d.unit || 'signals',
+      zScore: fmtNum(d.z_score, 2),
+      anomalyFlag: Boolean(d.anomaly_flag),
+      missingDataFlag: Boolean(d.missing_data_flag),
+      status: d.missing_data_flag ? 'unreported_blind_spot' : (d.anomaly_flag ? 'statistical_surge' : (d.status || 'observed')),
+      lineage: d.missing_data_flag
+        ? 'Reporting Blind Spot (Null Preserved)'
+        : (d.lineage || 'Proxy / Estimate'),
+      period: d.period || updated.slice(0, 7),
+      source: d.source_title || d.source || 'Veritas / Policy RSS Network',
+    }));
 
   const blindSpots = ministryRows.filter(m => m.missingDataFlag);
 
@@ -12205,7 +12221,8 @@ function generateExportPdfBuffer(briefing) {
             [62, 52, 62, 100, 82, 54, pageWidth - 412]
           );
           doc.moveDown(0.45);
-          if (Array.isArray(section.epuChannels) && section.epuChannels.some(c => c.score !== null)) {
+          const hasCanonical7CatEpu = Array.isArray(section.epuMacroCategorySummary) && section.epuMacroCategorySummary.length > 0;
+          if (!hasCanonical7CatEpu && Array.isArray(section.epuChannels) && section.epuChannels.some(c => c.score !== null)) {
             ensureSpace(80);
             doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(9.8).text(`BBD Categorical Policy Uncertainty Channels (${section.epuMeta?.latestCategoricalPeriod || section.epuMeta?.latestPeriod || 'Latest'})`, { width: pageWidth });
             doc.moveDown(0.2);
@@ -12225,8 +12242,10 @@ function generateExportPdfBuffer(briefing) {
         }
 
         if (Array.isArray(section.epuMacroCategorySummary) && section.epuMacroCategorySummary.length > 0) {
-          ensureSpace(105);
-          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.2).text('7-Category Policy Uncertainty Index & Realized Macroeconomic Outcomes', { width: pageWidth });
+          ensureSpace(120);
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.2).text('7-Category Policy Uncertainty Index (88-Month Archive) & Realized Macro Outcomes', { width: pageWidth });
+          doc.moveDown(0.15);
+          doc.fillColor('#475569').font('Helvetica-Oblique').fontSize(8.1).text('Baseline Note: The 12-month headline BBD-inspired series above is outlet-variance-standardized to its active calibration window, whereas the 7-Category breakdown below normalizes raw monthly matched-article share across the full 88-month SQLite press archive (88-month mean = 100).', { width: pageWidth, lineGap: 1.5 });
           doc.moveDown(0.2);
           drawPdfTable(
             ['EPU Category', 'Period', 'Index (Mean=100)', 'MoM Δ', 'Articles'],
@@ -12778,7 +12797,8 @@ async function generateExportDocxBuffer(briefing) {
             section.epuSeriesRows.slice(-12).map(e => [e.period, e.epuValue ?? 'N/A', e.epu3mMa ?? 'N/A', e.regime, e.alertFlag, e.sampleDepth ?? 'N/A', e.periodStatus])
           )
         );
-        if (Array.isArray(section.epuChannels) && section.epuChannels.some(c => c.score !== null)) {
+        const hasCanonical7CatEpu = Array.isArray(section.epuMacroCategorySummary) && section.epuMacroCategorySummary.length > 0;
+        if (!hasCanonical7CatEpu && Array.isArray(section.epuChannels) && section.epuChannels.some(c => c.score !== null)) {
           children.push(new DocxParagraph({ text: `BBD Categorical Policy Uncertainty Channels (${section.epuMeta?.latestCategoricalPeriod || section.epuMeta?.latestPeriod || 'Latest'})`, heading: DocxHeadingLevel.HEADING_3 }));
           children.push(
             makeTable(
@@ -12795,7 +12815,16 @@ async function generateExportDocxBuffer(briefing) {
         }
       }
       if (Array.isArray(section.epuMacroCategorySummary) && section.epuMacroCategorySummary.length > 0) {
-        children.push(new DocxParagraph({ text: '7-Category Policy Uncertainty Index & Realized Macroeconomic Outcomes', heading: DocxHeadingLevel.HEADING_2 }));
+        children.push(new DocxParagraph({ text: '7-Category Policy Uncertainty Index (88-Month Archive) & Realized Macroeconomic Outcomes', heading: DocxHeadingLevel.HEADING_2 }));
+        children.push(new DocxParagraph({
+          children: [new DocxTextRun({
+            text: 'Baseline Note: The 12-month headline BBD-inspired series above is outlet-variance-standardized to its active calibration window, whereas the 7-Category breakdown below normalizes raw monthly matched-article share across the full 88-month SQLite press archive (88-month mean = 100).',
+            italics: true,
+            size: 18,
+            color: '475569',
+          })],
+          spacing: { after: 120 },
+        }));
         children.push(
           makeTable(
             ['EPU Category', 'Period', 'Index (Mean=100)', 'MoM Δ', 'Articles'],
@@ -14332,12 +14361,13 @@ async function getAcledZimbabweEventsArchive({ forceRefresh = false, lookbackDay
 }
 
 async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetch = 10 } = {}) {
+  await hydratePersistedTimelineOnce().catch(() => {});
   const now = new Date();
   const nowYear = now.getUTCFullYear();
   const targets = [];
 
-  // Fetch exogenous macro predictors + GDELT 120-day daily CAMEO events + ACLED (when configured) + KUVHURA monthly EPU archive concurrently
-  const [exogMaps, gdeltSync, epuPayload, acledSync] = await Promise.all([
+  // Fetch exogenous macro predictors + GDELT 120-day daily CAMEO events + ACLED (when configured) + KUVHURA monthly EPU archive + 7-Category EPU/Macro panel concurrently
+  const [exogMaps, gdeltSync, epuPayload, acledSync, epuMacroPanel] = await Promise.all([
     fetchZimbabweMacroExogenousMaps(nowYear).catch(() => ({})),
     getGdeltZimbabweEventsArchive({ forceRefresh: forceGdeltRefresh, maxFetchPerCall: maxGdeltFetch, targetDays: 120 }).catch(() => ({ series: [], fetchedCount: 0, fetchErrors: [], latestDate: null })),
     (epuService ? epuService.read({ maxWaitMs: 5000 }).catch(() => null) : Promise.resolve(null))
@@ -14350,7 +14380,12 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
       series: [],
       observedDays: 0,
       latestDate: null
-    }))
+    })),
+    readEpuMacroPanel({
+      dbPath: path.join(epuArchiveDir, 'epu_articles.sqlite3'),
+      cachePath: path.join(epuArchiveDir, 'epu_macro_cache.json'),
+      forceRefresh: false,
+    }).catch(() => null)
   ]);
 
   const realizedMaps = {
@@ -14361,6 +14396,8 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
     acled_protests: new Map(),
     epu: new Map(),
     d1_elite_friction: new Map(),
+    zwg_usd: new Map(),
+    zwg_mom: new Map(),
     protests: new Map(),
     phi: new Map()
   };
@@ -14372,6 +14409,15 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
   for (const row of eliteReport?.monthlyEliteFriction?.series || []) {
     if (row?.period && Number.isFinite(Number(row.friction_rate_per_1000))) {
       realizedMaps.d1_elite_friction.set(row.period, Number(row.friction_rate_per_1000));
+    }
+  }
+  for (const row of epuMacroPanel?.monthly || []) {
+    if (!row?.is_measured || !row?.period) continue;
+    if (row.macro?.zwg_per_usd !== null && row.macro?.zwg_per_usd !== undefined && Number.isFinite(Number(row.macro.zwg_per_usd))) {
+      realizedMaps.zwg_usd.set(row.period, Number(row.macro.zwg_per_usd));
+    }
+    if (row.macro?.zwg_mom_pct !== null && row.macro?.zwg_mom_pct !== undefined && Number.isFinite(Number(row.macro.zwg_mom_pct))) {
+      realizedMaps.zwg_mom.set(row.period, Number(row.macro.zwg_mom_pct));
     }
   }
 
@@ -14668,9 +14714,53 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
     targets.push(eliteReport.forecastTarget);
   }
 
-  const buildLiveDailyTarget = (id, label, unit, extractValue, sourceLabel) => {
+  // Official ZWG/USD & ZWG MoM % Exchange-Rate Walk-Forward ARX-Ridge Targets (lagged 7-Cat EPU, D1 Friction & Commodities)
+  const zwgMacroTargets = buildZwgMacroForecastTargets({ epuMacroPanel, eliteReport });
+  targets.push(...zwgMacroTargets);
+
+  // Strictly causal lookup helpers for daily multivariate exogenous features (no future peeking)
+  const gdeltSorted = [...(gdeltSync.series || [])]
+    .filter(r => r && typeof r.date === 'string' && Number.isFinite(Number(r.unrest_composite)))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const lookupCausalGdelt = (dateStr) => {
+    let found = null;
+    for (const row of gdeltSorted) {
+      if (row.date <= dateStr) found = row;
+      else break;
+    }
+    return found;
+  };
+  const epuSorted = [...(epuPayload?.series || [])]
+    .filter(r => r && typeof r.period === 'string' && Number.isFinite(Number(r.epu_value)))
+    .sort((a, b) => a.period.localeCompare(b.period));
+  const lookupCausalEpu = (dateStr) => {
+    const ym = String(dateStr || '').slice(0, 7);
+    let val = 100;
+    for (const row of epuSorted) {
+      if (row.period <= ym) val = Number(row.epu_value);
+      else break;
+    }
+    return val;
+  };
+  const d1Sorted = [...(eliteReport?.monthlyEliteFriction?.series || [])]
+    .filter(r => r && typeof r.period === 'string' && Number.isFinite(Number(r.friction_rate_per_1000)))
+    .sort((a, b) => a.period.localeCompare(b.period));
+  const lookupCausalD1 = (dateStr) => {
+    const ym = String(dateStr || '').slice(0, 7);
+    let val = 0;
+    for (const row of d1Sorted) {
+      if (row.period <= ym) val = Number(row.friction_rate_per_1000);
+      else break;
+    }
+    return val;
+  };
+
+  const buildLiveDailyTarget = (id, label, unit, extractValue, sourceLabel, options = {}) => {
+    const filterFn = typeof options.filterEntry === 'function'
+      ? options.filterEntry
+      : (e => Number.isFinite(e.social_volume) && Number.isFinite(extractValue(e)));
     const liveEntries = TELEMETRY_TIMELINE
-      .filter(e => Number.isFinite(e.social_volume) && Number.isFinite(extractValue(e)));
+      .filter(e => e && filterFn(e) && Number.isFinite(extractValue(e)));
     const requiredDays = 15;
     const latestEntry = liveEntries[liveEntries.length - 1] || null;
     if (liveEntries.length < requiredDays) {
@@ -14687,12 +14777,24 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
       };
     }
     const vals = liveEntries.map(extractValue);
+    const featureRows = typeof options.buildFeatureRow === 'function'
+      ? liveEntries.map((entry, idx) => options.buildFeatureRow(entry, idx, liveEntries))
+      : null;
+    const methods = Array.isArray(options.methods) && options.methods.length
+      ? options.methods
+      : (featureRows
+          ? ['last_value', 'mean_5', 'ewma_7', 'damped_holt', 'ar1_ridge', 'huber_ewma', 'arx_ridge', 'arx_ridge_tight', 'ensemble_top2']
+          : ['last_value', 'mean_5', 'ewma_7', 'damped_holt', 'ar1_ridge']);
+    const minTrain = Math.min(12, Math.max(8, Math.floor(vals.length * 0.4)));
+    const holdoutCount = Math.min(10, Math.max(5, Math.floor((vals.length - minTrain) * 0.5)));
+
     const backtest = runAdvancedRollingBacktest({
       values: vals,
-      methods: ['last_value', 'mean_5', 'ewma_7', 'damped_holt', 'ar1_ridge'],
+      featureRows,
+      methods,
       horizon: 1,
-      minTrain: 8,
-      holdoutCount: 6
+      minTrain,
+      holdoutCount
     });
     const nextDate = new Date(`${latestEntry.date}T00:00:00Z`);
     nextDate.setUTCDate(nextDate.getUTCDate() + 1);
@@ -14705,18 +14807,22 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
       liveDays: liveEntries.length,
       requiredDays,
       latestObserved: { period: latestEntry.date, value: vals[vals.length - 1] },
+      ...(Array.isArray(options.exogenousPredictors) && options.exogenousPredictors.length
+        ? { exogenousPredictors: options.exogenousPredictors }
+        : {}),
       backtest,
       status: backtest.beatsNaive ? 'provisional_candidate' : 'baseline_only',
       forecast: buildPointAndIntervalForecast({
         values: vals,
+        featureRows,
         backtest,
         horizon: 1,
         nextPeriod,
         minFloor: id === 'phi' ? 5 : 0
       }),
       reason: backtest.beatsNaive
-        ? `Rolling holdout across ${liveEntries.length} live recorded days (${backtest.selectedMethod}).`
-        : `Rolling holdout across ${liveEntries.length} live days did not beat persistence; latest live reading shown as baseline.`
+        ? `Multivariate walk-forward holdout across ${liveEntries.length} empirical days (${backtest.holdoutForecasts} holdout days): ${backtest.selectedMethod} beat persistence by ${(backtest.skillVsNaive * 100).toFixed(1)}% MAE.`
+        : `Rolling holdout across ${liveEntries.length} empirical days (${featureRows ? 'including lagged multivariate ARX-Ridge predictors' : 'univariate baselines'}) did not beat persistence; latest reading shown as baseline.`
     };
   };
 
@@ -14726,23 +14832,55 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
       'Civic discourse intensity (feed-normalized posts/day)',
       'posts/active feed',
       e => computeNormalizedCivicDiscourse(e),
-      'KUVHURA live social stream (normalized by active platforms · proxy, not verified protest counts)'
+      'KUVHURA live social stream (normalized by active platforms · proxy, not verified protest counts)',
+      {
+        filterEntry: e => Number.isFinite(e.social_volume),
+        exogenousPredictors: ['fsi_index', 'markov_crisis_prob', 'gdelt_unrest_day'],
+        buildFeatureRow: (entry) => {
+          const gRow = lookupCausalGdelt(entry.date);
+          return [
+            Number.isFinite(Number(entry.fsi)) ? Number(entry.fsi) : 40,
+            Number.isFinite(Number(entry.markov_crisis_prob)) ? Number(entry.markov_crisis_prob) : 30,
+            gRow ? Number(gRow.unrest_composite) : 0
+          ];
+        }
+      }
     ),
     buildLiveDailyTarget(
       'phi',
       'Bayesian Posterior Durability (Φ_bayes)',
       'index (5–95)',
       e => e.phi,
-      'KUVHURA persisted daily Bayesian snapshots'
+      'KUVHURA empirical daily Bayesian snapshots (ARX-Ridge with lagged FSI, Markov risk, GDELT, EPU & D1)',
+      {
+        filterEntry: e => e.data_mode === 'live' || e.data_mode === 'live_reconstructed',
+        exogenousPredictors: [
+          'fsi_index',
+          'markov_crisis_prob',
+          'gdelt_unrest_day',
+          'epu_monthly_level',
+          'd1_elite_friction_monthly'
+        ],
+        buildFeatureRow: (entry) => {
+          const gRow = lookupCausalGdelt(entry.date);
+          return [
+            Number.isFinite(Number(entry.fsi)) ? Number(entry.fsi) : 40,
+            Number.isFinite(Number(entry.markov_crisis_prob)) ? Number(entry.markov_crisis_prob) : 30,
+            gRow ? Number(gRow.unrest_composite) : 0,
+            lookupCausalEpu(entry.date),
+            lookupCausalD1(entry.date)
+          ];
+        }
+      }
     )
   );
 
   const report = {
     type: 'forecast_report',
-    worker: 'node-multivariate-arx-v3',
+    worker: 'node-multivariate-arx-v4',
     generatedAt: now.toISOString().replace(/\.\d+Z$/, '+00:00'),
-    horizon: '1-year ahead for macro (ARX-Ridge / Winsorized-Log-AR1); 1-month KUVHURA EPU; 12-month gold; 1-day GDELT 120d CAMEO unrest, civic discourse & Φ_bayes',
-    methodology: 'Leak-free expanding rolling-origin walk-forward CV tests univariate baselines, regime-resistant models (winsor_log_ar1, huber_ewma), and multivariate ARX-Ridge / log-ARX-Ridge with lagged exogenous & calendar predictors (IMF current account/debt, World Bank external debt/remittances, GDELT 120-day CAMEO intensity + day-of-week seasonality, and KUVHURA monthly BBD-inspired EPU). All targets are gated strictly on unmodified real holdout MAE against last-observation persistence, with empirical 80% conformal intervals, probabilistic Brier scores, and a persistent prospective calibration ledger.',
+    horizon: '1-year macro (GDP/CPI); 1-month Official ZWG/USD, ZWG MoM %, KUVHURA EPU & D1 Elite Friction (ARX-Ridge); 12-month gold; 1-day GDELT 120d CAMEO unrest, civic discourse & multivariate Φ_bayes',
+    methodology: 'Leak-free expanding rolling-origin walk-forward CV tests univariate baselines, regime-resistant models (winsor_log_ar1, huber_ewma), and multivariate ARX-Ridge / log-ARX-Ridge / ensembles with strictly lagged exogenous predictors (IMF/World Bank macro, 7-Category EPU, D1 Observable Elite Friction, Gold/Brent/ZAR commodities, GDELT 120-day CAMEO unrest, FSI, and civic discourse volume). All targets are gated strictly on unmodified real holdout MAE against last-observation persistence, with empirical 80% conformal intervals, probabilistic Brier scores, and a persistent prospective calibration ledger.',
     targets
   };
 
