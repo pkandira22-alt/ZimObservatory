@@ -52,14 +52,14 @@ export const POLICY_AND_CODEBOOK_TABS = Object.freeze([
 ]);
 
 export const SHEET1_GLOSSARY_ROWS = Object.freeze([
-  ['Φ (Phi)', 'Base Regime Durability Proxy', 'Model Symbol · Pillar I', 'Ratio', 'Φ = (E * Pr * CL) / (AL * DB); descriptive model proxy with heuristic bands, not a validated forecast of political outcomes.', 'Sheet 1 & Sheet 2'],
-  ['Φ_adj', 'Adjusted Regime Durability Proxy', 'Model Symbol · Pillar I', 'Ratio', 'Φ_adj = Φ * (1 - dragFraction); proportional structural attenuation (5%–40% drag from provincial IEFR, RSR & CLP). This proxy has no independently validated outcome bands.', 'Sheet 1, Sheet 2 & Telemetry_Regime_Durability'],
-  ['S_m', 'Structural Modifier', 'Model Symbol · Pillar I', 'Multiplier', 'Proportional structural attenuation modifier (1 - dragFraction ∈ [0.60, 0.95]) incorporating provincial IEFR, RSR, and CLP in Φ_adj.', 'Sheet 2'],
-  ['E', 'Rent Extraction Intensity', 'Model Parameter · Pillar I', 'Index / Parameter', 'Numerator factor in Φ measuring elite/state rent extraction across minerals, parastatals, and fiscal flows.', 'Sheet 2 & Telemetry_Executive_Summary'],
-  ['Pr', 'Patronage Retention Efficiency', 'Model Parameter · Pillar I', 'Index / Parameter', 'Numerator factor in Φ measuring capacity to convert extracted rents into elite coalition cohesion.', 'Sheet 2 & Telemetry_Executive_Summary'],
-  ['CL', 'Coercive Leverage', 'Model Parameter · Pillar I', 'Index / Parameter', 'Numerator factor in Φ capturing security, legal, and administrative coercive leverage.', 'Sheet 2 & Telemetry_Executive_Summary'],
-  ['AL', 'Administrative Legitimacy', 'Model Parameter · Pillar I', 'Index / Parameter', 'Denominator factor in Φ measuring institutional delivery effectiveness and public legitimacy.', 'Sheet 2 & Telemetry_Executive_Summary'],
-  ['DB', 'Diaspora Remittance Buffer', 'Model Parameter · Pillar I', 'Index / Parameter', 'Denominator factor in Φ capturing external household survival remittances (World Bank live feed) that cushion acute economic shocks.', 'Sheet 2 & Telemetry_Executive_Summary'],
+  ['Φ (Phi)', 'Adjusted Regime Durability Proxy', 'Model Symbol · Pillar I', 'Index', 'Φ = Φ_adj = Φ_base / (1 + λ * C_t); descriptive proxy, not a validated forecast.', 'Sheet 1 & Sheet 2'],
+  ['Φ_adj', 'Adjusted Regime Durability Proxy', 'Model Symbol · Pillar I', 'Index', 'Φ_adj = Φ_base / (1 + λ * C_t), on [0,100].', 'Sheet 1, Sheet 2 & Telemetry_Regime_Durability'],
+  ['S_m', 'Structural Modifier', 'Model Symbol · Pillar I', 'Multiplier', 'δ_damp = 1 / (1 + λ * C_t).', 'Sheet 2'],
+  ['E', 'Rent Extraction Intensity', 'Model Parameter · Pillar I', 'Index / Parameter', 'Extraction proxy used in baseline stress and C_t.', 'Sheet 2 & Telemetry_Executive_Summary'],
+  ['Pr', 'Patronage Retention Efficiency', 'Model Parameter · Pillar I', 'Index / Parameter', 'Normalized fiscal/patronage burden in baseline stress.', 'Sheet 2 & Telemetry_Executive_Summary'],
+  ['CL', 'Coercive Leverage', 'Model Parameter · Pillar I', 'Index / Parameter', 'Coercive intensity input to C_t.', 'Sheet 2 & Telemetry_Executive_Summary'],
+  ['AL', 'Administrative Legitimacy', 'Model Parameter · Pillar I', 'Index / Parameter', 'Livelihood autonomy proxy used in Praxis.', 'Sheet 2 & Telemetry_Executive_Summary'],
+  ['DB', 'Diaspora Remittance Buffer', 'Model Parameter · Pillar I', 'Index / Parameter', 'Household remittance buffer proxy used in Praxis.', 'Sheet 2 & Telemetry_Executive_Summary'],
   ['Yp', 'Praxis Yield Proxy / Survey-Based Estimate', 'Model Symbol · Pillar II', 'Ratio / Saturation %', 'Yp = (R * A) / (P + I + C), mapped to bounded yield % via Yp / (Yp + 1) * 100. This transformation does not make the result a direct citizen-level measurement.', 'Sheet 1, Sheet 3 & Telemetry_Phi_Praxis'],
   ['R', 'Critical Reflection', 'Model Parameter · Pillar II', 'Index / Score', 'Numerator factor in Yp measuring Freirean structural awareness; uses field survey R when n > 0 or dynamic civic/macro proxy when un-surveyed.', 'Sheet 3 & Telemetry_Phi_Praxis'],
   ['A', 'Collective Action Capacity', 'Model Parameter · Pillar II', 'Index / Score', 'Numerator factor in Yp measuring organized civic capacity to convert reflection into collective action.', 'Sheet 3 & Telemetry_Phi_Praxis'],

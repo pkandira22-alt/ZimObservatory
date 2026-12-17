@@ -8,9 +8,9 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import {
   computeProxyCivicResistanceR,
-  computeProportionalAdjustedPhi,
   computeSaturatedPraxisYieldPct,
 } from '../src/lib/model-calibration.js';
+import { computeRegimeDurability } from '../src/lib/regime-durability.js';
 
 const LIVE_MACRO_SOURCES_STUB = new Set(['world_bank_v2', 'imf_world_bank_rbz_live', 'world_bank_imf_live']);
 
@@ -147,7 +147,7 @@ test('daily snapshot records structural model separately and preserves it when c
   const timeline = [{ date: today, phi: 20, markov_crisis_prob: 30 }];
   const writes = [];
   let fail = false;
-  let structuralPhi = 145;
+  let structuralPhi = 45;
   const warnings = [];
   const context = {
     TELEMETRY_TIMELINE: timeline, TIMELINE_WINDOW_DAYS: 30, treasuryCache: {},
@@ -171,15 +171,15 @@ test('daily snapshot records structural model separately and preserves it when c
   };
   const refresh = runInNewContext(`${mergeCode}\n${code}; refreshDualEngineTimelineDataInternal`, context);
   await refresh();
-  assert.equal(writes[0].structural_phi, 145);
+  assert.equal(writes[0].structural_phi, 45);
   assert.equal(writes[0].phi, 10);
   assert.equal(writes[0].structural_phi_updated_at, `${today}T10:00:00Z`);
-  structuralPhi = 146;
+  structuralPhi = 46;
   await refresh();
-  assert.equal(writes[1].structural_phi, 146);
+  assert.equal(writes[1].structural_phi, 46);
   fail = true;
   await refresh();
-  assert.equal(timeline[0].structural_phi, 146);
+  assert.equal(timeline[0].structural_phi, 46);
   assert.equal(timeline[0].structural_phi_updated_at, `${today}T10:00:00Z`);
   assert.match(warnings[0][0], /Structural durability refresh failed/);
 });
@@ -797,7 +797,7 @@ test('live core model parameters recalibrate E, Pr, CL, AL, DB and P/I/C from em
       LIVE_MACRO_SOURCES: LIVE_MACRO_SOURCES_STUB,
       reports: [],
       computeProxyCivicResistanceR,
-      computeProportionalAdjustedPhi,
+      computeRegimeDurability,
       computeSaturatedPraxisYieldPct
     }
   );
@@ -823,7 +823,8 @@ test('live core model parameters recalibrate E, Pr, CL, AL, DB and P/I/C from em
       ]
     },
     hansardTelemetry: { score: 74.0 },
-    treasuryTelemetry: { status: 'available', score: 71.5 }
+    treasuryTelemetry: { status: 'available', score: 71.5 },
+    durabilityContext: { previousBase: 60, macroStress: 55, IEFR: 2, RSR: 1.5, CLP: 0.6, lambda: 0.25 }
   });
 
   assert.equal(live.available, true);
@@ -840,6 +841,10 @@ test('live core model parameters recalibrate E, Pr, CL, AL, DB and P/I/C from em
   assert.ok(live.frictionVector.I.value >= 1.0 && live.frictionVector.I.value <= 10.0);
   assert.ok(live.frictionVector.C.value >= 1.0 && live.frictionVector.C.value <= 10.0);
   assert.ok(Number.isFinite(live.derived.phi) && live.derived.phi > 0);
+  assert.equal(live.derived.phi, live.durability.adjustedPhi);
+  assert.equal(live.durability.intensityComponents.raw.IEFR, 2);
+  assert.equal(live.durability.adjustedPhi, live.durability.basePhi * live.durability.deltaDamp);
+  assert.ok(live.durability.adjustedPhi < live.durability.basePhi);
   assert.ok(Number.isFinite(live.derived.praxis) && live.derived.praxis > 0);
 
   const lowRemit = helpers.computeLiveModelParameters({
@@ -851,6 +856,24 @@ test('live core model parameters recalibrate E, Pr, CL, AL, DB and P/I/C from em
     }
   });
   assert.ok(lowRemit.parameters.DB.delta < 0, `Expected negative DB delta, got ${lowRemit.parameters.DB.delta}`);
+});
+
+test('browser scenarios use the shared durability model and withhold when live inputs are absent', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const code = extract(html, 'function calcDurability(', '\n    function calcPraxis(');
+  const live = computeRegimeDurability({
+    stress: { fParl: 40, volatility: 50, extraction: 60, patronage: 70 },
+    intensity: { E: 6.4, CL: 5.5, IEFR: 2, RSR: 1.5, CLP: 0.5 },
+    previousBase: 70
+  });
+  const context = { window: { computeRegimeDurability }, latestLiveModelParams: { derived: live } };
+  const calculate = runInNewContext(`${code}; calcDurability`, context);
+  const base = calculate(6.4, 7.3, 5.5, 3, 7);
+  const coercive = calculate(6.4, 7.3, 9.5, 3, 7);
+  assert.equal(base.phi, live.adjustedPhi);
+  assert.ok(coercive.phi < base.phi);
+  context.latestLiveModelParams = { derived: { ...live, stressInputs: { ...live.stressInputs, volatility: null } } };
+  assert.equal(calculate(6.4, 7.3, 5.5, 3, 7).phi, null);
 });
 
 test('structural provincial telemetry maps all 10 Zimbabwe provinces and responds to geo-tagged social and Land Portal signals', () => {
@@ -867,7 +890,7 @@ test('structural provincial telemetry maps all 10 Zimbabwe provinces and respond
       LIVE_MACRO_SOURCES: LIVE_MACRO_SOURCES_STUB,
       reports: [],
       computeProxyCivicResistanceR,
-      computeProportionalAdjustedPhi,
+      computeRegimeDurability,
       computeSaturatedPraxisYieldPct
     }
   );
@@ -905,9 +928,8 @@ test('structural provincial telemetry maps all 10 Zimbabwe provinces and respond
   assert.ok(masvingo && masvingo.landPortalMatches === 1 && masvingo.socialMentions === 1);
   assert.ok(masvingo.rsrDelta > 0);
   assert.ok(harare && harare.socialMentions === 1 && harare.iefrDelta > 0);
-  assert.equal(provincial.summary.basePhi, liveModelParams.derived.phi);
-  assert.equal(provincial.summary.basePhiSource, 'structural_model');
-  assert.ok(provincial.summary.adjustedPhi < provincial.summary.basePhi);
+  assert.equal(provincial.summary.basePhi, liveModelParams.derived.basePhi);
+  assert.equal(provincial.summary.adjustedPhi, liveModelParams.derived.adjustedPhi);
 });
 
 test('structural durability does not substitute a Bayesian timeline value when structural inputs are missing', () => {
@@ -924,7 +946,7 @@ test('structural durability does not substitute a Bayesian timeline value when s
       LIVE_MACRO_SOURCES: LIVE_MACRO_SOURCES_STUB,
       reports: [],
       computeProxyCivicResistanceR,
-      computeProportionalAdjustedPhi,
+      computeRegimeDurability,
       computeSaturatedPraxisYieldPct
     }
   );
@@ -1642,7 +1664,7 @@ test('Google Form responses CSV parser handles Form responses 1 headers, A-04 re
     LIVE_MACRO_SOURCES: LIVE_MACRO_SOURCES_STUB,
     reports: [],
     computeProxyCivicResistanceR,
-    computeProportionalAdjustedPhi,
+    computeRegimeDurability,
     computeSaturatedPraxisYieldPct,
     round1: v => Number(Number(v).toFixed(1)),
     round2: v => Number(Number(v).toFixed(2)),

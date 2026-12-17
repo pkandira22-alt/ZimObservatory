@@ -57,9 +57,10 @@ import {
   computeCalibratedBayesianPosterior,
   computeCalibratedMarkovProjection,
   computeProxyCivicResistanceR,
-  computeProportionalAdjustedPhi,
   computeSaturatedPraxisYieldPct,
 } from './src/lib/model-calibration.js';
+import { computeRegimeDurability, resolveDurabilityLambda } from './src/lib/regime-durability.js';
+import { readDurabilityHistory, previousDurabilityBase, writeDurabilityHistory } from './src/lib/durability-history.js';
 import {
   DEFAULT_GEMINI_MODEL,
   FALLBACK_GEMINI_MODELS,
@@ -3026,6 +3027,8 @@ const LIVE_MACRO_SOURCES = new Set(['world_bank_v2', 'imf_worldbank_live', 'imf_
 
 function computeMacroStressProxy(layer2Macro) {
   if (!layer2Macro || !LIVE_MACRO_SOURCES.has(layer2Macro.source)) return null;
+  if ([layer2Macro.GDP_Growth, layer2Macro.Inflation, layer2Macro.Debt_GNI]
+    .some(value => value === null || value === undefined || value === '')) return null;
   const growth = Number(layer2Macro.GDP_Growth);
   const inflation = Number(layer2Macro.Inflation);
   const debtGni = Number(layer2Macro.Debt_GNI);
@@ -6204,14 +6207,17 @@ async function refreshDualEngineTimelineDataInternal({ allowPersistence = true, 
     const updatedAt = socialPayload.updatedAt || new Date().toISOString();
 
     let liveStructuralPhi = null;
+    let liveDurability = null;
     let liveStructuralPhiUpdatedAt = null;
     try {
       const inputs = await gatherLiveModelAndStructuralInputs();
       const model = computeLiveModelParameters({
         ...inputs, socialPayload, layer2Macro, hansardTelemetry, treasuryTelemetry
       });
-      if (model.available && Number.isFinite(model.derived?.phi) && model.updatedAt?.slice(0, 10) === today) {
+      if (model.available && Number.isFinite(model.derived?.phi) && model.derived.phi >= 0 &&
+          model.derived.phi <= 100 && model.updatedAt?.slice(0, 10) === today) {
         liveStructuralPhi = model.derived.phi;
+        liveDurability = model.durability ?? null;
         liveStructuralPhiUpdatedAt = model.updatedAt;
       } else {
         console.warn('[Timeline] Structural durability unavailable for today; no new value recorded.');
@@ -6274,6 +6280,7 @@ async function refreshDualEngineTimelineDataInternal({ allowPersistence = true, 
     if (liveStructuralPhi !== null) {
       entry.structural_phi = liveStructuralPhi;
       entry.structural_phi_updated_at = liveStructuralPhiUpdatedAt;
+      entry.regime_durability = liveDurability;
     }
     if (Array.isArray(hansardTelemetry?.tracked_topics) && hansardTelemetry.tracked_topics.length > 0) {
       entry.tracked_topics = hansardTelemetry.tracked_topics;
@@ -6324,6 +6331,7 @@ async function refreshDualEngineTimelineDataInternal({ allowPersistence = true, 
         mergedTodayEntry.treasury_friction ?? null,
         mergedTodayEntry.structural_phi ?? null,
         mergedTodayEntry.structural_phi_updated_at ?? null,
+        mergedTodayEntry.regime_durability ?? null,
         mergedTodayEntry.fsi ?? null,
         mergedTodayEntry.social_volume,
         mergedTodayEntry.engagement_score_proxy
@@ -7021,7 +7029,8 @@ function computeLiveModelParameters({
   hansardTelemetry = null,
   treasuryTelemetry = null,
   latestTimelineEntry = null,
-  surveyTelemetry = null
+  surveyTelemetry = null,
+  durabilityContext = {}
 } = {}) {
   const posts = Array.isArray(socialPosts) ? socialPosts : [];
   const totalPosts = posts.length;
@@ -7083,12 +7092,12 @@ function computeLiveModelParameters({
   const cpiPayDrift = macroLive ? clampRange((15 - Math.min(inflationPct, 100)) * 0.14, -8.5, 4.5) : 0;
   const realPayIndex = Number(clampRange(baseRealPay + cpiPayDrift, 25, 100).toFixed(1));
 
-  const treasuryScore = (treasuryTelemetry?.status === 'available' && Number.isFinite(Number(treasuryTelemetry.score)))
+  const treasuryScore = (treasuryTelemetry?.status === 'available' && treasuryTelemetry.score != null && Number.isFinite(Number(treasuryTelemetry.score)))
     ? Number(treasuryTelemetry.score)
-    : (Number.isFinite(Number(latestTimelineEntry?.treasury_friction)) ? Number(latestTimelineEntry.treasury_friction) : null);
-  const hansardScore = Number.isFinite(Number(hansardTelemetry?.score))
+    : (latestTimelineEntry?.treasury_friction != null && Number.isFinite(Number(latestTimelineEntry.treasury_friction)) ? Number(latestTimelineEntry.treasury_friction) : null);
+  const hansardScore = hansardTelemetry?.score != null && Number.isFinite(Number(hansardTelemetry.score))
     ? Number(hansardTelemetry.score)
-    : (Number.isFinite(Number(latestTimelineEntry?.hansard_friction)) ? Number(latestTimelineEntry.hansard_friction) : null);
+    : (latestTimelineEntry?.hansard_friction != null && Number.isFinite(Number(latestTimelineEntry.hansard_friction)) ? Number(latestTimelineEntry.hansard_friction) : null);
 
   // Baseline anchors matching KUVHURA calibrated status quo
   const baselines = { E: 8.8, Pr: 7.6, CL: 8.9, AL: 2.8, DB: 6.8 };
@@ -7173,9 +7182,22 @@ function computeLiveModelParameters({
     ? round1(clampRange(((1 - surveyWeight) * proxyC) + (surveyWeight * Number(surveyTelemetry.scores1to10.C)), 1.0, 10.0))
     : proxyC;
 
-  const num = valE * valPr * valCL;
-  const den = (valAL * valDB) + 0.1;
-  const phi = round2(num / den);
+  const proxyAvailable = macroLive || treasuryScore !== null || totalPosts >= 10;
+  const durability = computeRegimeDurability({
+    stress: {
+      fParl: hansardTelemetry?.status === 'unavailable' || !Number.isFinite(hansardTelemetry?.score)
+        ? null : clampRange(hansardTelemetry.score, 0, 100),
+      volatility: durabilityContext.macroStress ?? null,
+      extraction: proxyAvailable ? (valE - 1) / 9 * 100 : null,
+      patronage: proxyAvailable ? (valPr - 1) / 9 * 100 : null
+    },
+    intensity: { E: proxyAvailable ? valE : null,
+      CL: hansardScore !== null || ooniObs.length > 0 || totalPosts >= 10 ? valCL : null,
+      IEFR: durabilityContext.IEFR ?? null, RSR: durabilityContext.RSR ?? null, CLP: durabilityContext.CLP ?? null },
+    previousBase: durabilityContext.previousBase ?? null,
+    lambda: durabilityContext.lambda ?? 0.25
+  });
+  const phi = durability.adjustedPhi;
   const coupledR = hasSurveyResponses
     ? round2(Number(surveyTelemetry.scores1to10.R))
     : computeProxyCivicResistanceR({
@@ -7185,7 +7207,7 @@ function computeLiveModelParameters({
     });
   const coupledA = hasSurveyResponses ? round2(Number(surveyTelemetry.scores1to10.A)) : round2(clampRange(valAL * 1.1, 1.0, 10.0));
   const praxis = round2((coupledR * coupledA) / (valP + valI + valC));
-  const regimeState = phi > 60
+  const regimeState = phi === null ? 'UNAVAILABLE' : phi > 60
     ? 'HIGH MODELLED DURABILITY'
     : phi > 25
       ? 'INTERMEDIATE MODELLED DURABILITY'
@@ -7213,6 +7235,7 @@ function computeLiveModelParameters({
   return {
     available: true,
     updatedAt: new Date().toISOString(),
+    durability,
     sampledPosts: totalPosts,
     sampledPlatforms: Array.isArray(socialPayload?.sampledPlatforms) ? socialPayload.sampledPlatforms : [],
     parameters: {
@@ -7311,10 +7334,8 @@ function computeLiveModelParameters({
     },
     derived: {
       phi,
+      ...durability,
       praxis,
-      regimeMass: Math.round(num),
-      autonomyMass: Math.round(den),
-      asymmetricRatio: Number((num / den).toFixed(1)),
       regimeState
     }
   };
@@ -7664,20 +7685,11 @@ function computeStructuralProvincialTelemetry({
   const baseAvgIefr = ZIMBABWE_PROVINCIAL_BASELINES.reduce((s, p) => s + p.baseIefr, 0) / ZIMBABWE_PROVINCIAL_BASELINES.length;
   const iefrPctDelta = round1(((avgIefr - baseAvgIefr) / baseAvgIefr) * 100);
 
-  const basePhi = Number.isFinite(liveModelParams?.derived?.phi)
-    ? liveModelParams.derived.phi
-    : null;
+  const durability = liveModelParams?.derived;
   const praxisYieldRaw = Number.isFinite(Number(liveModelParams?.derived?.praxis))
     ? Number(liveModelParams.derived.praxis)
     : 0.89;
   const praxisYieldPct = computeSaturatedPraxisYieldPct(praxisYieldRaw);
-  // Adjusted Regime Durability applies proportional structural attenuation based on live provincial IEFR, RSR, and CLP
-  const { adjustedPhi } = computeProportionalAdjustedPhi(basePhi, {
-    avgIefr,
-    avgRsr,
-    avgClp
-  });
-
   return {
     available: true,
     updatedAt: new Date().toISOString(),
@@ -7693,10 +7705,14 @@ function computeStructuralProvincialTelemetry({
     sampledPlatforms: Array.isArray(socialPayload?.sampledPlatforms) ? socialPayload.sampledPlatforms : [],
     layer2Macro: layer2Macro || null,
     summary: {
-      basePhi: basePhi === null ? null : Number(basePhi.toFixed(3)),
-      basePhiSource: basePhi === null ? null : 'structural_model',
+      basePhi: durability?.basePhi ?? null,
+      basePhiSource: durability?.basePhi == null ? null : 'structural_model',
       praxisYieldPct,
-      adjustedPhi: adjustedPhi === null ? null : Number(adjustedPhi.toFixed(3)),
+      adjustedPhi: durability?.adjustedPhi ?? null,
+      deltaDamp: durability?.deltaDamp ?? null,
+      coerciveIntensity: durability?.coerciveIntensity ?? null,
+      lambda: durability?.lambda ?? null,
+      intensityComponents: durability?.intensityComponents ?? null,
       iefr: {
         value: avgIefr,
         deltaPct: iefrPctDelta,
@@ -7743,7 +7759,7 @@ async function gatherLiveModelAndStructuralInputs() {
     || TELEMETRY_TIMELINE[TELEMETRY_TIMELINE.length - 1]
     || null;
 
-  return {
+  const inputs = {
     socialPosts,
     socialPayload,
     layer2Macro,
@@ -7757,6 +7773,23 @@ async function gatherLiveModelAndStructuralInputs() {
     corruptionIncidents,
     spatialReports: Array.isArray(spatialSnapshot?.spatial_reports) ? spatialSnapshot.spatial_reports : []
   };
+  const today = new Date().toISOString().slice(0, 10);
+  const cachePath = path.join(storageDir, 'regime_durability_cache.json');
+  const history = readDurabilityHistory(cachePath);
+  const provincial = computeStructuralProvincialTelemetry(inputs);
+  inputs.durabilityContext = {
+    previousBase: previousDurabilityBase(history, today),
+    macroStress: computeMacroStressProxy(layer2Macro),
+    IEFR: provincial.summary.iefr.value,
+    RSR: provincial.summary.rsr.value,
+    CLP: provincial.summary.clp.value,
+    lambda: resolveDurabilityLambda(process.env.REGIME_DURABILITY_LAMBDA)
+  };
+  const model = computeLiveModelParameters(inputs);
+  if (model.derived.available) {
+    writeDurabilityHistory(cachePath, history, { date: today, updatedAt: model.updatedAt, durability: model.durability });
+  }
+  return inputs;
 }
 
 // ---------------------------------------------------------------------------
@@ -8615,6 +8648,7 @@ function refreshStructuralHighlight() {
       const packet = {
         status: 'available',
         phi: model.derived.phi,
+        durability: model.durability,
         calculatedAt: model.updatedAt,
         social: {
           available: Boolean(inputs.socialPayload?.available),
@@ -10359,8 +10393,8 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   );
 
   const fmtNum = (val, digits = 2) => (typeof val === 'number' && Number.isFinite(val) ? Number(val.toFixed(digits)) : null);
-  const basePhi = fmtNum(coreModel?.derived?.phi ?? spatialData?.summary?.basePhi, 3);
-  const adjustedPhi = fmtNum(spatialData?.summary?.adjustedPhi, 3);
+  const basePhi = fmtNum(coreModel?.derived?.basePhi ?? spatialData?.summary?.basePhi, 3);
+  const adjustedPhi = fmtNum(coreModel?.derived?.adjustedPhi ?? spatialData?.summary?.adjustedPhi, 3);
   const regimeState = coreModel?.derived?.regimeState || 'Unavailable';
   const praxisVal = praxisWithheld ? null : fmtNum(coreModel?.derived?.praxis, 3);
   const praxisPct = praxisWithheld
@@ -10372,11 +10406,11 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   const coreModelRows = [];
   if (coreModel?.parameters) {
     const paramMeta = [
-      ['E', 'Rent Extraction Intensity', 'Pillar I · Φ Numerator'],
-      ['Pr', 'Patronage Retention Efficiency', 'Pillar I · Φ Numerator'],
-      ['CL', 'Coercive Leverage', 'Pillar I · Φ Numerator'],
-      ['AL', 'Administrative Legitimacy', 'Pillar I · Φ Denominator'],
-      ['DB', 'Diaspora Remittance Buffer', 'Pillar I · Φ Denominator'],
+      ['E', 'Rent Extraction Intensity', 'Pillar I · Stress / intensity'],
+      ['Pr', 'Patronage Retention Efficiency', 'Pillar I · Stress'],
+      ['CL', 'Coercive Leverage', 'Pillar I · Intensity'],
+      ['AL', 'Administrative Legitimacy', 'Pillar II · Praxis'],
+      ['DB', 'Diaspora Remittance Buffer', 'Pillar II · Praxis'],
     ];
     for (const [code, label, pillar] of paramMeta) {
       const p = coreModel.parameters[code];
@@ -10399,10 +10433,10 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
       code: 'Φ (Phi)',
       label: 'Base Regime Durability Proxy',
       value: basePhi,
-      unit: 'Ratio',
+      unit: 'Index (0-100)',
       lineage: 'Proxy / Estimate',
-      status: `Base Φ heuristic band: ${regimeState}`,
-      drivers: 'Φ = (E * Pr * CL) / (AL * DB)',
+      status: 'Smoothed structural stress proxy',
+      drivers: 'Φ_base = previous + 0.20 * (100 - weighted stress - previous)',
     });
   }
   if (adjustedPhi !== null) {
@@ -10411,10 +10445,10 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
       code: 'Φ_adj',
       label: 'Adjusted Regime Durability Proxy',
       value: adjustedPhi,
-      unit: 'Ratio',
+      unit: 'Index (0-100)',
       lineage: 'Proxy / Estimate',
-      status: `Base Φ heuristic band: ${regimeState}`,
-      drivers: 'Φ_adj = Φ * S_m (discounted for IEFR, RSR, CLP structural drag)',
+      status: `Adjusted Φ heuristic band: ${regimeState}`,
+      drivers: 'Φ_adj = Φ_base / (1 + λ * C_t)',
     });
   }
   if (coreModel?.frictionVector) {
@@ -11135,10 +11169,10 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   const pillarScorecard = [
     {
       pillar: 'Pillar I · Regime Durability',
-      metric: 'Base / Adjusted Regime Durability (Φ / Φ_adj)',
+      metric: 'Base / Adjusted Regime Durability (Φ_base / Φ_adj)',
       value: basePhi !== null ? `${basePhi}${adjustedPhi !== null ? ` / ${adjustedPhi}` : ''}` : 'N/A',
-      unit: 'Ratio',
-      status: `Base Φ heuristic band: ${regimeState}`,
+      unit: 'Index (0-100)',
+      status: `Adjusted Φ heuristic band: ${regimeState}`,
       lineage: 'Proxy / Estimate',
     },
     {
@@ -11300,7 +11334,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   }
 
   const p2Intro = isTech
-    ? 'Integrates Pillar I model proxy (Φ = [E * Pr * CL] / [AL * DB], Φ_adj = Φ * S_m), Pillar II praxis proxy or survey-based Yp ([R * A] / [P + I + C], n >= 5 gate), macroeconomic baselines, KUVHURA’s BBD-inspired EPU estimate, and ZIMSTAT Index of Mineral Production (IMP) QoQ/YoY decomposition.'
+    ? 'Integrates Pillar I model proxy (Φ_adj = Φ_base / (1 + λ * C_t)), Pillar II praxis proxy or survey-based Yp ([R * A] / [P + I + C], n >= 5 gate), macroeconomic baselines, KUVHURA’s BBD-inspired EPU estimate, and ZIMSTAT Index of Mineral Production (IMP) QoQ/YoY decomposition.'
     : "Combines KUVHURA's core political-economy models (Regime Durability and Citizen Praxis) with macroeconomic baselines and Zimbabwe's mining sector performance across gold, platinum, diamonds, and base metals.";
 
   const p3Intro = isTech
@@ -11330,12 +11364,12 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
   // --- Page 9: Cross-Model Strategic Synthesis, Early-Warning Thresholds & Countermeasures ---
   const thresholdMatrix = [
     {
-      metric: 'Base Regime Durability (Φ)',
-      current: basePhi !== null ? String(basePhi) : 'N/A',
+      metric: 'Adjusted Regime Durability (Φ_adj)',
+      current: adjustedPhi !== null ? String(adjustedPhi) : 'N/A',
       warningThreshold: '< 25 low / 25–60 intermediate / > 60 high modelled durability (heuristic bands; not calibrated transition thresholds)',
-      status: basePhi === null ? 'Unavailable' : regimeState,
+      status: adjustedPhi === null ? 'Unavailable' : regimeState,
       implication: isTech
-        ? 'Proxy ratio [E * Pr * CL] / [AL * DB]. The model-defined bands are descriptive heuristics, not validated probabilities or forecasts of regime survival or rupture.'
+        ? 'Smoothed inverse structural stress, discounted by coercive and extraction intensity. Model-defined bands are descriptive heuristics, not validated forecasts.'
         : 'A modelled proxy, not a probability or forecast. Its descriptive bands have not been independently validated.',
     },
     {
@@ -11471,7 +11505,7 @@ function buildExportNarrativeSections(snapshot, audience = 'layman', options = {
 
   const executiveVerdict = isTech
     ? `MODEL OUTPUT SUMMARY (not a forecast): Base Φ = ${basePhi ?? 'N/A'} and Φ_adj = ${adjustedPhi ?? 'N/A'} are heuristic proxies (${regimeState}); Φ_bayes = ${phiBayesVal ?? 'N/A'} and Markov model output = ${markovCrisisProb !== null ? `${markovCrisisProb}%` : 'N/A'} are separate model results${latestEpuRow ? `, alongside KUVHURA's BBD-inspired EPU estimate of ${latestEpuRow.epuValue ?? 'N/A'} (${latestEpuRow.regime})` : ''}. The highest current provincial and administrative scores are ${highestProv ? `${highestProv.name} (IEFR ${highestProv.iefr})` : 'not available'} and ${highestCluster ? `${highestCluster.cluster} (${highestCluster.stressScore}/100)` : 'not available'}. These indicators do not by themselves establish causes or forecast an outcome; ${paSummary.missingDataCount} fields are absent from structured ingested data.`
-    : `EXECUTIVE SUMMARY (descriptive, not predictive): Modelled Φ = ${basePhi ?? 'N/A'} is in the "${regimeState}" heuristic band${phiBayesVal !== null ? `; separate Φ_bayes output = ${phiBayesVal}` : ''}${markovCrisisProb !== null ? `; Markov model output = ${markovCrisisProb}%` : ''}. Current records show ${highestProv ? `${highestProv.name} with the highest IEFR (${highestProv.iefr})` : 'no provincial ranking'} and ${highestCluster ? `${highestCluster.cluster} with the highest administrative score (${highestCluster.stressScore}/100)` : 'no administrative cluster ranking'}. These are model outputs and ingested indicators, not forecasts or demonstrated causes; ${paSummary.missingDataCount} fields are absent from the ingested snapshot, which does not establish publication status.`;
+    : `EXECUTIVE SUMMARY (descriptive, not predictive): Modelled Φ = ${adjustedPhi ?? 'N/A'} is in the "${regimeState}" heuristic band${phiBayesVal !== null ? `; separate Φ_bayes output = ${phiBayesVal}` : ''}${markovCrisisProb !== null ? `; Markov model output = ${markovCrisisProb}%` : ''}. Current records show ${highestProv ? `${highestProv.name} with the highest IEFR (${highestProv.iefr})` : 'no provincial ranking'} and ${highestCluster ? `${highestCluster.cluster} with the highest administrative score (${highestCluster.stressScore}/100)` : 'no administrative cluster ranking'}. These are model outputs and ingested indicators, not forecasts or demonstrated causes; ${paSummary.missingDataCount} fields are absent from the ingested snapshot, which does not establish publication status.`;
 
   const page2Commentary = isTech
     ? `Analytical Comparison: Core Φ = ${basePhi ?? 'N/A'} and spatially adjusted Φ_adj = ${adjustedPhi ?? 'N/A'} are model proxies; their difference does not isolate a causal effect. Yp is ${praxisWithheld ? `withheld under the n >= 5 survey gate (current n=${surveyCount})` : `${praxisPct ?? 'N/A'}% (${praxisSource}; model proxy unless survey-based)`}. Extractive records (${extraction.length}) show differences among reported mineral series in the periods shown.`
@@ -14999,9 +15033,11 @@ async function recordFullPredictivePanelSnapshot({ date = new Date().toISOString
 
   let provincialList = [];
   let macroData = null;
+  let durability = null;
   if (structuralInputs) {
     try {
       const lm = computeLiveModelParameters(structuralInputs);
+      durability = lm.durability;
       const prov = computeStructuralProvincialTelemetry({ ...structuralInputs, liveModelParams: lm });
       provincialList = Array.isArray(prov?.provinces)
         ? prov.provinces.map(p => ({
@@ -15019,7 +15055,9 @@ async function recordFullPredictivePanelSnapshot({ date = new Date().toISOString
         wb_debt_gni_pct: m.debtGniPct ?? m.externalDebtGni ?? null,
         imf_gdp_pct: m.gdpGrowth ?? m.imfGdp ?? null
       };
-    } catch { /* ignore */ }
+    } catch (error) {
+      console.warn('[Panel] Durability and provincial snapshot unavailable:', error.message);
+    }
   }
 
   const rawMin = Array.isArray(policyAdminSheets?.diagnostics)
@@ -15038,7 +15076,8 @@ async function recordFullPredictivePanelSnapshot({ date = new Date().toISOString
     gdeltLatest,
     macroData,
     policyAdminData: { ministries: rawMin },
-    provincialData: provincialList
+    provincialData: provincialList,
+    durability
   });
 
   const saved = upsertDailyPanelSnapshot(panelSnap, {
@@ -16011,6 +16050,7 @@ const PUBLIC_FRONTEND_FILES = new Set([
   '/systemic-risk.html',
   '/epu_telemetry_dashboard.html',
   '/api-config.js',
+  '/src/lib/regime-durability.js',
   '/chart-interactions.js',
   '/observatory-console.js',
   '/observatory-layers.css',

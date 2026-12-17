@@ -1,14 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 import {
   computeBayesianSignalIntensity,
   computeCalibratedBayesianPosterior,
   computeCalibratedMarkovProjection,
   computeProxyCivicResistanceR,
-  computeProportionalAdjustedPhi,
   computeSaturatedPraxisYieldPct,
 } from '../src/lib/model-calibration.js';
+import { computeRegimeDurability, resolveDurabilityLambda } from '../src/lib/regime-durability.js';
+import { readDurabilityHistory, previousDurabilityBase, writeDurabilityHistory } from '../src/lib/durability-history.js';
 
 test('Bayesian Phi_bayes does not floor-lock at 5.0 under normal 5-platform volume (~1,078 posts)', () => {
   const intensity1078 = computeBayesianSignalIntensity(1078, 900, { platformCount: 5 });
@@ -66,22 +70,58 @@ test('Markov crisis projection responds dynamically to live macro, EPU, and soci
   assert.ok(shockCrisis - calmCrisis >= 15, `expected strong dynamic separation, got calm=${calmCrisis}, shock=${shockCrisis}`);
 });
 
-test('Provincial adjustedPhi uses proportional attenuation and avoids 5.0 floor clipping', () => {
-  const { adjustedPhi, dragFraction } = computeProportionalAdjustedPhi(15.88, {
-    avgIefr: 2.91,
-    avgRsr: 2.50,
-    avgClp: 0.83
-  });
-  assert.ok(dragFraction >= 0.05 && dragFraction <= 0.40);
-  assert.ok(adjustedPhi > 9.0 && adjustedPhi < 15.0, `expected proportional adjustedPhi ~11.3, got ${adjustedPhi}`);
+test('durability smooths weighted stress and discounts normalized coercive intensity', () => {
+  const input = {
+    stress: { fParl: 40, volatility: 60, extraction: 50, patronage: 30 },
+    intensity: { E: 5.5, CL: 5.5, IEFR: 2, RSR: 1.5, CLP: 0.5 },
+    previousBase: 60
+  };
+  const result = computeRegimeDurability(input);
+  assert.ok(Math.abs(result.stressLoad - 46) < 1e-12);
+  assert.ok(Math.abs(result.basePhi - 58.8) < 1e-12);
+  assert.equal(result.coerciveIntensity, 0.5);
+  assert.equal(result.deltaDamp, 1 / 1.125);
+  assert.equal(result.adjustedPhi, result.basePhi * result.deltaDamp);
+  const stronger = computeRegimeDurability({ ...input, intensity: { ...input.intensity, CL: 10 } });
+  assert.equal(stronger.basePhi, result.basePhi);
+  assert.ok(stronger.adjustedPhi < result.adjustedPhi);
+  const missing = computeRegimeDurability({ stress: { fParl: 40 }, intensity: { CL: 10 }, previousBase: 50 });
+  assert.equal(missing.basePhi, 52);
+  assert.equal(missing.coerciveIntensity, 1);
+  assert.equal(missing.adjustedPhi, 41.6);
+  assert.equal(computeRegimeDurability({ stress: { fParl: 0 }, intensity: { CL: 1 }, lambda: 0 }).adjustedPhi, 100);
+  assert.equal(computeRegimeDurability({ stress: { fParl: 100 }, intensity: { CL: 10 } }).adjustedPhi, 0);
+  assert.equal(computeRegimeDurability({}).available, false);
+  assert.throws(() => computeRegimeDurability({ previousBase: 101 }), RangeError);
+  assert.throws(() => computeRegimeDurability({ stress: { fParl: NaN } }), RangeError);
+  assert.throws(() => computeRegimeDurability({ lambda: -1 }), RangeError);
+  assert.equal(resolveDurabilityLambda('invalid'), 0.25);
+  assert.equal(resolveDurabilityLambda('0'), 0);
+});
 
-  const higherStress = computeProportionalAdjustedPhi(15.88, {
-    avgIefr: 3.5,
-    avgRsr: 3.1,
-    avgClp: 0.95
-  });
-  assert.ok(higherStress.adjustedPhi < adjustedPhi, 'higher structural friction should lower adjustedPhi');
-  assert.ok(higherStress.adjustedPhi > 5.0, `extreme friction should still preserve headroom above 5.0, got ${higherStress.adjustedPhi}`);
+test('daily durability cache survives restart and never advances from the same day', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'durability-'));
+  const file = path.join(dir, 'cache.json');
+  try {
+    const first = computeRegimeDurability({ stress: { fParl: 20 }, intensity: { CL: 5 } });
+    writeDurabilityHistory(file, [], { date: '2026-12-01', durability: first });
+    let history = readDurabilityHistory(file);
+    assert.equal(previousDurabilityBase(history, '2026-12-01'), null);
+    const prior = previousDurabilityBase(history, '2026-12-02');
+    assert.equal(prior, 80);
+    const next = computeRegimeDurability({ stress: { fParl: 70 }, intensity: { CL: 7 }, previousBase: prior });
+    writeDurabilityHistory(file, history, { date: '2026-12-02', durability: next });
+    history = readDurabilityHistory(file);
+    assert.equal(previousDurabilityBase(history, '2026-12-02'), 80);
+    assert.equal(history[1].durability.basePhi, 70);
+    for (const key of ['basePhi', 'deltaDamp', 'coerciveIntensity', 'adjustedPhi', 'intensityComponents']) {
+      assert.deepEqual(history[1].durability[key], next[key]);
+    }
+    writeFileSync(file, '{invalid');
+    assert.throws(() => readDurabilityHistory(file), /Cannot read durability cache/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('Un-surveyed R proxy and Praxis yield % stay responsive without 99.9% ceiling clipping', () => {

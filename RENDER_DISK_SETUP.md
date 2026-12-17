@@ -15,7 +15,8 @@ This document describes how the ZimObservatory project is configured to use Rend
 ### File Structure
 ```
 /var/data/
-└── daily_telemetry_snapshots.json
+├── daily_telemetry_snapshots.json
+└── regime_durability_cache.json
 ```
 
 ## How It Works
@@ -51,23 +52,20 @@ The application:
 - Reads the `TIMELINE_STORAGE_DIR` environment variable on startup
 - Automatically creates the directory if it doesn't exist (with `recursive: true`)
 - Stores telemetry snapshots at `/var/data/daily_telemetry_snapshots.json`
+- Stores daily durability baselines at `/var/data/regime_durability_cache.json`
 - Falls back to local uploads directory if the environment variable is not set
 
 ## Testing the Setup
 
 ### Local Development
-On your local machine (before deployment to Render):
+In this workspace, `.env` points `TIMELINE_STORAGE_DIR` to
+`/workspaces/zimobservatory-private-uploads`, the existing private storage
+directory. This persists across application restarts, but not necessarily
+across codespace deletion. On another machine, set an absolute directory path:
 
 ```bash
-# Create the directory structure
-mkdir -p /var/data
-
-# Test the path
-ls -lh /var/data/
-
-# Or with the environment variable
-export TIMELINE_STORAGE_DIR=/var/data
-ls -lh "$TIMELINE_STORAGE_DIR/daily_telemetry_snapshots.json"
+export TIMELINE_STORAGE_DIR=/absolute/path/to/persistent-storage
+npm start
 ```
 
 ### On Render

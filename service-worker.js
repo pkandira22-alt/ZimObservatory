@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kuvhura-shell-v12';
+const CACHE_NAME = 'kuvhura-shell-v13';
 const APP_SHELL = [
   './',
   './index.html',
@@ -37,30 +37,26 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.includes('/api/') || url.pathname.endsWith('_cache.json') || url.pathname.endsWith('.apk')) return;
 
   if (request.mode === 'navigate') {
+    const network = fetch(request);
+    event.waitUntil(network.then(response => {
+      if (response.ok) return caches.open(CACHE_NAME).then(cache => cache.put(request, response.clone()));
+    }, () => {}).catch(error => console.warn('Could not cache navigation:', error)));
     event.respondWith(
-      fetch(request)
-        .then(response => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put('./index.html', copy));
-          }
-          return response;
-        })
+      network
         .catch(async () => (await caches.match(request)) || (await caches.match('./index.html')))
     );
     return;
   }
 
-  if (url.pathname.endsWith('.js') || url.pathname.endsWith('.json')) {
+  if (url.pathname.endsWith('.js') || url.pathname.endsWith('.json') || url.pathname.endsWith('.css')) {
+    const network = fetch(request);
+    event.waitUntil(network.then(response => {
+      if (response.ok && !url.pathname.endsWith('/api-config.js')) {
+        return caches.open(CACHE_NAME).then(cache => cache.put(request, response.clone()));
+      }
+    }, () => {}).catch(error => console.warn('Could not cache frontend asset:', error)));
     event.respondWith(
-      fetch(request)
-        .then(response => {
-          if (response.ok && !url.pathname.endsWith('/api-config.js')) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
-          }
-          return response;
-        })
+      network
         .catch(() => caches.match(request))
     );
     return;

@@ -6,6 +6,35 @@
 
 ---
 
+## Regime Durability Index
+
+The structural model reports `phi` as the adjusted 0–100 score, not the legacy
+unbounded ratio. Daily stress is a weighted mean of Hansard friction (30%),
+the live macro stress proxy (30%), normalized E (20%), and normalized Pr
+(20%); missing feeds are omitted and weights renormalized. E and Pr use
+`clamp((value - 1) / 9, 0, 1) * 100`. A proxy is only included when
+macro, Treasury, or sufficient social inputs are available. The target is
+`100 - stress`; the baseline moves 20% from the latest prior-day baseline
+toward that target. The first target seeds the baseline. Repeated same-day
+reads do not advance the prior.
+
+`C_t` is the weighted mean of normalized E, CL, provincial IEFR, RSR and CLP
+with weights 20%, 20%, 25%, 20%, and 15%. E and CL use `(value - 1)/9`;
+IEFR and RSR use `/4` and `/3`; CLP is already normalized. All are clamped
+to [0,1] and missing components are omitted. `deltaDamp = 1/(1 + λ*C_t)`
+and `phi = basePhi * deltaDamp`. `REGIME_DURABILITY_LAMBDA` defaults to 0.25
+when unset or invalid. These are heuristic proxy inputs, not validated
+political forecasts; historical legacy scores are not comparable.
+
+The daily baseline and its full components are stored in
+`regime_durability_cache.json` under `TIMELINE_STORAGE_DIR` (or the private
+upload directory). Configure a persistent disk to retain smoothing across
+restarts. The simulator holds the live Hansard, macro, prior-day baseline and
+provincial inputs fixed; it withholds scenario scores when these are missing.
+AL and DB affect Praxis but not this durability equation.
+
+---
+
 ## 📋 What You Have
 
 A **complete, production-ready telemetry platform** with:

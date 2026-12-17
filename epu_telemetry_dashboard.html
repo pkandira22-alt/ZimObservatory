@@ -118,6 +118,9 @@
       position: relative;
     }
 
+    .table-scroll { overflow-x: auto; }
+    .epu-header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+
     table {
       width: 100%;
       border-collapse: collapse;
@@ -365,7 +368,7 @@
 </head>
 <body class="observatory-layers">
   <div class="container">
-    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
+    <div class="epu-header">
       <h2>🇿🇼 Zimbabwe EPU Telemetry <span class="experimental-badge">Experimental</span></h2>
       <div class="view-toggle">
         <button class="btn btn-sm active" id="tableViewBtn" aria-pressed="true" onclick="switchView('table')">Table</button>
@@ -403,6 +406,7 @@
       <canvas id="epuChart" height="80" role="img" aria-label="Economic policy uncertainty sample index and three-month moving average"></canvas>
     </div>
 
+    <div id="tableViewScroll" class="table-scroll" role="region" aria-label="EPU outlet coverage table" tabindex="0">
     <table id="tableViewTable">
       <thead>
         <tr>
@@ -430,12 +434,13 @@
         </tr>
       </tbody>
     </table>
+    </div>
 
     <div id="shareViewContainer" style="display: none; margin-top: 24px;">
       <div style="background: #111827; border: 1px solid #1e293b; border-radius: 10px; padding: 20px;">
         <h3 style="color: #e2e8f0; margin-bottom: 16px; font-size: 16px;">Share / Trend Export</h3>
         <textarea id="shareText" style="width: 100%; height: 240px; padding: 12px; background: #0f172a; color: #cbd5e1; border: 1px solid #1e293b; border-radius: 6px; font-family: monospace; font-size: 12px;" readonly></textarea>
-        <button class="btn btn-primary" style="margin-top: 12px;" onclick="copyToClipboard()">Copy to Clipboard</button>
+        <button id="copyShareBtn" class="btn btn-primary" style="margin-top: 12px;" onclick="copyToClipboard()">Copy to Clipboard</button>
       </div>
     </div>
 
@@ -504,11 +509,13 @@
       const tableBtn = document.getElementById("tableViewBtn");
       const shareBtn = document.getElementById("shareViewBtn");
       const tableTable = document.getElementById("tableViewTable");
+      const tableScroll = document.getElementById("tableViewScroll");
       const chartWrapper = tableContainer.parentElement?.classList.contains('kuvhura-chart-wrapper')
         ? tableContainer.parentElement : null;
 
       tableBtn.setAttribute("aria-pressed", String(view === "table"));
       shareBtn.setAttribute("aria-pressed", String(view === "share"));
+      tableScroll.hidden = view !== "table";
       if (view === "table") {
         if (chartWrapper) chartWrapper.style.display = "";
         tableContainer.style.display = "block";
@@ -532,6 +539,14 @@
     }
 
     function generateShareView(epu) {
+      const shareField = document.getElementById("shareText");
+      const copyButton = document.getElementById("copyShareBtn");
+      if (!epu || !Array.isArray(epu.rows) || epu.rows.length === 0) {
+        shareField.value = "No EPU data available for sharing yet.";
+        copyButton.disabled = true;
+        return;
+      }
+      copyButton.disabled = false;
       // Improvement 4: Share/trend view with experimental marking
       let shareText = "ZimObservatory EPU Sample — Experimental Dataset\n";
       shareText += "================================================\n";
@@ -564,7 +579,7 @@
         shareText += `${name}: ${status} (${stats.active}/${stats.total} months)\n`;
       });
 
-      document.getElementById("shareText").value = shareText;
+      shareField.value = shareText;
     }
 
     function copyToClipboard() {
@@ -619,6 +634,8 @@
 
       // Render error state if no data found
       if (!epu || !epu.rows || epu.rows.length === 0) {
+        currentEpuData = null;
+        if (document.getElementById("shareViewBtn").getAttribute("aria-pressed") === "true") generateShareView(null);
         updateBanner(
           "⚠️ No EPU data available yet. Run the collector script (epu_collector_v2.py) to generate telemetry_cache.json",
           "error"
@@ -649,6 +666,7 @@
 
       // Store current EPU data for share view
       currentEpuData = epu;
+      if (document.getElementById("shareViewBtn").getAttribute("aria-pressed") === "true") generateShareView(epu);
 
       // Update metrics (Improvement 1: Handle insufficient data)
       const latest = epu.rows[0];

@@ -25,6 +25,30 @@ test('model values are withheld below five responses and private survey data is 
   assert.ok(unavailable.Telemetry_Phi_Praxis.every(row => row[3] === null));
 });
 
+test('durability telemetry publishes the complete calculation and component lineage', () => {
+  const input = model(5);
+  Object.assign(input.derived, {
+    basePhi: 80, deltaDamp: 0.8, coerciveIntensity: 1, adjustedPhi: 64, lambda: 0.25,
+    intensityComponents: { raw: { CL: 10 }, normalized: { CL: 1 } }
+  });
+  input.durability = { ...input.derived, available: true };
+  const groups = buildTelemetryGroups({ model: input, timeline: { timeline: [{
+    date: '2026-12-01', regime_durability: input.derived
+  }] } });
+  const rows = groups.Telemetry_Regime_Durability;
+  for (const [label, expected] of [['basePhi (Φ_base)', 80], ['deltaDamp (δ_damp)', 0.8],
+    ['coerciveIntensity (C_t)', 1], ['adjustedPhi (Φ_adj)', 64], ['raw CL', 10], ['normalized CL', 1]]) {
+    assert.equal(rows.find(row => row[2] === label)[3], expected);
+  }
+  for (const key of ['basePhi', 'deltaDamp', 'coerciveIntensity', 'adjustedPhi']) {
+    assert.equal(groups.Telemetry_Dual_Engine.find(row => row[2] === key)[3], input.derived[key]);
+  }
+  input.survey.responseCount = 4;
+  const belowGate = buildTelemetryGroups({ model: input });
+  assert.equal(belowGate.Telemetry_Regime_Durability.find(row => row[2] === 'adjustedPhi (Φ_adj)')[3], 64);
+  assert.equal(belowGate.Telemetry_Phi_Praxis.find(row => row[2] === 'praxis')[3], null);
+});
+
 test('EPU sample, audit, health and sourced depth records keep values and status', () => {
   const groups = buildTelemetryGroups({
     epu: {
@@ -283,7 +307,7 @@ test('Master Codebook tabs and Telemetry_Policy_Named_Problems define all elemen
   assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('IEFR — Informal Extraction Friction Ratio') && r[4] === 'Ratio'));
   assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('RSR — Resource Securitization Ratio')));
   assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('CLP — Coercive Logistical Penetration')));
-  assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('Phi (Φ)') && r[7].includes('(E * Pr * CL) / (AL * DB)')));
+  assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('Phi (Φ)') && r[7].includes('Φ_base / (1 + λ * C_t)')));
   assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('Yp (praxis)') && r[7].includes('(R * A) / (P + I + C)')));
   assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('[Workbook Tab] Telemetry_Policy_Named_Problems')));
   assert.ok(groups.Codebook_Elements_Units.some(r => r[2].includes('[Abbreviation] IEFR — Informal Extraction Friction Ratio')));

@@ -46,20 +46,36 @@ export function buildTelemetryGroups(data, at = new Date().toISOString()) {
     (surveySource === 'field_survey' && Number.isInteger(n) && n >= 5)
   );
   const modelStatus = modelAllowed ? 'model_estimate' : 'withheld_or_unavailable';
+  const durabilityAllowed = model?.available === true && model?.durability?.available === true;
+  const durabilityStatus = durabilityAllowed ? 'model_estimate' : 'withheld_or_unavailable';
   for (const [tab, metrics] of Object.entries(MODEL_TABS)) {
     for (const metric of metrics) {
       const parameter = model?.parameters?.[metric] || model?.frictionVector?.[metric];
       const value = parameter?.value ?? model?.derived?.[metric];
-      add(tab, [metric], metric, modelAllowed ? value : null, '', '', modelStatus,
-        modelAllowed ? (parameter?.lineage || 'Model estimate') : '', 'KUVHURA model');
+      const allowed = tab === 'Telemetry_Regime_Durability' ? durabilityAllowed : modelAllowed;
+      add(tab, [metric], metric, allowed ? value : null, '', '', allowed ? 'model_estimate' : 'withheld_or_unavailable',
+        allowed ? (parameter?.lineage || 'Model estimate') : '', 'KUVHURA model');
     }
   }
-  const adjustedPhiVal = Number.isFinite(Number(data.spatial?.summary?.adjustedPhi))
-    ? Number(data.spatial.summary.adjustedPhi)
-    : null;
-  add('Telemetry_Regime_Durability', ['adjustedPhi'], 'adjustedPhi (Φ_adj)',
-    modelAllowed ? adjustedPhiVal : null, 'Ratio', '', modelStatus,
-    modelAllowed ? 'Proportional attenuation Φ * (1 - dragFraction)' : '', 'KUVHURA model (recalibrated 2026-12-07)');
+  const durability = model?.durability;
+  for (const [key, label, unit] of [
+    ['basePhi', 'basePhi (Φ_base)', 'index (0-100)'],
+    ['deltaDamp', 'deltaDamp (δ_damp)', 'multiplier'],
+    ['coerciveIntensity', 'coerciveIntensity (C_t)', 'index (0-1)'],
+    ['adjustedPhi', 'adjustedPhi (Φ_adj)', 'index (0-100)'],
+    ['lambda', 'lambda (λ)', 'parameter']
+  ]) {
+    add('Telemetry_Regime_Durability', [key], label, durabilityAllowed ? durability?.[key] : null,
+      unit, '', durabilityStatus, durabilityAllowed ? 'Φ_adj = Φ_base / (1 + λ * C_t)' : '', 'KUVHURA model');
+  }
+  for (const kind of ['raw', 'normalized']) {
+    for (const key of ['E', 'CL', 'IEFR', 'RSR', 'CLP']) {
+      add('Telemetry_Regime_Durability', [kind, key], `${kind} ${key}`,
+        durabilityAllowed ? durability?.intensityComponents?.[kind]?.[key] : null,
+        kind === 'normalized' ? 'index (0-1)' : 'proxy', '', durabilityStatus,
+        durabilityAllowed ? 'Coercive/extraction intensity component' : '', 'KUVHURA model');
+    }
+  }
 
   const praxisRVal = Number.isFinite(Number(model?.praxisInputs?.R)) ? Number(model.praxisInputs.R) : null;
   const praxisAVal = Number.isFinite(Number(model?.praxisInputs?.A)) ? Number(model.praxisInputs.A) : null;
@@ -174,6 +190,19 @@ export function buildTelemetryGroups(data, at = new Date().toISOString()) {
       if (['structural_phi', 'macro_volatility_proxy'].includes(metric) && item[metric] === undefined) continue;
       add('Telemetry_Dual_Engine', [item.date, metric], metric, item[metric], '', item.date,
         item.data_mode, 'Calibrated empirical / live', item.data_source);
+    }
+    if (item.regime_durability) {
+      for (const metric of ['basePhi', 'deltaDamp', 'coerciveIntensity', 'adjustedPhi', 'lambda']) {
+        add('Telemetry_Dual_Engine', [item.date, 'regime_durability', metric], metric,
+          item.regime_durability[metric], '', item.date, item.data_mode, 'Dampened structural model', item.data_source);
+      }
+      for (const kind of ['raw', 'normalized']) {
+        for (const key of ['E', 'CL', 'IEFR', 'RSR', 'CLP']) {
+          add('Telemetry_Dual_Engine', [item.date, 'regime_durability', kind, key], `${kind} ${key}`,
+            item.regime_durability.intensityComponents?.[kind]?.[key], '', item.date,
+            item.data_mode, 'Coercive/extraction intensity component', item.data_source);
+        }
+      }
     }
   }
   for (const metric of ['score', 'accessibleSources', 'totalSources']) {

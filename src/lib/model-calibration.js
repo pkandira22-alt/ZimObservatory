@@ -4,8 +4,7 @@
  * Calibrated mathematical engines for:
  *  1. Multi-platform Bayesian posterior durability (Phi_bayes)
  *  2. Stress-conditioned Markov crisis projection
- *  3. Un-surveyed civic mobilization proxy (R), proportional provincial
- *     structural durability attenuation (adjustedPhi), and bounded Praxis yield (%)
+ *  3. Un-surveyed civic mobilization proxy (R) and bounded Praxis yield (%)
  */
 
 const DEFAULT_MARKOV_TRANSITION_MATRIX = [
@@ -238,43 +237,6 @@ export function computeProxyCivicResistanceR({ civicAutonomyShare = 0.14, valDB 
 
   const rawR = 4.6 + (autonomy * 6.5) + ((db - 6.5) * 0.25) - ((cl - 7.5) * 0.25);
   return roundTo(clampNumber(rawR, 2.5, 8.2), 2);
-}
-
-/**
- * Computes proportionally attenuated structural durability (`adjustedPhi`).
- *
- * Replaces flat additive drag (`basePhi - 11..22`, which floor-clipped at 5.0
- * whenever real remittances lowered `basePhi` into the teens) with a
- * proportional discount `basePhi * (1 - dragFraction)` where `dragFraction`
- * spans [5%, 40%] based on provincial IEFR, RSR, and CLP.
- *
- * @param {number|null} basePhi
- * @param {object} metrics
- * @param {number} metrics.avgIefr
- * @param {number} metrics.avgRsr
- * @param {number} metrics.avgClp
- * @returns {{ adjustedPhi: number|null, dragFraction: number }}
- */
-export function computeProportionalAdjustedPhi(basePhi, { avgIefr = 2.0, avgRsr = 1.5, avgClp = 0.5 } = {}) {
-  const iefr = Number.isFinite(Number(avgIefr)) ? Number(avgIefr) : 2.0;
-  const rsr = Number.isFinite(Number(avgRsr)) ? Number(avgRsr) : 1.5;
-  const clp = Number.isFinite(Number(avgClp)) ? Number(avgClp) : 0.5;
-
-  const dragFraction = roundTo(
-    clampNumber(
-      ((iefr - 1.8) * 0.10) + ((rsr - 1.4) * 0.08) + ((clp - 0.45) * 0.24),
-      0.05,
-      0.40
-    ),
-    4
-  );
-
-  if (basePhi === null || basePhi === undefined || !Number.isFinite(Number(basePhi))) {
-    return { adjustedPhi: null, dragFraction };
-  }
-
-  const adjustedPhi = roundTo(clampNumber(Number(basePhi) * (1.0 - dragFraction), 5.0, 95.0), 2);
-  return { adjustedPhi, dragFraction };
 }
 
 /**

@@ -54,6 +54,9 @@ body.observatory-layers :is(button, .btn, .nav-back) {
   transition: background-color .3s cubic-bezier(.2,.8,.2,1), border-color .3s cubic-bezier(.2,.8,.2,1), color .3s cubic-bezier(.2,.8,.2,1);
 }
 
+#kuvhura-export-bar > div { min-width: 0; max-width: 100%; }
+#export-scope { max-width: 100%; }
+
 .layer-nav {
   display: flex;
   position: static;
@@ -94,6 +97,9 @@ body.observatory-layers :is(button, .btn, .nav-back) {
 @keyframes layer-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
+}
+@media (max-width: 600px) {
+  .epu-cat-actions { flex-wrap: wrap; min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .layer-updated, .layer-pending, .layer-view-enter { animation: none; }

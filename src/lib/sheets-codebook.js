@@ -22,8 +22,8 @@ export const ANALYTICAL_PILLARS = Object.freeze([
     code: 'PILLAR I',
     designation: 'Regime Durability Model (Φ)',
     framework: 'Autocratic Cohesion vs. Vulnerability',
-    equation: 'Φ = (E * Pr * CL) / (AL * DB); Φ_adj = Φ * S_m',
-    purpose: 'Computes a model-defined proxy ratio from rent extraction, patronage, coercive leverage, legitimacy, and remittance inputs; it is not a validated survival forecast.',
+    equation: 'Φ_adj = Φ_base / (1 + λ * C_t)',
+    purpose: 'Smooths structural stress and discounts it for coercive/extractive intensity; it is not a validated survival forecast.',
   },
   {
     code: 'PILLAR II',
@@ -51,7 +51,7 @@ export const ANALYTICAL_PILLARS = Object.freeze([
 export const SHEET_TAB_DEFINITIONS = Object.freeze([
   // Core Working Document Sheets (Sheets 1–10 from Executive Summary & Framework Overview)
   { tab: 'Executive Summary & Framework Overview', category: 'Sheet 1 · Base Working Document', unit: 'KPI scorecards & directory', purpose: 'Synthesis of observatory pillars (I–IV), structural predictors (IEFR, RSR, CLP), master KPI scorecards, and workbook navigation.' },
-  { tab: 'Regime Durability Model Phi', category: 'Sheet 2 · Core Model', unit: 'Ratio (Φ, Φ_adj)', purpose: 'Mathematical model of autocratic survival, structural friction, and elite cohesion: Φ = (E * Pr * CL) / (AL * DB); Φ_adj = Φ * S_m.' },
+  { tab: 'Regime Durability Model Phi', category: 'Sheet 2 · Core Model', unit: 'Index (0-100)', purpose: 'Φ_adj = Φ_base / (1 + λ * C_t), a stress-based durability proxy.' },
   { tab: 'Realized Praxis Yield Model', category: 'Sheet 3 · Core Model', unit: 'Percentage / Yield (Yp)', purpose: 'Sociological model of citizen agency versus structural captivity: Yp = (R * A) / (P + I + C).' },
   { tab: 'Auditor-General Audit Series', category: 'Sheet 4 · Empirical Audit', unit: 'USD ($) / Percentage', purpose: 'Longitudinal audit of state financial leakages (2018–2027), recovery tracking, and weighted audit impunity rate.' },
   { tab: 'Whistleblower & Corruption Dossier', category: 'Sheet 5 · Field Evidence', unit: 'USD ($) / Incidents', purpose: 'Granular verified evidence of grassroots citizen extortion linked to Praxis parameters (P, I, C); never published publicly.' },
@@ -63,7 +63,7 @@ export const SHEET_TAB_DEFINITIONS = Object.freeze([
 
   // Live Synced Telemetry & Codebook Tabs (24 automated bridge tabs)
   { tab: 'Telemetry_Executive_Summary', category: 'Live Sync · Core Model', unit: 'index / ratio', purpose: 'Synced live values for E, Pr, CL, AL, DB and Praxis friction vector P, I, C.' },
-  { tab: 'Telemetry_Regime_Durability', category: 'Live Sync · Core Model', unit: 'Ratio / Category', purpose: 'Synced Regime Durability Index (Phi) and systemic equilibrium regimeState.' },
+  { tab: 'Telemetry_Regime_Durability', category: 'Live Sync · Core Model', unit: 'Index / Category', purpose: 'Synced Φ_base, δ_damp, C_t, Φ_adj and raw/normalized intensity components.' },
   { tab: 'Telemetry_Phi_Praxis', category: 'Live Sync · Core Model', unit: 'Ratio / Yield', purpose: 'Paired modelled Phi and praxis-yield proxy; survey blending is withheld when field survey n < 5.' },
   { tab: 'Telemetry_EPU_Sample', category: 'Live Sync · EPU', unit: 'sample index / articles', purpose: 'Live Zimbabwe EPU RSS sample index, 3-month MA, alert flag, regime, and per-outlet article counts.' },
   { tab: 'Telemetry_Audit_Log', category: 'Live Sync · EPU', unit: 'articles', purpose: 'Per-outlet EPU article audit breakdown by scoring scope, origin type, and EPU flag.' },
@@ -90,13 +90,13 @@ export const SHEET_TAB_DEFINITIONS = Object.freeze([
 
 export const ELEMENT_UNIT_DEFINITIONS = Object.freeze([
   // 1. Pillar I — Regime Durability Model (Φ) & Structural Predictors (Verbatim from Sheet 1 & Sheet 2)
-  { group: 'Pillar I · Regime Durability', code: 'E', label: 'Rent Extraction Intensity', scale: 'Model Parameter', unit: 'index / parameter', target: 'Telemetry_Executive_Summary', definition: 'Numerator component in Φ = (E * Pr * CL) / (AL * DB); captures elite/state rent extraction across minerals, parastatals, and fiscal flows.' },
-  { group: 'Pillar I · Regime Durability', code: 'Pr', label: 'Patronage Retention Efficiency', scale: 'Model Parameter', unit: 'index / parameter', target: 'Telemetry_Executive_Summary', definition: 'Numerator component in Φ = (E * Pr * CL) / (AL * DB); capacity to convert rents into elite coalition cohesion.' },
-  { group: 'Pillar I · Regime Durability', code: 'CL', label: 'Coercive Leverage', scale: 'Model Parameter', unit: 'index / parameter', target: 'Telemetry_Executive_Summary', definition: 'Numerator component in Φ = (E * Pr * CL) / (AL * DB); structural security, legal, and administrative coercive leverage.' },
-  { group: 'Pillar I · Regime Durability', code: 'AL', label: 'Administrative Legitimacy', scale: 'Model Parameter', unit: 'index / parameter', target: 'Telemetry_Executive_Summary', definition: 'Denominator component in Φ = (E * Pr * CL) / (AL * DB); institutional effectiveness and public legitimacy.' },
-  { group: 'Pillar I · Regime Durability', code: 'DB', label: 'Diaspora Remittance Buffer', scale: 'Model Parameter', unit: 'index / parameter', target: 'Telemetry_Executive_Summary', definition: 'Denominator component in Φ = (E * Pr * CL) / (AL * DB); external household survival cushion dampening acute subsistence shocks.' },
-  { group: 'Pillar I · Regime Durability', code: 'Phi (Φ)', label: 'Base Regime Durability Proxy', scale: '< 25 low / 25–60 intermediate / > 60 high (heuristic bands)', unit: 'Ratio', target: 'Telemetry_Regime_Durability', definition: 'Governing equation: Φ = (E * Pr * CL) / (AL * DB). The ratio and its model-defined bands are descriptive heuristics, not validated probabilities or forecasts of political outcomes.' },
-  { group: 'Pillar I · Regime Durability', code: 'Phi_adj (Φ_adj)', label: 'Adjusted Regime Durability Proxy', scale: 'No independently validated outcome bands', unit: 'Ratio', target: 'Telemetry_Regime_Durability', definition: 'Proportional structural attenuation Φ_adj = Φ * (1 - dragFraction), where dragFraction ∈ [0.05, 0.40] scales with provincial IEFR, RSR, and CLP. The adjustment is a model proxy, not a forecast.' },
+  { group: 'Pillar I · Regime Durability', code: 'E', label: 'Rent Extraction Intensity', scale: 'Model Parameter', unit: 'index / parameter', target: 'Telemetry_Executive_Summary', definition: 'Extraction proxy used in baseline stress and C_t.' },
+  { group: 'Pillar I · Regime Durability', code: 'Pr', label: 'Patronage Retention Efficiency', scale: 'Model Parameter', unit: 'index / parameter', target: 'Telemetry_Executive_Summary', definition: 'Normalized fiscal/patronage burden used in baseline stress.' },
+  { group: 'Pillar I · Regime Durability', code: 'CL', label: 'Coercive Leverage', scale: 'Model Parameter', unit: 'index / parameter', target: 'Telemetry_Executive_Summary', definition: 'Coercive intensity input to C_t.' },
+  { group: 'Pillar I · Regime Durability', code: 'AL', label: 'Administrative Legitimacy', scale: 'Model Parameter', unit: 'index / parameter', target: 'Telemetry_Executive_Summary', definition: 'Livelihood autonomy proxy used in Praxis, not a durability denominator.' },
+  { group: 'Pillar I · Regime Durability', code: 'DB', label: 'Diaspora Remittance Buffer', scale: 'Model Parameter', unit: 'index / parameter', target: 'Telemetry_Executive_Summary', definition: 'Remittance buffer proxy used in Praxis, not a durability denominator.' },
+  { group: 'Pillar I · Regime Durability', code: 'Phi (Φ)', label: 'Adjusted Regime Durability Proxy', scale: '0–100; heuristic bands', unit: 'Index', target: 'Telemetry_Regime_Durability', definition: 'Φ = Φ_adj = Φ_base / (1 + λ * C_t); descriptive proxy, not a validated forecast.' },
+  { group: 'Pillar I · Regime Durability', code: 'Phi_adj (Φ_adj)', label: 'Adjusted Regime Durability Proxy', scale: '0–100', unit: 'Index', target: 'Telemetry_Regime_Durability', definition: 'Φ_adj = Φ_base / (1 + λ * C_t); Φ_base is a daily smoothed inverse stress score.' },
   { group: 'Pillar I · Regime Durability', code: 'IEFR', label: 'Informal Extraction Friction Ratio', scale: '< 1.00 (Sustainable Extraction)', unit: 'Ratio', target: 'Telemetry_Spatial', definition: 'Structural predictor measuring informal/extractive rent friction (> 1.00 signals severe extraction friction; grounded across all 10 provinces via FEWS NET IPC, mining feeds & ZACC cases).' },
   { group: 'Pillar I · Regime Durability', code: 'RSR', label: 'Resource Securitization Ratio', scale: '< 1.20 (Sovereign Control)', unit: 'Ratio', target: 'Telemetry_Spatial', definition: 'Structural predictor measuring enclave/concession securitization relative to sovereign fiscal control across Zimbabwe provinces.' },
   { group: 'Pillar I · Regime Durability', code: 'CLP', label: 'Coercive Logistical Penetration', scale: '< 0.40 (Demilitarized)', unit: 'Ratio / Index', target: 'Telemetry_Spatial', definition: 'Structural predictor quantifying territorial security embedding and coercive administrative penetration across provinces.' },
@@ -208,14 +208,14 @@ export const STRUCTURAL_PROBLEM_CODES = Object.freeze([
 
 export const ABBREVIATION_DEFINITIONS = Object.freeze([
   // Mathematical Symbols & Model Parameters
-  { abbr: 'Φ (Phi)', fullName: 'Base Regime Durability Proxy', category: 'Model Symbol · Pillar I', unit: 'Ratio', definition: 'Governing equation Φ = (E * Pr * CL) / (AL * DB); descriptive model proxy with heuristic bands, not a validated forecast of political outcomes.', source: 'Sheet 1 & Sheet 2' },
-  { abbr: 'Φ_adj', fullName: 'Adjusted Regime Durability Proxy', category: 'Model Symbol · Pillar I', unit: 'Ratio', definition: 'Governing equation Φ_adj = Φ * S_m; descriptive model proxy adjusted for structural extraction, securitization, and macro inputs, not a validated forecast.', source: 'Sheet 1, Sheet 2 & Sheet 9' },
-  { abbr: 'S_m', fullName: 'Structural Modifier', category: 'Model Symbol · Pillar I', unit: 'Multiplier', definition: 'Composite structural drag modifier incorporating IEFR, RSR, CLP, and fiscal/macro vulnerability inside Φ_adj = Φ * S_m.', source: 'Sheet 2' },
-  { abbr: 'E', fullName: 'Rent Extraction Intensity', category: 'Model Parameter · Pillar I', unit: 'Index / Parameter', definition: 'Numerator factor in Φ measuring elite/state rent extraction across minerals, parastatals, and fiscal flows.', source: 'Sheet 2 & Telemetry_Executive_Summary' },
-  { abbr: 'Pr', fullName: 'Patronage Retention Efficiency', category: 'Model Parameter · Pillar I', unit: 'Index / Parameter', definition: 'Numerator factor in Φ measuring capacity to convert extracted rents into elite coalition cohesion.', source: 'Sheet 2 & Telemetry_Executive_Summary' },
-  { abbr: 'CL', fullName: 'Coercive Leverage', category: 'Model Parameter · Pillar I', unit: 'Index / Parameter', definition: 'Numerator factor in Φ capturing security, legal, and administrative coercive capacity.', source: 'Sheet 2 & Telemetry_Executive_Summary' },
-  { abbr: 'AL', fullName: 'Administrative Legitimacy', category: 'Model Parameter · Pillar I', unit: 'Index / Parameter', definition: 'Denominator factor in Φ measuring institutional delivery effectiveness and public legitimacy.', source: 'Sheet 2 & Telemetry_Executive_Summary' },
-  { abbr: 'DB', fullName: 'Diaspora Remittance Buffer', category: 'Model Parameter · Pillar I', unit: 'Index / Parameter', definition: 'Denominator factor in Φ capturing external household survival remittances that cushion acute economic shocks.', source: 'Sheet 2 & Telemetry_Executive_Summary' },
+  { abbr: 'Φ (Phi)', fullName: 'Adjusted Regime Durability Proxy', category: 'Model Symbol · Pillar I', unit: 'Index', definition: 'Φ = Φ_adj = Φ_base / (1 + λ * C_t); descriptive proxy, not a validated forecast.', source: 'Sheet 1 & Sheet 2' },
+  { abbr: 'Φ_adj', fullName: 'Adjusted Regime Durability Proxy', category: 'Model Symbol · Pillar I', unit: 'Index', definition: 'Φ_adj = Φ_base / (1 + λ * C_t).', source: 'Sheet 1, Sheet 2 & Sheet 9' },
+  { abbr: 'S_m', fullName: 'Structural Modifier', category: 'Model Symbol · Pillar I', unit: 'Multiplier', definition: 'δ_damp = 1 / (1 + λ * C_t).', source: 'Sheet 2' },
+  { abbr: 'E', fullName: 'Rent Extraction Intensity', category: 'Model Parameter · Pillar I', unit: 'Index / Parameter', definition: 'Extraction proxy used in baseline stress and C_t.', source: 'Sheet 2 & Telemetry_Executive_Summary' },
+  { abbr: 'Pr', fullName: 'Patronage Retention Efficiency', category: 'Model Parameter · Pillar I', unit: 'Index / Parameter', definition: 'Fiscal/patronage burden proxy used in baseline stress.', source: 'Sheet 2 & Telemetry_Executive_Summary' },
+  { abbr: 'CL', fullName: 'Coercive Leverage', category: 'Model Parameter · Pillar I', unit: 'Index / Parameter', definition: 'Coercive intensity input to C_t.', source: 'Sheet 2 & Telemetry_Executive_Summary' },
+  { abbr: 'AL', fullName: 'Administrative Legitimacy', category: 'Model Parameter · Pillar I', unit: 'Index / Parameter', definition: 'Livelihood autonomy proxy used in Praxis.', source: 'Sheet 2 & Telemetry_Executive_Summary' },
+  { abbr: 'DB', fullName: 'Diaspora Remittance Buffer', category: 'Model Parameter · Pillar I', unit: 'Index / Parameter', definition: 'Remittance buffer proxy used in Praxis.', source: 'Sheet 2 & Telemetry_Executive_Summary' },
   { abbr: 'Yp', fullName: 'Praxis Yield Proxy / Survey-Based Estimate', category: 'Model Symbol · Pillar II', unit: 'Percentage / Yield', definition: 'Governing equation Yp = (R * A) / (P + I + C); transformed model output. It is not a measured citizen-efficiency rate; survey-based blending is gated by minimum sample size.', source: 'Sheet 1 & Sheet 3' },
   { abbr: 'R', fullName: 'Critical Reflection', category: 'Model Parameter · Pillar II', unit: 'Index / Score', definition: 'Numerator factor in Yp measuring Freirean structural awareness of political-economy captivity.', source: 'Sheet 3 & Telemetry_Phi_Praxis' },
   { abbr: 'A', fullName: 'Collective Action Capacity', category: 'Model Parameter · Pillar II', unit: 'Index / Score', definition: 'Numerator factor in Yp measuring organized civic capacity to convert reflection into collective action.', source: 'Sheet 3 & Telemetry_Phi_Praxis' },

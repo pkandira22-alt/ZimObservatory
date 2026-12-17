@@ -181,11 +181,13 @@ test('Daily Panel Archiver persists multi-domain snapshots and computes causal p
       epuPayload: { latest: { index: 112.5, total_articles: 45 } },
       policyAdminData: { ministries: Array.from({ length: 12 }, (_, i) => ({ ministry: `M${i}`, value: 50 + i })) },
       provincialData: Array.from({ length: 10 }, (_, i) => ({ province: `P${i}`, iefr: 1.5, fews_ipc_phase: 2 })),
+      durability: { basePhi: 80, deltaDamp: 0.8, coerciveIntensity: 1, adjustedPhi: 64 },
     });
     const res = upsertDailyPanelSnapshot(snap, { repoPath: tmpFile });
     assert.equal(res.saved, true);
     const loaded = loadDailyPanelArchive({ repoPath: tmpFile });
     assert.equal(loaded.length, 1);
+    assert.deepEqual(loaded[0].regime_durability, { basePhi: 80, deltaDamp: 0.8, coerciveIntensity: 1, adjustedPhi: 64 });
     const sum = summarizeDailyPanelArchive(loaded);
     assert.equal(sum.total_archived_days, 1);
     assert.equal(sum.ministry_panel_days, 1);

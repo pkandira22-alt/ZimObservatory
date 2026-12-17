@@ -44,7 +44,8 @@ export function buildDailyPanelSnapshot({
   gdeltLatest = null,
   macroData = null,
   policyAdminData = null,
-  provincialData = null
+  provincialData = null,
+  durability = null
 } = {}) {
   const epuChannels = {};
   const series = epuPayload?.categorical_epu?.series || epuPayload?.categorical_series || {};
@@ -92,6 +93,7 @@ export function buildDailyPanelSnapshot({
   return {
     date,
     recorded_at: new Date().toISOString(),
+    regime_durability: durability,
     systemic_risk: {
       phi: Number.isFinite(Number(timelineEntry?.phi)) ? +Number(timelineEntry.phi).toFixed(2) : null,
       fsi: Number.isFinite(Number(timelineEntry?.fsi)) ? +Number(timelineEntry.fsi).toFixed(2) : null,
