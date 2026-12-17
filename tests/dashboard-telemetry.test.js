@@ -858,6 +858,21 @@ test('live core model parameters recalibrate E, Pr, CL, AL, DB and P/I/C from em
   assert.ok(lowRemit.parameters.DB.delta < 0, `Expected negative DB delta, got ${lowRemit.parameters.DB.delta}`);
 });
 
+test('new live model data refreshes sector durability even in manual mode', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const code = extract(html, 'function applyLiveModelParametersPayload(', '\n    async function fetchLiveModelParameters(');
+  let renders = 0;
+  const context = {
+    latestLiveModelParams: null, hasLocalSurveyOverride: false, latestLiveSurveyData: null,
+    liveModelSyncEnabled: false, document: { getElementById: () => null }, window: {},
+    renderSectorTable: () => { renders += 1; }
+  };
+  const apply = runInNewContext(`${code}; applyLiveModelParametersPayload`, context);
+  apply({ available: true, parameters: {}, derived: { phi: 50 } });
+  assert.equal(renders, 1);
+  assert.equal(context.latestLiveModelParams.derived.phi, 50);
+});
+
 test('browser scenarios use the shared durability model and withhold when live inputs are absent', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const code = extract(html, 'function calcDurability(', '\n    function calcPraxis(');

@@ -6661,7 +6661,6 @@
       }
       runPredictiveLoop();
     }
-    renderSectorTable();
 
     function toggleLiveModelSync() {
       liveModelSyncEnabled = !liveModelSyncEnabled;
@@ -6873,6 +6872,7 @@
         if (Number.isFinite(p.DB?.value)) document.getElementById('rngDB').value = p.DB.value.toFixed(1);
         runPredictiveLoop();
       }
+      renderSectorTable();
       if (typeof renderCombinedResearchPillars === 'function') {
         renderCombinedResearchPillars();
       }
