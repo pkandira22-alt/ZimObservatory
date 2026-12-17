@@ -1398,5 +1398,18 @@
     "avg_tone": -1.646,
     "total_mentions": 2053,
     "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
+  },
+  {
+    "date": "2026-12-16",
+    "total_events": 215,
+    "protest_events": 0,
+    "coercion_events": 34,
+    "unrest_composite": 34,
+    "intra_state_elite_events": 4,
+    "intra_state_conflict_events": 0,
+    "avg_goldstein": 0.78,
+    "avg_tone": -1.655,
+    "total_mentions": 1278,
+    "source": "GDELT 1.0 Daily CAMEO Export (ZI/ZWE)"
   }
 ]

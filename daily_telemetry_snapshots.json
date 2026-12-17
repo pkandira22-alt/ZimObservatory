@@ -660,5 +660,125 @@
     "trajectory": "Rapid Degradation",
     "velocity_delta": -2.08,
     "stress_severity_index": 0.50628
+  },
+  {
+    "date": "2026-12-17",
+    "phi": 56.65,
+    "markov_crisis_prob": 20.95,
+    "state": "Latent Friction",
+    "social_volume": 1022,
+    "active_feeds_count": 5,
+    "social_volume_per_feed": 204.4,
+    "engagement_score_proxy": 233,
+    "sampled_platforms": [
+      "Bluesky",
+      "Mastodon",
+      "Reddit",
+      "X",
+      "YouTube"
+    ],
+    "telemetry_source": "Node social telemetry (Bluesky, Mastodon, Reddit, X, YouTube)",
+    "calibration_version": "v2_2026_12_07",
+    "updated_at": "2026-12-17T12:47:59.720Z",
+    "hansard_friction": 52.26,
+    "treasury_friction": 52.19,
+    "structural_phi": 42.97107862184153,
+    "structural_phi_updated_at": "2026-12-17T12:48:08.906Z",
+    "regime_durability": {
+      "available": true,
+      "basePhi": 51.45577777777778,
+      "deltaDamp": 0.835106969083644,
+      "coerciveIntensity": 0.7898055555555555,
+      "adjustedPhi": 42.97107862184153,
+      "lambda": 0.25,
+      "alpha": 0.2,
+      "previousBase": null,
+      "targetPhi": 51.45577777777778,
+      "stressInputs": {
+        "fParl": 52.26,
+        "volatility": 15.48,
+        "extraction": 76.66666666666667,
+        "patronage": 64.44444444444444
+      },
+      "stressLoad": 48.54422222222222,
+      "intensityComponents": {
+        "raw": {
+          "E": 7.9,
+          "CL": 8.6,
+          "IEFR": 2.9,
+          "RSR": 2.45,
+          "CLP": 0.82
+        },
+        "normalized": {
+          "E": 0.7666666666666667,
+          "CL": 0.8444444444444444,
+          "IEFR": 0.725,
+          "RSR": 0.8166666666666668,
+          "CLP": 0.82
+        }
+      }
+    },
+    "tracked_topics": [
+      {
+        "topic": "Prisons And Correctional Services Bill",
+        "category": "Bill Digests",
+        "friction": 52.75
+      },
+      {
+        "topic": "Chapter 2:09 To Top Page",
+        "category": "Enacted Acts",
+        "friction": 52.7
+      },
+      {
+        "topic": "Statutory Provisions On Referendums For Constitutional Amendments In Zimbabwe",
+        "category": "Fact Sheets",
+        "friction": 52.4
+      },
+      {
+        "topic": "Private Voluntary Organisations Amendment Bill",
+        "category": "Bill Digests",
+        "friction": 51.34
+      },
+      {
+        "topic": "Persons With Disability Bill",
+        "category": "Bill Digests",
+        "friction": 51.27
+      },
+      {
+        "topic": "Thematic Committtee On Peace And Security",
+        "category": "Enacted Acts",
+        "friction": 50.76
+      },
+      {
+        "topic": "Chapter 2:07 To Top Page",
+        "category": "Enacted Acts",
+        "friction": 50.38
+      },
+      {
+        "topic": "The devolution fact sheet",
+        "category": "Fact Sheets",
+        "friction": 49.64
+      },
+      {
+        "topic": "Judicial Laws Amendment Bill",
+        "category": "Bill Digests",
+        "friction": 49.51
+      },
+      {
+        "topic": "Social protection in Zimbabwe",
+        "category": "Fact Sheets",
+        "friction": 48.92
+      }
+    ],
+    "macro_volatility_proxy": 15.48,
+    "fsi": 32.39,
+    "warning_level": "Latent Friction",
+    "persisted": true,
+    "data_mode": "live",
+    "data_source": "Node social telemetry (Bluesky, Mastodon, Reddit, X, YouTube)",
+    "granular_regime": "Balanced Institutional Equilibrium",
+    "trajectory": "Gradual Recovery",
+    "velocity_delta": 0.91,
+    "stress_severity_index": 0.5126499999999999
   }
 ]
