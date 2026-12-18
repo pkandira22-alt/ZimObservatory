@@ -24,6 +24,7 @@ import {
   upsertDailyPanelSnapshot,
   loadDailyPanelArchive,
   summarizeDailyPanelArchive,
+  buildUnboundedDailyForecastSeries,
 } from '../src/lib/panel-archiver.js';
 
 test('fitRidgeRegression fits linear exogenous relationship accurately without overfitting', () => {
@@ -355,5 +356,38 @@ test('buildZwgMacroForecastTargets produces walk-forward ARX forecasts for ZWG/U
   assert.ok(Number.isFinite(momTarget.backtest.walkforwardBrierScore));
   assert.ok(Number.isFinite(momTarget.backtest.holdoutMAE));
 });
+
+test('buildUnboundedDailyForecastSeries preserves >30 days across panel archive, persisted snapshots, and live timeline while excluding synthetic seeds', () => {
+  const panelArchiveRows = [];
+  for (let i = 0; i < 45; i++) {
+    const dt = new Date(Date.UTC(2026, 9, 1 + i)); // Oct 1 .. Nov 14 (45 days older than 30d window)
+    panelArchiveRows.push({
+      date: dt.toISOString().slice(0, 10),
+      recorded_at: dt.toISOString(),
+      systemic_risk: { phi: 50 + (i % 5), fsi: 34 + (i % 3), markov_crisis_prob: 25 },
+      social_5_platforms: { total_posts: 800, platforms: { Bluesky: { count: 400, status: 'live' }, X: { count: 400, status: 'live' } } }
+    });
+  }
+  const liveTimeline = [
+    { date: '2026-11-15', phi: 48, fsi: 38, markov_crisis_prob: 30, data_mode: 'seed' }, // MUST be excluded
+    { date: '2026-11-16', phi: 52.1, fsi: 35.2, markov_crisis_prob: 27, data_mode: 'live_reconstructed' },
+    { date: '2026-11-17', phi: 53.0, fsi: 34.8, markov_crisis_prob: 26, social_volume: 900, active_feeds_count: 4, data_mode: 'live' }
+  ];
+  const persistedSnapshots = [
+    { date: '2026-11-14', phi: 59.9, fsi: 31.1, markov_crisis_prob: 21, social_volume: 1000, active_feeds_count: 5, social_volume_per_feed: 200, data_mode: 'live' }
+  ];
+
+  const merged = buildUnboundedDailyForecastSeries({ panelArchiveRows, persistedSnapshots, liveTimeline });
+  assert.equal(merged.length, 47); // 45 archive days + 2 empirical timeline days (seed day excluded)
+  assert.equal(merged[0].date, '2026-10-01');
+  assert.equal(merged[merged.length - 1].date, '2026-11-17');
+  assert.equal(merged.some(r => r.date === '2026-11-15'), false);
+  // Persisted live snapshot takes precedence over archive row on overlapping date 2026-11-14
+  const overlap = merged.find(r => r.date === '2026-11-14');
+  assert.equal(overlap.phi, 59.9);
+  assert.equal(overlap.data_mode, 'live');
+  assert.equal(overlap.social_volume_per_feed, 200);
+});
+
 
 

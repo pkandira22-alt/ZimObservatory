@@ -182,3 +182,115 @@ export function summarizeDailyPanelArchive(snapshots = []) {
     required_panel_days_for_did: 6
   };
 }
+
+function toFiniteNumber(val) {
+  return val !== null && val !== undefined && val !== '' && Number.isFinite(Number(val))
+    ? Number(val)
+    : null;
+}
+
+/**
+ * Merge unbounded longitudinal daily records across:
+ * 1) daily_panel_archive.json (up to 730 archived days)
+ * 2) empirical live/live_reconstructed rows from TELEMETRY_TIMELINE
+ * 3) persisted live snapshots from daily_telemetry_snapshots.json
+ *
+ * Strictly excludes synthetic seed and offline_macro_anchor entries, deduplicates
+ * by ISO date (YYYY-MM-DD), and returns a chronologically sorted series with no
+ * 30-day rolling truncation so Φ_bayes and civic discourse forecasts grow over time.
+ */
+export function buildUnboundedDailyForecastSeries({
+  panelArchiveRows = [],
+  persistedSnapshots = [],
+  liveTimeline = []
+} = {}) {
+  const byDate = new Map();
+
+  const mergeDate = (date, incoming) => {
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    const prev = byDate.get(date) || { date };
+    const next = { ...prev };
+    for (const key of ['phi', 'fsi', 'markov_crisis_prob', 'social_volume', 'active_feeds_count', 'social_volume_per_feed']) {
+      const val = toFiniteNumber(incoming[key]);
+      if (val !== null) next[key] = val;
+    }
+    if (Array.isArray(incoming.sampled_platforms) && incoming.sampled_platforms.length > 0) {
+      next.sampled_platforms = incoming.sampled_platforms;
+    }
+    if (incoming.data_mode) {
+      // Preserve highest-fidelity empirical provenance ('live' > 'archived_panel' > 'live_reconstructed')
+      const rank = { live: 3, archived_panel: 2, live_reconstructed: 1 };
+      if ((rank[incoming.data_mode] || 0) >= (rank[prev.data_mode] || 0)) {
+        next.data_mode = incoming.data_mode;
+      }
+    }
+    if (incoming.updated_at && (!prev.updated_at || String(incoming.updated_at) >= String(prev.updated_at))) {
+      next.updated_at = incoming.updated_at;
+    }
+    byDate.set(date, next);
+  };
+
+  // 1. Unbounded multi-month daily_panel_archive.json (lowest precedence if richer live snapshot exists)
+  for (const row of Array.isArray(panelArchiveRows) ? panelArchiveRows : []) {
+    if (!row || typeof row.date !== 'string') continue;
+    const sr = row.systemic_risk || {};
+    const social = row.social_5_platforms || {};
+    const platformsObj = social.platforms && typeof social.platforms === 'object' ? social.platforms : {};
+    const activePlatforms = Object.entries(platformsObj)
+      .filter(([, meta]) => meta && (Number(meta.count) > 0 || meta.status === 'live' || meta.status === 'ok'))
+      .map(([name]) => name);
+    const totalPosts = toFiniteNumber(social.total_posts);
+    const feedCount = activePlatforms.length > 0 ? activePlatforms.length : null;
+    mergeDate(row.date, {
+      phi: sr.phi,
+      fsi: sr.fsi,
+      markov_crisis_prob: sr.markov_crisis_prob,
+      social_volume: totalPosts,
+      active_feeds_count: feedCount,
+      social_volume_per_feed: totalPosts !== null && feedCount ? Number((totalPosts / feedCount).toFixed(2)) : null,
+      sampled_platforms: activePlatforms,
+      data_mode: 'archived_panel',
+      updated_at: row.recorded_at || null
+    });
+  }
+
+  // 2. Empirical rows from TELEMETRY_TIMELINE (strictly skip seed / offline_macro_anchor)
+  for (const row of Array.isArray(liveTimeline) ? liveTimeline : []) {
+    if (!row || typeof row.date !== 'string') continue;
+    const isEmpirical = row.data_mode === 'live'
+      || row.data_mode === 'live_reconstructed'
+      || toFiniteNumber(row.social_volume) !== null;
+    if (!isEmpirical) continue;
+    mergeDate(row.date, {
+      phi: row.phi,
+      fsi: row.fsi,
+      markov_crisis_prob: row.markov_crisis_prob,
+      social_volume: row.social_volume,
+      active_feeds_count: row.active_feeds_count,
+      social_volume_per_feed: row.social_volume_per_feed,
+      sampled_platforms: row.sampled_platforms,
+      data_mode: row.data_mode === 'live' || toFiniteNumber(row.social_volume) !== null ? 'live' : 'live_reconstructed',
+      updated_at: row.updated_at || null
+    });
+  }
+
+  // 3. Unbounded persisted live snapshots from daily_telemetry_snapshots.json (highest fidelity)
+  for (const row of Array.isArray(persistedSnapshots) ? persistedSnapshots : []) {
+    if (!row || typeof row.date !== 'string') continue;
+    if (toFiniteNumber(row.phi) === null && toFiniteNumber(row.social_volume) === null) continue;
+    mergeDate(row.date, {
+      phi: row.phi,
+      fsi: row.fsi,
+      markov_crisis_prob: row.markov_crisis_prob,
+      social_volume: row.social_volume,
+      active_feeds_count: row.active_feeds_count,
+      social_volume_per_feed: row.social_volume_per_feed,
+      sampled_platforms: row.sampled_platforms,
+      data_mode: 'live',
+      updated_at: row.updated_at || null
+    });
+  }
+
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+

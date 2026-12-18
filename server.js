@@ -130,6 +130,7 @@ import {
   buildDailyPanelSnapshot,
   upsertDailyPanelSnapshot,
   summarizeDailyPanelArchive,
+  buildUnboundedDailyForecastSeries,
 } from './src/lib/panel-archiver.js';
 import {
   getAcledConfigStatus,
@@ -14492,7 +14493,23 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
     return Number(raw.toFixed(2));
   };
 
-  for (const tl of TELEMETRY_TIMELINE) {
+  // Merge unbounded daily history from daily_panel_archive.json (up to 730d),
+  // daily_telemetry_snapshots.json, and empirical TELEMETRY_TIMELINE (no 30-day cap)
+  const panelArchiveRows = loadDailyPanelArchive({
+    repoPath: REPO_PANEL_ARCHIVE_PATH,
+    fallbackPath: LOCAL_PANEL_ARCHIVE_FALLBACK_PATH
+  });
+  const persistedDailySnapshots = [
+    ...readRepoDailySnapshots(),
+    ...readLocalDailySnapshotsFallback()
+  ];
+  const unboundedDailySeries = buildUnboundedDailyForecastSeries({
+    panelArchiveRows,
+    persistedSnapshots: persistedDailySnapshots,
+    liveTimeline: TELEMETRY_TIMELINE
+  });
+
+  for (const tl of unboundedDailySeries) {
     const normalizedDiscourse = computeNormalizedCivicDiscourse(tl);
     if (tl?.date && Number.isFinite(normalizedDiscourse)) {
       realizedMaps.protests.set(tl.date, normalizedDiscourse);
@@ -14793,7 +14810,7 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
     const filterFn = typeof options.filterEntry === 'function'
       ? options.filterEntry
       : (e => Number.isFinite(e.social_volume) && Number.isFinite(extractValue(e)));
-    const liveEntries = TELEMETRY_TIMELINE
+    const liveEntries = unboundedDailySeries
       .filter(e => e && filterFn(e) && Number.isFinite(extractValue(e)));
     const requiredDays = 15;
     const latestEntry = liveEntries[liveEntries.length - 1] || null;
@@ -14807,7 +14824,7 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
         liveDays: liveEntries.length,
         requiredDays,
         latestObserved: latestEntry ? { period: latestEntry.date, value: extractValue(latestEntry) } : null,
-        reason: `Recording live daily snapshots (${liveEntries.length}/${requiredDays} live days collected; seeded history excluded from holdout backtesting).`
+        reason: `Recording live daily snapshots (${liveEntries.length}/${requiredDays} live days collected across unbounded archive; seeded history excluded from holdout backtesting).`
       };
     }
     const vals = liveEntries.map(extractValue);
@@ -14819,8 +14836,8 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
       : (featureRows
           ? ['last_value', 'mean_5', 'ewma_7', 'damped_holt', 'ar1_ridge', 'huber_ewma', 'arx_ridge', 'arx_ridge_tight', 'ensemble_top2']
           : ['last_value', 'mean_5', 'ewma_7', 'damped_holt', 'ar1_ridge']);
-    const minTrain = Math.min(12, Math.max(8, Math.floor(vals.length * 0.4)));
-    const holdoutCount = Math.min(10, Math.max(5, Math.floor((vals.length - minTrain) * 0.5)));
+    const minTrain = Math.min(30, Math.max(8, Math.floor(vals.length * 0.4)));
+    const holdoutCount = Math.min(35, Math.max(5, Math.floor((vals.length - minTrain) * 0.5)));
 
     const backtest = runAdvancedRollingBacktest({
       values: vals,
@@ -14833,6 +14850,9 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
     const nextDate = new Date(`${latestEntry.date}T00:00:00Z`);
     nextDate.setUTCDate(nextDate.getUTCDate() + 1);
     const nextPeriod = nextDate.toISOString().slice(0, 10);
+    const targetStatus = backtest.beatsNaive
+      ? (backtest.holdoutForecasts >= 14 ? 'validated_candidate' : 'provisional_candidate')
+      : 'baseline_only';
     return {
       id,
       label,
@@ -14840,12 +14860,14 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
       source: sourceLabel,
       liveDays: liveEntries.length,
       requiredDays,
+      observedDays: liveEntries.length,
+      archiveWindow: liveEntries.length ? `${liveEntries[0].date}..${latestEntry.date}` : null,
       latestObserved: { period: latestEntry.date, value: vals[vals.length - 1] },
       ...(Array.isArray(options.exogenousPredictors) && options.exogenousPredictors.length
         ? { exogenousPredictors: options.exogenousPredictors }
         : {}),
       backtest,
-      status: backtest.beatsNaive ? 'provisional_candidate' : 'baseline_only',
+      status: targetStatus,
       forecast: buildPointAndIntervalForecast({
         values: vals,
         featureRows,
@@ -14855,8 +14877,8 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
         minFloor: id === 'phi' ? 5 : 0
       }),
       reason: backtest.beatsNaive
-        ? `Multivariate walk-forward holdout across ${liveEntries.length} empirical days (${backtest.holdoutForecasts} holdout days): ${backtest.selectedMethod} beat persistence by ${(backtest.skillVsNaive * 100).toFixed(1)}% MAE.`
-        : `Rolling holdout across ${liveEntries.length} empirical days (${featureRows ? 'including lagged multivariate ARX-Ridge predictors' : 'univariate baselines'}) did not beat persistence; latest reading shown as baseline.`
+        ? `Multivariate walk-forward holdout across ${liveEntries.length} unbounded archived empirical days (${backtest.holdoutForecasts} holdout days): ${backtest.selectedMethod} beat persistence by ${(backtest.skillVsNaive * 100).toFixed(1)}% MAE.`
+        : `Rolling holdout across ${liveEntries.length} unbounded archived empirical days (${featureRows ? 'including lagged multivariate ARX-Ridge predictors' : 'univariate baselines'}) did not beat persistence; latest reading shown as baseline.`
     };
   };
 
@@ -14866,7 +14888,7 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
       'Civic discourse intensity (feed-normalized posts/day)',
       'posts/active feed',
       e => computeNormalizedCivicDiscourse(e),
-      'KUVHURA live social stream (normalized by active platforms · proxy, not verified protest counts)',
+      'KUVHURA unbounded daily social archive (normalized by active platforms · proxy, not verified protest counts)',
       {
         filterEntry: e => Number.isFinite(e.social_volume),
         exogenousPredictors: ['fsi_index', 'markov_crisis_prob', 'gdelt_unrest_day'],
@@ -14885,9 +14907,9 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
       'Bayesian Posterior Durability (Φ_bayes)',
       'index (5–95)',
       e => e.phi,
-      'KUVHURA empirical daily Bayesian snapshots (ARX-Ridge with lagged FSI, Markov risk, GDELT, EPU & D1)',
+      'KUVHURA unbounded empirical daily Bayesian archive (ARX-Ridge with lagged FSI, Markov risk, GDELT, EPU & D1)',
       {
-        filterEntry: e => e.data_mode === 'live' || e.data_mode === 'live_reconstructed',
+        filterEntry: e => e.data_mode === 'live' || e.data_mode === 'archived_panel' || e.data_mode === 'live_reconstructed',
         exogenousPredictors: [
           'fsi_index',
           'markov_crisis_prob',
@@ -14945,11 +14967,7 @@ async function buildNodeForecastReport({ forceGdeltRefresh = false, maxGdeltFetc
 
   // Attach longitudinal daily panel archive progress
   try {
-    const archiveRows = loadDailyPanelArchive({
-      repoPath: REPO_PANEL_ARCHIVE_PATH,
-      fallbackPath: LOCAL_PANEL_ARCHIVE_FALLBACK_PATH
-    });
-    report.panelArchive = summarizeDailyPanelArchive(archiveRows);
+    report.panelArchive = summarizeDailyPanelArchive(panelArchiveRows);
   } catch {
     report.panelArchive = null;
   }
