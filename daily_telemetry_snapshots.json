@@ -780,5 +780,125 @@
     "trajectory": "Gradual Recovery",
     "velocity_delta": 0.91,
     "stress_severity_index": 0.5126499999999999
+  },
+  {
+    "date": "2026-12-18",
+    "phi": 57.27,
+    "markov_crisis_prob": 17.18,
+    "state": "Latent Friction",
+    "social_volume": 1036,
+    "active_feeds_count": 5,
+    "social_volume_per_feed": 207.2,
+    "engagement_score_proxy": 241,
+    "sampled_platforms": [
+      "Bluesky",
+      "Mastodon",
+      "Reddit",
+      "X",
+      "YouTube"
+    ],
+    "telemetry_source": "Node social telemetry (Bluesky, Mastodon, Reddit, X, YouTube)",
+    "calibration_version": "v2_2026_12_07",
+    "updated_at": "2026-12-18T12:26:44.031Z",
+    "hansard_friction": 51.74,
+    "treasury_friction": 52.19,
+    "structural_phi": 42.73604431516612,
+    "structural_phi_updated_at": "2026-12-18T12:26:54.652Z",
+    "regime_durability": {
+      "available": true,
+      "basePhi": 51.218555555555554,
+      "deltaDamp": 0.8343859730446975,
+      "coerciveIntensity": 0.7939444444444445,
+      "adjustedPhi": 42.73604431516612,
+      "lambda": 0.25,
+      "alpha": 0.2,
+      "previousBase": null,
+      "targetPhi": 51.218555555555554,
+      "stressInputs": {
+        "fParl": 51.74,
+        "volatility": 16.05,
+        "extraction": 77.77777777777779,
+        "patronage": 64.44444444444444
+      },
+      "stressLoad": 48.781444444444446,
+      "intensityComponents": {
+        "raw": {
+          "E": 8,
+          "CL": 8.6,
+          "IEFR": 2.92,
+          "RSR": 2.46,
+          "CLP": 0.82
+        },
+        "normalized": {
+          "E": 0.7777777777777778,
+          "CL": 0.8444444444444444,
+          "IEFR": 0.73,
+          "RSR": 0.82,
+          "CLP": 0.82
+        }
+      }
+    },
+    "tracked_topics": [
+      {
+        "topic": "Chapter 2:09 To Top Page",
+        "category": "Enacted Acts",
+        "friction": 52.7
+      },
+      {
+        "topic": "Thematic Committtee On Peace And Security",
+        "category": "Enacted Acts",
+        "friction": 50.76
+      },
+      {
+        "topic": "Chapter 2:07 To Top Page",
+        "category": "Enacted Acts",
+        "friction": 50.38
+      },
+      {
+        "topic": "Parliament of Zimbabwe Latest Hansard",
+        "category": "Hansards",
+        "friction": 48.69
+      },
+      {
+        "topic": "Chapter 14:02 PREVIOUS CHAPTER",
+        "category": "Enacted Acts",
+        "friction": 48.44
+      },
+      {
+        "topic": "The Nightmare Realities of Leaving Care",
+        "category": "Policy Briefs",
+        "friction": 47.62
+      },
+      {
+        "topic": "The Role of the Security Sector in Climate Change Adaptation and Disaster Response in",
+        "category": "Policy Briefs",
+        "friction": 47.46
+      },
+      {
+        "topic": "Zero-Rating vs VAT Exemption: Policy Choices for",
+        "category": "Policy Briefs",
+        "friction": 46.64
+      },
+      {
+        "topic": "The Future of Burial Space in Zimbabwe – A Growing Land Crisis in",
+        "category": "Policy Briefs",
+        "friction": 46.6
+      },
+      {
+        "topic": "Latest Hansard",
+        "category": "Hansards",
+        "friction": 44.33
+      }
+    ],
+    "macro_volatility_proxy": 16.05,
+    "fsi": 31.08,
+    "warning_level": "Latent Friction",
+    "persisted": true,
+    "data_mode": "live",
+    "data_source": "Node social telemetry (Bluesky, Mastodon, Reddit, X, YouTube)",
+    "granular_regime": "Balanced Institutional Equilibrium",
+    "trajectory": "Gradual Recovery",
+    "velocity_delta": 0.62,
+    "stress_severity_index": 0.521265
   }
 ]
